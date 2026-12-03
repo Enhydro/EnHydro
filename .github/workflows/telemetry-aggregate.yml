@@ -1,0 +1,132 @@
+name: Aggregate Public Telemetry
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  aggregate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.labels.*.name, 'telemetry')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate and aggregate telemetry payload
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs')
+          const path = require('node:path')
+
+          const summaryPath = path.join('telemetry', 'summary.json')
+          const readmePath = path.join('telemetry', 'README.md')
+          fs.mkdirSync('telemetry', { recursive: true })
+
+          const summary = fs.existsSync(summaryPath)
+            ? JSON.parse(fs.readFileSync(summaryPath, 'utf8'))
+            : {
+                schema: 'enhydro.telemetry.aggregate.v1',
+                updated_at: new Date().toISOString(),
+                reports_processed: 0,
+                processed_issues: [],
+                platforms: {},
+                versions: {},
+                ram_gb_buckets: {},
+                events: {},
+                features: {},
+                models: {},
+                backends: {},
+                errors: {}
+              }
+
+          const body = process.env.ISSUE_BODY || ''
+          const issueNum = Number(process.env.ISSUE_NUMBER || 0)
+
+          const inc = (obj, key, by = 1) => {
+            if (typeof key !== 'string' || !key || key.length > 80) return
+            if (!/^[a-zA-Z0-9._:/-]+$/.test(key)) return
+            const n = Number(by)
+            if (!Number.isFinite(n) || n <= 0 || n > 100000) return
+            obj[key] = (obj[key] || 0) + Math.floor(n)
+          }
+
+          if (issueNum && !summary.processed_issues.includes(issueNum)) {
+            const match = body.match(/```json\s*([\s\S]*?)\s*```/i)
+            if (match) {
+              const payload = JSON.parse(match[1])
+              if (payload && payload.schema === 'enhydro.telemetry.v1') {
+                summary.processed_issues.push(issueNum)
+                summary.reports_processed += 1
+                summary.updated_at = new Date().toISOString()
+
+                inc(summary.platforms, payload.platform)
+                inc(summary.versions, payload.app_version)
+                if (typeof payload.ram_gb === 'number' && Number.isFinite(payload.ram_gb)) {
+                  inc(summary.ram_gb_buckets, `${Math.max(1, Math.round(payload.ram_gb))}GB`)
+                }
+                for (const [k, v] of Object.entries(payload.event_counts || {})) inc(summary.events, k, v)
+                for (const [k, v] of Object.entries(payload.features || {})) inc(summary.features, k, v)
+                for (const [k, v] of Object.entries(payload.models || {})) inc(summary.models, k, v)
+                for (const [k, v] of Object.entries(payload.backends || {})) inc(summary.backends, k, v)
+                for (const [k, v] of Object.entries(payload.errors || {})) inc(summary.errors, k, v)
+              }
+            }
+          }
+
+          fs.writeFileSync(summaryPath, JSON.stringify(summary, null, 2) + '\n', 'utf8')
+
+          const topTable = (title, obj) => {
+            const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, 15)
+            if (!rows.length) return `### ${title}\n\n_No reports yet._\n`
+            return [
+              `### ${title}`,
+              '',
+              '| Item | Count |',
+              '| --- | ---: |',
+              ...rows.map(([k, v]) => `| \`${k}\` | ${v} |`),
+              ''
+            ].join('\n')
+          }
+
+          const md = [
+            '# Public Telemetry Dashboard',
+            '',
+            'Aggregate anonymous usage and crash statistics submitted by EnHydro users through public GitHub Issues (`telemetry` label).',
+            'No chats, prompts, replies, file names, file paths, URLs, IP addresses, or user identifiers are collected.',
+            '',
+            `- **Reports processed:** ${summary.reports_processed}`,
+            `- **Last updated:** ${summary.updated_at}`,
+            '',
+            topTable('Platforms', summary.platforms),
+            topTable('Versions', summary.versions),
+            topTable('Features', summary.features),
+            topTable('Models', summary.models),
+            topTable('Backends', summary.backends),
+            topTable('Errors', summary.errors)
+          ].join('\n')
+
+          fs.writeFileSync(readmePath, md + '\n', 'utf8')
+          EOF
+
+      - name: Commit updated telemetry summary
+        run: |
+          if [ -n "$(git status --porcelain telemetry/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add telemetry/summary.json telemetry/README.md
+            git commit -m "Update public telemetry summary"
+            git push
+          fi

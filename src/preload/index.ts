@@ -114,6 +114,14 @@ const offGridApi = {
       ipcRenderer.invoke(ANALYTICS_CHANNELS.readLog),
     emailLog: (): Promise<boolean> => ipcRenderer.invoke(ANALYTICS_CHANNELS.emailLog),
     revealLog: (): Promise<boolean> => ipcRenderer.invoke(ANALYTICS_CHANNELS.revealLog),
+    exportPublicTelemetry: (): Promise<{
+      summaryJson: string
+      eventCount: number
+      ledgerPath: string
+      issueUrl: string
+    }> => ipcRenderer.invoke(ANALYTICS_CHANNELS.exportPublicTelemetry),
+    submitGitHubTelemetry: (): Promise<boolean> =>
+      ipcRenderer.invoke(ANALYTICS_CHANNELS.submitGitHubTelemetry),
     onConsentChanged: (cb: (consent: AnalyticsConsent) => void) => {
       const sub = (_e: unknown, consent: AnalyticsConsent): void => cb(consent)
       ipcRenderer.on(ANALYTICS_CHANNELS.consentChanged, sub)

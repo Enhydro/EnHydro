@@ -1,0 +1,14 @@
+{
+  "schema": "enhydro.telemetry.aggregate.v1",
+  "updated_at": "2026-12-03T19:45:00Z",
+  "reports_processed": 0,
+  "processed_issues": [],
+  "platforms": {},
+  "versions": {},
+  "ram_gb_buckets": {},
+  "events": {},
+  "features": {},
+  "models": {},
+  "backends": {},
+  "errors": {}
+}

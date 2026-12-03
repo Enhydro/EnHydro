@@ -1,6 +1,12 @@
+import path from 'node:path'
 import { app, shell, type IpcMain } from 'electron'
 import { ANALYTICS_CHANNELS } from '../../shared/analytics'
 import { diagnosticLogPath, flushDiagnosticLog } from '../diagnostics-log'
+import {
+  PUBLIC_TELEMETRY_LEDGER_FILE,
+  buildGitHubTelemetryIssueUrl,
+  buildPublicTelemetrySummary
+} from './github-telemetry'
 import { platformOf } from './properties'
 import { problemMailto, readProblemLog } from './report-problem'
 import { isOptInSource, type AnalyticsService } from './service'
@@ -54,6 +60,24 @@ export function registerAnalyticsIpc(
   ipc.handle(ANALYTICS_CHANNELS.revealLog, async () => {
     await flushDiagnosticLog(1_000).catch(() => {})
     shell.showItemInFolder(diagnosticLogPath())
+    return true
+  })
+  ipc.handle(ANALYTICS_CHANNELS.exportPublicTelemetry, async () => {
+    await owner().flush().catch(() => {})
+    const ledgerPath = path.join(app.getPath('userData'), PUBLIC_TELEMETRY_LEDGER_FILE)
+    const summary = buildPublicTelemetrySummary(ledgerPath)
+    return {
+      summaryJson: JSON.stringify(summary, null, 2),
+      eventCount: summary.total_events,
+      ledgerPath,
+      issueUrl: buildGitHubTelemetryIssueUrl(summary)
+    }
+  })
+  ipc.handle(ANALYTICS_CHANNELS.submitGitHubTelemetry, async () => {
+    await owner().flush().catch(() => {})
+    const ledgerPath = path.join(app.getPath('userData'), PUBLIC_TELEMETRY_LEDGER_FILE)
+    const summary = buildPublicTelemetrySummary(ledgerPath)
+    await shell.openExternal(buildGitHubTelemetryIssueUrl(summary))
     return true
   })
 }

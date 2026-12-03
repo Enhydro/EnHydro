@@ -4,7 +4,7 @@
   "desktopName": "off-grid-ai.desktop",
   "version": "0.0.62",
   "description": "EnHydro — a private, local-first AI that runs open models (text, vision, image, voice) entirely on your device. No cloud, no accounts. Anonymous usage data and crash reports only if you turn them on.",
-  "license": "AGPL-3.0-only",
+  "license": "AGPL-3.0",
   "main": "./out/main/index.js",
   "author": "EnHydro <hello@getoffgridai.co>",
   "homepage": "https://getoffgridai.co",

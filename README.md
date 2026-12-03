@@ -439,4 +439,4 @@ flowchart LR
 
 ## License
 
-Licensed under **[AGPL-3.0-only](LICENSE)**.
+Licensed under **[AGPL-3.0](LICENSE)**.

@@ -1,0 +1,18 @@
+name: Public Telemetry Report
+description: Submit anonymous, non-private EnHydro usage and crash telemetry to the public dashboard.
+title: "Telemetry: "
+labels: ["telemetry"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This template is used by **Settings → Analytics → Public GitHub telemetry** in EnHydro.
+        **Never paste chats, prompts, files, or personal information here.** Only aggregate counts, OS/hardware buckets, model identifiers, and scrubbed error codes are accepted.
+  - type: textarea
+    id: payload
+    attributes:
+      label: Scrubbed Telemetry Payload (`enhydro.telemetry.v1`)
+      description: Paste the JSON payload exported from EnHydro.
+      render: json
+    validations:
+      required: true

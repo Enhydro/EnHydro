@@ -65,7 +65,9 @@ export const ANALYTICS_CHANNELS = {
   rendererError: 'analytics:renderer-error',
   readLog: 'analytics:read-log',
   emailLog: 'analytics:email-log',
-  revealLog: 'analytics:reveal-log'
+  revealLog: 'analytics:reveal-log',
+  exportPublicTelemetry: 'analytics:export-public-telemetry',
+  submitGitHubTelemetry: 'analytics:submit-github-telemetry'
 } as const
 
 export const FEATURES = [

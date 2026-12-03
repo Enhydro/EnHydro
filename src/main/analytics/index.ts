@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
+import path from 'node:path'
 import { app, BrowserWindow, ipcMain, type IpcMain } from 'electron'
 import { CATALOG } from '@offgrid/models'
 import {
@@ -25,6 +26,7 @@ import {
 import type { RuntimeId } from '../../shared/runtime-backends'
 import { createPostHogClient } from './client'
 import { POSTHOG_API_KEY, POSTHOG_HOST } from './config'
+import { createGitHubTelemetryClient, PUBLIC_TELEMETRY_LEDGER_FILE } from './github-telemetry'
 import { modelRef } from './model-ref'
 import {
   backendOf,
@@ -127,7 +129,12 @@ export function createAnalyticsService(
 ): AnalyticsService {
   return new AnalyticsService({
     settings: { get: getSetting, set: saveSetting, delete: deleteSetting },
-    createClient: createPostHogClient,
+    createClient: (opts) =>
+      overrides.host
+        ? createPostHogClient(opts)
+        : createGitHubTelemetryClient({
+            ledgerPath: path.join(app.getPath('userData'), PUBLIC_TELEMETRY_LEDGER_FILE)
+          }),
     apiKey: POSTHOG_API_KEY,
     host: POSTHOG_HOST,
     // A debug (unpackaged) build never starts the client.

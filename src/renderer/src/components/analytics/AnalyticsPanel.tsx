@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bug, ListChecks } from '@phosphor-icons/react'
+import { Bug, GithubLogo, ListChecks } from '@phosphor-icons/react'
 import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
 import { SettingRow } from '@offgrid/operator-ui/operator/presence'
 import { Section } from '@offgrid/operator-ui/operator/experience'
@@ -18,6 +18,23 @@ export function AnalyticsPanel(): React.ReactElement {
   const [busy, setBusy] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const [telemetryPreview, setTelemetryPreview] = useState<{
+    summaryJson: string
+    eventCount: number
+  } | null>(null)
+
+  const loadTelemetryPreview = async (): Promise<void> => {
+    if (telemetryPreview) {
+      setTelemetryPreview(null)
+      return
+    }
+    try {
+      const res = await window.api.analytics.exportPublicTelemetry()
+      setTelemetryPreview({ summaryJson: res.summaryJson, eventCount: res.eventCount })
+    } catch {
+      /* ignore */
+    }
+  }
 
   const change = async (patch: { usage?: boolean; crashes?: boolean }): Promise<void> => {
     const previous = consent
@@ -71,10 +88,34 @@ export function AnalyticsPanel(): React.ReactElement {
           <Bug className="h-3.5 w-3.5" />
           Report a problem
         </Button>
+        <Button size="sm" variant="outline" onClick={() => void loadTelemetryPreview()}>
+          <GithubLogo className="h-3.5 w-3.5" />
+          {telemetryPreview ? 'Hide public telemetry' : 'Public GitHub telemetry'}
+        </Button>
         <span className="text-meta text-muted-foreground">
           Your chats and files never leave your computer.
         </span>
       </div>
+      {telemetryPreview ? (
+        <div className="mt-3 rounded-lg border border-border bg-card p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-meta text-muted-foreground">
+              Public telemetry preview ({telemetryPreview.eventCount} scrubbed events — no chats, prompts, or file paths)
+            </span>
+            <Button
+              size="sm"
+              variant="default"
+              onClick={() => void window.api.analytics.submitGitHubTelemetry()}
+            >
+              <GithubLogo className="h-3.5 w-3.5" />
+              Submit to GitHub
+            </Button>
+          </div>
+          <pre className="max-h-48 overflow-auto rounded border border-border bg-background p-2 text-[11px] leading-relaxed text-foreground">
+            {telemetryPreview.summaryJson}
+          </pre>
+        </div>
+      ) : null}
       <WhatWeShareDialog open={sharing} onOpenChange={setSharing} />
       {reporting ? <ReportProblemDialog open onOpenChange={setReporting} /> : null}
     </Section>

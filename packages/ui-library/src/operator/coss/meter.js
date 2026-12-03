@@ -1,0 +1,1 @@
+import { createElement as h } from 'react'; import { Meter as B } from '@base-ui/react/meter'; export const Meter=B.Root; export function MeterTrack(props) { return h('div',{...props,'data-slot':'meter-track'}); } export function MeterIndicator(props) { return h('div',{...props,'data-slot':'meter-indicator'}); }

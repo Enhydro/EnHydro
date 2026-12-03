@@ -1,0 +1,35 @@
+{
+  "name": "@offgrid/writing",
+  "version": "0.0.1",
+  "description": "Scribe writing engine: rules, spelling (SymSpell over an 82k-word frequency dictionary), an incremental checker, tone heuristics, rewrite prompts, GECToR decoding, formatted dictation and the /v1/writing/* contract. Pure TypeScript: runs in a content script, a Web Worker, Node and Hermes.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./english-words.txt": "./dist/english-words.txt"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup && node scripts/emit-word-list.mjs",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "quality": "node scripts/quality-gate.mjs",
+    "dictionary": "node scripts/build-dictionary.mjs",
+    "test": "npm run build && node --test $(ls test/*.test.mjs test/engine/*.test.mjs | grep -v speed) && node --test test/speed.test.mjs",
+    "eval:model": "node scripts/rewrite-eval.mjs"
+  },
+  "devDependencies": {
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0"
+  }
+}

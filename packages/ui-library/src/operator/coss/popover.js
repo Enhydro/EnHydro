@@ -1,0 +1,2 @@
+import { createElement as h } from 'react'; import { Popover as B } from '@base-ui/react/popover'; export const Popover=B.Root; export const PopoverTrigger=B.Trigger; export function PopoverContent({side='bottom',align='center',className='',children,...props}) { return h(B.Portal,null,h(B.Positioner,{side,align,className:"ogad-popup-positioner"},h(B.Popup,{...props,'data-slot':'popover-content',className:'ogad-popup '+className},children))); }
+

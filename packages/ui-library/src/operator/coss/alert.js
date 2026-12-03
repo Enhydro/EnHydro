@@ -1,0 +1,1 @@
+import { createElement as h } from 'react'; export function Alert({className='',...props}) { return h('div',{...props,role:props.role||'status','data-slot':'alert',className:'ogad-alert '+className}); }

@@ -1,0 +1,39 @@
+# Words the frequency list lacks that ordinary modern and technical English uses. One per line;
+# '#' starts a comment. Appended after the frequency list (lowest rank). Keep it to real words
+# people write in email, chat and docs, never jargon only one project uses.
+email emails emailed emailing online website websites app apps download downloads upload uploads uploaded
+login logins logout signup signups backend backends frontend frontends runtime runtimes config configs
+configure configured repo repos async api apis url urls github dataset datasets dropdown dropdowns
+localhost codebase codebases webhook webhooks analytics emoji emojis chatbot chatbots tooltip tooltips
+viewport viewports stdout stderr stdin iframe iframes enum enums params args crypto hostname hostnames
+subdomain subdomains lifecycle lifecycles onboarding onboard onboarded preload preloaded preloading
+untrusted dev devs perf schemas plaintext unlink unlinked dedupe dedup deduplicate deduplicated
+deduplication inline inlined toolchain toolchains namespace namespaces middleware timestamp timestamps
+metadata workflow workflows plugin plugins checkbox checkboxes sidebar sidebars screenshot screenshots
+screencast inbox inboxes smartphone smartphones username usernames passcode passwords wifi bluetooth
+podcast podcasts blog blogs blogger vlog livestream livestreams hashtag hashtags selfie selfies
+unsubscribe unsubscribed opt-in opt-out checkout checkouts signin sign-in walkthrough walkthroughs
+roadmap roadmaps rollout rollouts rollback rollbacks backlog backlogs hotfix hotfixes changelog changelogs
+codename subfolder subfolders filename filenames filepath filepaths pathname whitespace lookup lookups
+setup setups teardown startup startups scalable scalability uptime downtime failover latency latencies
+throughput bandwidth payload payloads endpoint endpoints serverless microservice microservices
+containerized kubernetes docker linux macos ios android unix json yaml xml html css javascript typescript
+python golang regex regexes boolean booleans nullable iterable iterator iterators runnable executable
+executables refactor refactored refactoring refactors deployable redeploy redeployed autosave autosaved
+autosaves autocomplete autocompleted autocorrect autofill autoplay autoscroll keybinding keybindings
+hotkey hotkeys shortcut shortcuts trackpad touchpad touchscreen fullscreen popup popups modal modals
+navbar breadcrumb breadcrumbs favicon favicons thumbnail thumbnails wireframe wireframes mockup mockups
+prototyping usability accessibility localization localized internationalization offline offloaded
+upvote upvoted downvote retweet retweeted unfollow unfollowed geolocation telemetry observability
+encrypted encrypting decrypt decrypted decrypting encryption hashing hashed checksum checksums
+idempotent idempotency retryable resumable reachability affordance affordances agentic learnings
+pre-built prebuilt pre-existing hardcoded hard-coded vendored keyless rerank reranked reranker
+multicast unicast parameterize parameterized parameterizes tokenizer tokenizers tokenize tokenized
+embeddings finetune finetuned finetuning quantize quantized quantization inference inferencing
+benchmark benchmarked benchmarking chipset chipsets gigabyte gigabytes megabyte megabytes terabyte
+terabytes kilobyte kilobytes
+afterward enqueue enqueued dequeue dequeued backlink backlinks callout callouts automation automations
+multiline downloader downloaders rollup rollups rebase rebased rebasing cron unmount unmounted unmounting
+unhide unhid reframe reframed reframing codegen hardcode untyped param prefill prefilled auditable
+unsourced unwritable swimlane swimlanes unpair unpaired inode inodes postgres npm eval evals addon addons
+brutalist brutalism replan replanned misconfigured reconnect reconnected reconnecting unshare unshared

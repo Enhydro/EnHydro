@@ -1,0 +1,19 @@
+# Shared by the production build and the packaged-helper integration test. Keep the
+# runtime resource contract here so the test exercises the same staging rules without
+# inheriting production's multi-gigabyte application dependency payload.
+extraResources:
+  - from: resources
+    to: .
+    filter:
+      - '**/*'
+      - '!models/**'
+      # Each platform supplies its own native binaries below.
+      - '!bin/**'
+      # The legacy worker is not a runtime input. Speech uses the packaged
+      # ExecuTorch helper under Resources/bin.
+      - '!tts-worker.mjs'
+      - '!linux-desktop/tests/**'
+      - '!linux-desktop/**/__pycache__/**'
+
+# Native modules are installed for Electron by postinstall/CI before packaging.
+npmRebuild: false

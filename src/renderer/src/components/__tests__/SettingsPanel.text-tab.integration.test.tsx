@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SettingsPanel } from '../SettingsPanel'
+
+afterEach(cleanup)
+
+describe('Desktop Settings tabs', () => {
+  it('opens the text model controls from the Text tab', async () => {
+    ;(window as unknown as { api: Record<string, unknown> }).api = {
+      getLlmSettings: async () => ({}),
+      getModelCatalog: async () => ({ models: [] }),
+      getActiveModel: async () => null,
+      getSettings: async () => ({}),
+      getTranscriptionInfo: async () => null,
+      listTools: async () => [],
+      mcpList: async () => []
+    }
+
+    render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('radio', { name: 'Text' }))
+
+    expect(screen.getByText('Current model')).toBeTruthy()
+    expect(screen.getByText('Temperature')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'Model' })).toBeNull()
+  })
+
+  it('keeps text edits local until the field loses focus', async () => {
+    const saved: Array<Record<string, unknown>> = []
+    let settings: Record<string, unknown> = { systemPrompt: '' }
+    ;(window as unknown as { api: Record<string, unknown> }).api = {
+      getLlmSettings: async () => settings,
+      setLlmSettings: async (patch: Record<string, unknown>) => {
+        saved.push(patch)
+        settings = { ...settings, ...patch }
+      },
+      getModelCatalog: async () => ({ models: [] }),
+      getActiveModel: async () => null,
+      getSettings: async () => ({}),
+      getTranscriptionInfo: async () => null,
+      listTools: async () => [],
+      mcpList: async () => []
+    }
+
+    render(<SettingsPanel embedded onClose={() => {}} />)
+    const prompt = await screen.findByPlaceholderText(
+      'e.g. You are a concise, technical assistant.'
+    )
+    const user = userEvent.setup()
+
+    await user.type(prompt, 'Answer briefly.')
+    expect(saved).toEqual([])
+
+    await user.tab()
+    await waitFor(() => expect(saved).toEqual([{ systemPrompt: 'Answer briefly.' }]))
+  })
+
+  it('shows the formatted value and commits a fractional temperature on blur', async () => {
+    const saved: Array<Record<string, unknown>> = []
+    ;(window as unknown as { api: Record<string, unknown> }).api = {
+      getLlmSettings: async () => ({ temperature: 0.7 }),
+      setLlmSettings: async (patch: Record<string, unknown>) => { saved.push(patch) },
+      getModelCatalog: async () => ({ models: [] }),
+      getActiveModel: async () => null,
+      getSettings: async () => ({}),
+      getTranscriptionInfo: async () => null
+    }
+    render(<SettingsPanel embedded onClose={() => {}} />)
+    const slider = await screen.findByRole('slider', { name: 'Temperature' })
+    expect(slider.getAttribute('max')).toBe('1.5')
+    expect(slider.getAttribute('step')).toBe('0.05')
+    expect(slider.getAttribute('aria-valuetext')).toBe('0.70')
+    fireEvent.change(slider, { target: { value: '1.25' } })
+    expect(slider.getAttribute('aria-valuetext')).toBe('1.25')
+    expect(saved).toEqual([])
+    fireEvent.blur(slider)
+    await waitFor(() => expect(saved).toEqual([{ temperature: 1.25 }]))
+  })
+})

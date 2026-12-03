@@ -1,0 +1,29 @@
+{
+  "name": "@offgrid/features",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Off Grid AI's features: the one list every app, the website, Signals and Argus name a feature by",
+  "license": "AGPL-3.0-only",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./access": {
+      "types": "./dist/access.d.ts",
+      "import": "./dist/access.mjs",
+      "require": "./dist/access.js"
+    },
+    "./features.json": "./src/features.json"
+  },
+  "files": ["dist", "src/features.json"],
+  "scripts": {
+    "build": "tsup src/index.ts src/access.ts --format esm,cjs --dts",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}

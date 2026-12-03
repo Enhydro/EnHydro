@@ -1,0 +1,14 @@
+import type { FC } from 'react';
+export declare const Command: FC<Record<string, any>>;
+export declare const CommandCollection: FC<Record<string, any>>;
+export declare const CommandDialog: FC<Record<string, any>>;
+export declare const CommandDialogPopup: FC<Record<string, any>>;
+export declare const CommandDialogPrimitive: Record<string, any>;
+export declare const CommandEmpty: FC<Record<string, any>>;
+export declare const CommandFooter: FC<Record<string, any>>;
+export declare const CommandGroup: FC<Record<string, any>>;
+export declare const CommandGroupLabel: FC<Record<string, any>>;
+export declare const CommandInput: FC<Record<string, any>>;
+export declare const CommandItem: FC<Record<string, any>>;
+export declare const CommandList: FC<Record<string, any>>;
+export declare const CommandPanel: FC<Record<string, any>>;

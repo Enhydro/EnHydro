@@ -1,0 +1,283 @@
+.onboarding-flow {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    color-mix(in srgb, var(--og-primary) 9%, var(--og-background)),
+    var(--og-background) 67%
+  );
+}
+
+.onboarding-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.onboarding-step {
+  display: flex;
+  height: 100%;
+  overflow-y: auto;
+  padding: clamp(1.25rem, 5vh, 3.5rem) clamp(1rem, 4vw, 3rem);
+}
+
+.onboarding-step-content {
+  display: grid;
+  width: 100%;
+  max-width: clamp(78rem, 86vw, 176rem);
+  align-self: center;
+  gap: 1.5rem;
+  margin: auto;
+}
+
+.onboarding-step-heading h1 {
+  color: var(--og-text);
+  font-size: clamp(1.875rem, 2.75vw, 3.75rem);
+  line-height: 1.08;
+}
+
+.onboarding-step-heading h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+.onboarding-step-heading p {
+  margin-top: 0.5rem;
+  color: var(--og-text-secondary);
+  font-size: clamp(1rem, 0.78vw, 1.35rem);
+}
+
+.onboarding-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+}
+
+.onboarding-feature-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.onboarding-feature-group {
+  display: grid;
+  flex: 1 1 min(100%, 36rem);
+  min-width: 0;
+  align-content: start;
+  gap: 0.875rem;
+  padding: clamp(1rem, 1.4vw, 1.5rem);
+  border: 1px solid var(--og-border-light);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--og-surface) 70%, transparent);
+}
+
+.onboarding-feature-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+
+.onboarding-feature-groups[data-single-group='true'] .onboarding-feature-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+.onboarding-choice {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.5rem;
+  padding: clamp(1rem, 1.1vw, 1.75rem);
+  border: 1px solid var(--og-border-light);
+  border-radius: 0.875rem;
+  background: var(--og-surface);
+  color: var(--og-text);
+  text-align: start;
+}
+
+.onboarding-choice:hover {
+  background: var(--og-surface-hover);
+}
+
+.onboarding-choice[aria-checked='true'],
+.onboarding-feature-choice[aria-checked='true'] {
+  border-color: var(--og-primary);
+  background: color-mix(in srgb, var(--og-primary) 11%, var(--og-surface));
+}
+
+.onboarding-choice:focus-visible {
+  outline: 2px solid var(--og-primary);
+  outline-offset: 2px;
+}
+
+.onboarding-choice-icon {
+  display: grid;
+  width: clamp(2.75rem, 2.2vw, 4rem);
+  height: clamp(2.75rem, 2.2vw, 4rem);
+  place-items: center;
+  border: 1px solid var(--og-border-light);
+  border-radius: 0.625rem;
+  background: var(--og-background);
+}
+
+.onboarding-choice[aria-checked='true'] .onboarding-choice-icon {
+  border-color: color-mix(in srgb, var(--og-primary) 45%, var(--og-border-light));
+}
+
+.onboarding-choice-label {
+  margin-top: 0.125rem;
+  font-size: clamp(1.063rem, 0.88vw, 1.5rem);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.onboarding-choice-description {
+  color: var(--og-text-secondary);
+  font-size: clamp(0.94rem, 0.72vw, 1.25rem);
+  line-height: 1.45;
+}
+
+.onboarding-feature-choice {
+  display: flex;
+  min-height: 5.75rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: clamp(0.75rem, 0.95vw, 1.125rem);
+  background-color: var(--og-surface);
+}
+
+.onboarding-feature-choice:hover:not([aria-checked='true']) {
+  background: var(--og-surface-hover);
+}
+
+.onboarding-feature-icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.5rem;
+  background: var(--og-background);
+  color: var(--og-text);
+}
+
+.onboarding-feature-description {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--og-text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.onboarding-welcome {
+  position: relative;
+  display: grid;
+  height: 100%;
+  place-items: center;
+  overflow-y: auto;
+  padding: 5rem 1.5rem 2rem;
+}
+
+.onboarding-language {
+  position: absolute;
+  z-index: 1;
+  top: 1.5rem;
+  right: 1.5rem;
+  width: 13rem;
+}
+
+.onboarding-welcome-copy {
+  display: grid;
+  max-width: 45rem;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+  font-size: clamp(1rem, 2vw, 1.35rem);
+}
+
+.onboarding-welcome-copy h1 {
+  color: var(--og-text);
+  font-size: clamp(2.75rem, 7vw, 5rem);
+  font-weight: 680;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.onboarding-brand-mark {
+  display: grid;
+  width: 5rem;
+  height: 5rem;
+  place-items: center;
+  margin-bottom: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--og-primary) 50%, var(--og-border-light));
+  border-radius: 1.25rem;
+  background: var(--og-surface);
+}
+
+.onboarding-guide {
+  width: 100%;
+  max-width: clamp(112rem, 90vw, 190rem);
+  height: 100%;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2.5rem);
+}
+
+.onboarding-footer {
+  flex-shrink: 0;
+  padding: 0.875rem clamp(1rem, 2vw, 1.5rem);
+  border-top: 1px solid var(--og-border-light);
+  background: var(--og-surface);
+}
+
+.onboarding-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  min-height: 2.6rem;
+  align-items: center;
+  gap: 1rem;
+}
+
+.onboarding-privacy,
+.onboarding-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.onboarding-privacy {
+  color: var(--og-text-secondary);
+  font-size: 0.875rem;
+}
+
+.onboarding-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  justify-self: end;
+}
+
+.onboarding-footer .onboarding-next {
+  min-height: 3.1rem;
+  border-color: color-mix(in srgb, var(--og-primary) 55%, var(--og-border-light));
+  background: color-mix(in srgb, var(--og-primary) 15%, var(--og-surface));
+  font-weight: 650;
+}
+
+.onboarding-footer .onboarding-next:hover:enabled {
+  background: color-mix(in srgb, var(--og-primary) 23%, var(--og-surface));
+}
+
+@media (min-width: 1100px) {
+  .onboarding-choices {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 780px) {
+  .onboarding-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .onboarding-privacy {
+    display: none;
+  }
+}

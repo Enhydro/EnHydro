@@ -1,0 +1,64 @@
+diff --git a/examples/cli/main.cpp b/examples/cli/main.cpp
+index 98913f8..ea10755 100644
+--- a/examples/cli/main.cpp
++++ b/examples/cli/main.cpp
+@@ -49,6 +49,7 @@ struct SDCliParams {
+     std::string preview_method = "none";
+     int preview_interval       = 1;
+     std::string preview_path   = "preview.png";
++    std::string decode_preview_path;
+     int preview_fps            = 16;
+     bool preview_noisy         = false;
+     bool color                 = false;
+@@ -85,6 +86,11 @@ struct SDCliParams {
+              "path to write preview image to (default: ./preview.png). For image generation, the filename can have %03d placeholder for sequential numbering. Multi-frame previews support .avi, .webm, and animated .webp",
+              0,
+              &preview_path},
++            {"",
++             "--decode-preview-path",
++             "write the first final decoded video frame as PNG without an extra decode",
++             0,
++             &decode_preview_path},
+             {"",
+              "--imat-out",
+              "compute the imatrix for this run and save it to the provided path",
+@@ -374,6 +380,28 @@ void step_callback(int step, int frame_count, const sd_tensor_t* const* tensors,
+     }
+ }
+ 
++static void video_decode_progress(int completed, int total, void*) {
++    fprintf(stderr, "OFFGRID_VIDEO_DECODE %d %d\n", completed, total);
++    fflush(stderr);
++}
++
++static void video_decoded_frame(const sd_tensor_t* frame, void* data) {
++    auto* params = static_cast<SDCliParams*>(data);
++    if (params->decode_preview_path.empty() || frame == nullptr) return;
++    SDImage image = tensor_image_view(frame);
++    if (image.data == nullptr) return;
++    const auto temporary = params->decode_preview_path + ".tmp.png";
++    if (write_image_to_file(temporary, image.data, image.width, image.height,
++                            image.channel, "", params->compression_quality)) {
++        std::error_code error;
++        fs::rename(temporary, params->decode_preview_path, error);
++        if (!error) {
++            fprintf(stderr, "OFFGRID_VIDEO_FRAME %u %u\n", image.width, image.height);
++            fflush(stderr);
++        }
++    }
++}
++
+ static fs::path get_video_audio_sidecar_path(const SDCliParams& cli_params) {
+     fs::path out_path     = fs::u8path(cli_params.output_path);
+     fs::path base_path    = out_path;
+@@ -599,6 +627,10 @@ int main(int argc, const char* argv[]) {
+         return 1;
+     }
+ 
++    if (cli_params.mode == VID_GEN) {
++        sd_set_video_decode_callback(video_decode_progress, video_decoded_frame, &cli_params);
++    }
++
+     LOG_VERBOSE("version: %s", version_string().c_str());
+     LOG_VERBOSE("%s", sd_get_system_info());
+     LOG_DEBUG("%s", cli_params.to_string().c_str());

@@ -1,0 +1,11 @@
+import type { FC } from 'react';
+export declare const PromptInput: FC<Record<string, any>>;
+export declare const PromptInputBody: FC<Record<string, any>>;
+export declare const PromptInputCommand: FC<Record<string, any>>;
+export declare const PromptInputCommandGroup: FC<Record<string, any>>;
+export declare const PromptInputCommandItem: FC<Record<string, any>>;
+export declare const PromptInputCommandList: FC<Record<string, any>>;
+export declare const PromptInputFooter: FC<Record<string, any>>;
+export declare const PromptInputHeader: FC<Record<string, any>>;
+export declare const PromptInputSubmit: FC<Record<string, any>>;
+export declare const PromptInputTools: FC<Record<string, any>>;

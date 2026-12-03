@@ -1,0 +1,108 @@
+.skill-workspace {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, 3fr);
+  gap: 0.875rem;
+}
+
+.skill-library,
+.skill-editor {
+  min-width: 0;
+  overflow-y: auto;
+  border: 1px solid var(--og-border-light);
+  border-radius: 0.875rem;
+  background: var(--og-surface);
+  padding: 1rem;
+}
+
+.skill-editor {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+
+.skill-library-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  color: var(--og-text);
+  text-align: start;
+}
+
+.skill-library-item:is(:hover, [aria-pressed='true']) {
+  border-color: var(--og-border-light);
+  background: var(--og-surface-hover);
+}
+
+.skill-library-item[aria-pressed='true'] {
+  border-color: var(--og-primary);
+}
+
+.skill-model-form {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--og-border-light);
+  border-radius: 0.75rem;
+  background: linear-gradient(
+    130deg,
+    color-mix(in srgb, var(--og-primary) 9%, var(--og-surface)),
+    var(--og-surface)
+  );
+}
+
+.skill-fields-pair {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+  gap: 0.75rem;
+}
+
+.skill-field {
+  display: grid;
+  gap: 0.375rem;
+  color: var(--og-text);
+  font-size: 0.9375rem;
+}
+
+.skill-field :is(input, textarea) {
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--og-border-light);
+  border-radius: 0.5rem;
+  background: var(--og-background);
+  color: var(--og-text);
+}
+
+.skill-library-item:focus-visible,
+.skill-field :is(input, textarea):focus-visible {
+  outline: 2px solid var(--og-primary);
+  outline-offset: 2px;
+}
+
+.skill-workspace-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  padding-block: 3rem;
+  color: var(--og-text);
+}
+
+@media (max-width: 800px) {
+  .skill-workspace,
+  .skill-fields-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .skill-workspace {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .skill-library {
+    max-height: 11rem;
+  }
+}

@@ -1,0 +1,337 @@
+{
+  "name": "@offgrid/operator-ui",
+  "version": "0.0.0-local-recreation",
+  "private": true,
+  "description": "Incomplete, isolated compatibility foundation for local core-build investigation; not a parity replacement.",
+  "type": "module",
+  "peerDependencies": {
+    "radix-ui": "^1.6.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "exports": {
+    "./operator/coss/button": {
+      "types": "./src/operator/coss/button.d.ts",
+      "import": "./src/operator/coss/button.js"
+    },
+    "./operator/coss/card": {
+      "types": "./src/operator/coss/card.d.ts",
+      "import": "./src/operator/coss/card.js"
+    },
+    "./operator/coss/badge": {
+      "types": "./src/operator/coss/badge.d.ts",
+      "import": "./src/operator/coss/badge.js"
+    },
+    "./operator/coss/label": {
+      "types": "./src/operator/coss/label.d.ts",
+      "import": "./src/operator/coss/label.js"
+    },
+    "./operator/coss/input": {
+      "types": "./src/operator/coss/input.d.ts",
+      "import": "./src/operator/coss/input.js"
+    },
+    "./operator/coss/textarea": {
+      "types": "./src/operator/coss/textarea.d.ts",
+      "import": "./src/operator/coss/textarea.js"
+    },
+    "./operator/coss/skeleton": {
+      "types": "./src/operator/coss/skeleton.d.ts",
+      "import": "./src/operator/coss/skeleton.js"
+    },
+    "./operator/coss/empty": {
+      "types": "./src/operator/coss/empty.d.ts",
+      "import": "./src/operator/coss/empty.js"
+    },
+    "./operator/coss/progress": {
+      "types": "./src/operator/coss/progress.d.ts",
+      "import": "./src/operator/coss/progress.js"
+    },
+    "./ogad/skin.css": "./src/ogad/skin.css",
+    "./styles.css": "./src/ogad/skin.css",
+    "./operator/coss/switch": {
+      "types": "./src/operator/coss/switch.d.ts",
+      "import": "./src/operator/coss/switch.js"
+    },
+    "./operator/coss/checkbox": {
+      "types": "./src/operator/coss/checkbox.d.ts",
+      "import": "./src/operator/coss/checkbox.js"
+    },
+    "./operator/coss/menu": {
+      "types": "./src/operator/coss/menu.d.ts",
+      "import": "./src/operator/coss/menu.js"
+    },
+    "./operator/coss/select": {
+      "types": "./src/operator/coss/select.d.ts",
+      "import": "./src/operator/coss/select.js"
+    },
+    "./operator/coss/popover": {
+      "types": "./src/operator/coss/popover.d.ts",
+      "import": "./src/operator/coss/popover.js"
+    },
+    "./operator/coss/alert-dialog": {
+      "types": "./src/operator/coss/alert-dialog.d.ts",
+      "import": "./src/operator/coss/alert-dialog.js"
+    },
+    "./operator/coss/alert": {
+      "types": "./src/operator/coss/alert.d.ts",
+      "import": "./src/operator/coss/alert.js"
+    },
+    "./operator/coss/field": {
+      "types": "./src/operator/coss/field.d.ts",
+      "import": "./src/operator/coss/field.js"
+    },
+    "./operator/coss/input-group": {
+      "types": "./src/operator/coss/input-group.d.ts",
+      "import": "./src/operator/coss/input-group.js"
+    },
+    "./operator/coss/number-field": {
+      "types": "./src/operator/coss/number-field.d.ts",
+      "import": "./src/operator/coss/number-field.js"
+    },
+    "./operator/coss/kbd": {
+      "types": "./src/operator/coss/kbd.d.ts",
+      "import": "./src/operator/coss/kbd.js"
+    },
+    "./operator/coss/meter": {
+      "types": "./src/operator/coss/meter.d.ts",
+      "import": "./src/operator/coss/meter.js"
+    },
+    "./operator/coss/table": {
+      "types": "./src/operator/coss/table.d.ts",
+      "import": "./src/operator/coss/table.js"
+    },
+    "./operator/coss/combobox": {
+      "types": "./src/operator/coss/combobox.d.ts",
+      "import": "./src/operator/coss/combobox.js"
+    },
+    "./operator/coss/command": {
+      "types": "./src/operator/coss/command.d.ts",
+      "import": "./src/operator/coss/command.js"
+    },
+    "./ogad/ui/dialog": {
+      "types": "./src/ogad/ui/dialog.d.ts",
+      "import": "./src/ogad/ui/dialog.js"
+    },
+    "./operator/ai-artifact": {
+      "types": "./src/operator/ai-artifact.d.ts",
+      "import": "./src/operator/ai-artifact.js"
+    },
+    "./operator/ai-context-meter": {
+      "types": "./src/operator/ai-context-meter.d.ts",
+      "import": "./src/operator/ai-context-meter.js"
+    },
+    "./operator/alive": {
+      "types": "./src/operator/alive.d.ts",
+      "import": "./src/operator/alive.js"
+    },
+    "./operator/animate-ui/primitives/radix/sheet": {
+      "types": "./src/operator/animate-ui/primitives/radix/sheet.d.ts",
+      "import": "./src/operator/animate-ui/primitives/radix/sheet.js"
+    },
+    "./operator/animate/alert-dialog": {
+      "types": "./src/operator/animate/alert-dialog.d.ts",
+      "import": "./src/operator/animate/alert-dialog.js"
+    },
+    "./operator/animate/checkbox": {
+      "types": "./src/operator/animate/checkbox.d.ts",
+      "import": "./src/operator/animate/checkbox.js"
+    },
+    "./operator/animate/switch": {
+      "types": "./src/operator/animate/switch.d.ts",
+      "import": "./src/operator/animate/switch.js"
+    },
+    "./operator/bits/counter": {
+      "types": "./src/operator/bits/counter.d.ts",
+      "import": "./src/operator/bits/counter.js"
+    },
+    "./operator/bits/elastic-slider": {
+      "types": "./src/operator/bits/elastic-slider.d.ts",
+      "import": "./src/operator/bits/elastic-slider.js"
+    },
+    "./operator/dice/editable": {
+      "types": "./src/operator/dice/editable.d.ts",
+      "import": "./src/operator/dice/editable.js"
+    },
+    "./operator/dice/key-value": {
+      "types": "./src/operator/dice/key-value.d.ts",
+      "import": "./src/operator/dice/key-value.js"
+    },
+    "./operator/dice/stat": {
+      "types": "./src/operator/dice/stat.d.ts",
+      "import": "./src/operator/dice/stat.js"
+    },
+    "./operator/dice/tags-input": {
+      "types": "./src/operator/dice/tags-input.d.ts",
+      "import": "./src/operator/dice/tags-input.js"
+    },
+    "./operator/elements/message-core": {
+      "types": "./src/operator/elements/message-core.d.ts",
+      "import": "./src/operator/elements/message-core.js"
+    },
+    "./operator/elements/prompt-input": {
+      "types": "./src/operator/elements/prompt-input.d.ts",
+      "import": "./src/operator/elements/prompt-input.js"
+    },
+    "./operator/elements/transcription": {
+      "types": "./src/operator/elements/transcription.d.ts",
+      "import": "./src/operator/elements/transcription.js"
+    },
+    "./operator/elevenlabs/waveform": {
+      "types": "./src/operator/elevenlabs/waveform.d.ts",
+      "import": "./src/operator/elevenlabs/waveform.js"
+    },
+    "./operator/experience": {
+      "types": "./src/operator/experience.d.ts",
+      "import": "./src/operator/experience.js"
+    },
+    "./operator/list-row": {
+      "types": "./src/operator/list-row.d.ts",
+      "import": "./src/operator/list-row.js"
+    },
+    "./operator/media/code-editor": {
+      "types": "./src/operator/media/code-editor.d.ts",
+      "import": "./src/operator/media/code-editor.js"
+    },
+    "./operator/media/file-preview": {
+      "types": "./src/operator/media/file-preview.d.ts",
+      "import": "./src/operator/media/file-preview.js"
+    },
+    "./operator/media/textarea-inline-completion": {
+      "types": "./src/operator/media/textarea-inline-completion.d.ts",
+      "import": "./src/operator/media/textarea-inline-completion.js"
+    },
+    "./operator/motion/animated-background": {
+      "types": "./src/operator/motion/animated-background.d.ts",
+      "import": "./src/operator/motion/animated-background.js"
+    },
+    "./operator/motion/animated-group": {
+      "types": "./src/operator/motion/animated-group.d.ts",
+      "import": "./src/operator/motion/animated-group.js"
+    },
+    "./operator/motion/animated-number": {
+      "types": "./src/operator/motion/animated-number.d.ts",
+      "import": "./src/operator/motion/animated-number.js"
+    },
+    "./operator/motion/text-morph": {
+      "types": "./src/operator/motion/text-morph.d.ts",
+      "import": "./src/operator/motion/text-morph.js"
+    },
+    "./operator/presence": {
+      "types": "./src/operator/presence.d.ts",
+      "import": "./src/operator/presence.js"
+    },
+    "./operator/segmented": {
+      "types": "./src/operator/segmented.d.ts",
+      "import": "./src/operator/segmented.js"
+    },
+    "./operator/side-scroll": {
+      "types": "./src/operator/side-scroll.d.ts",
+      "import": "./src/operator/side-scroll.js"
+    },
+    "./operator/text-effect": {
+      "types": "./src/operator/text-effect.d.ts",
+      "import": "./src/operator/text-effect.js"
+    },
+    "./operator/text-shimmer": {
+      "types": "./src/operator/text-shimmer.d.ts",
+      "import": "./src/operator/text-shimmer.js"
+    },
+    "./operator/virtual-list": {
+      "types": "./src/operator/virtual-list.d.ts",
+      "import": "./src/operator/virtual-list.js"
+    },
+    "./operator/workflows/attachments": {
+      "types": "./src/operator/workflows/attachments.d.ts",
+      "import": "./src/operator/workflows/attachments.js"
+    },
+    "./operator/workflows/queue": {
+      "types": "./src/operator/workflows/queue.d.ts",
+      "import": "./src/operator/workflows/queue.js"
+    },
+    "./operator/workflows/tool-timeline": {
+      "types": "./src/operator/workflows/tool-timeline.d.ts",
+      "import": "./src/operator/workflows/tool-timeline.js"
+    },
+    "./operator/workflows/voice-capture": {
+      "types": "./src/operator/workflows/voice-capture.d.ts",
+      "import": "./src/operator/workflows/voice-capture.js"
+    },
+    "./pdf.worker.min.mjs": "./src/pdf.worker.min.mjs",
+    "./alive.css": "./src/alive.css",
+    "./alive-semantic.css": "./src/alive-semantic.css",
+    "./ogad/ui/animated-modal": {
+      "types": "./src/ogad/ui/animated-modal.d.ts",
+      "import": "./src/ogad/ui/animated-modal.js"
+    },
+    "./ogad/ui/border-beam": {
+      "types": "./src/ogad/ui/border-beam.d.ts",
+      "import": "./src/ogad/ui/border-beam.js"
+    },
+    "./ogad/ui/button": {
+      "types": "./src/ogad/ui/button.d.ts",
+      "import": "./src/ogad/ui/button.js"
+    },
+    "./ogad/ui/collapsible": {
+      "types": "./src/ogad/ui/collapsible.d.ts",
+      "import": "./src/ogad/ui/collapsible.js"
+    },
+    "./ogad/ui/command": {
+      "types": "./src/ogad/ui/command.d.ts",
+      "import": "./src/ogad/ui/command.js"
+    },
+    "./ogad/ui/CopyButton": {
+      "types": "./src/ogad/ui/CopyButton.d.ts",
+      "import": "./src/ogad/ui/CopyButton.js"
+    },
+    "./ogad/ui/dropdown-menu": {
+      "types": "./src/ogad/ui/dropdown-menu.d.ts",
+      "import": "./src/ogad/ui/dropdown-menu.js"
+    },
+    "./ogad/ui/grid-backdrop": {
+      "types": "./src/ogad/ui/grid-backdrop.d.ts",
+      "import": "./src/ogad/ui/grid-backdrop.js"
+    },
+    "./ogad/ui/item": {
+      "types": "./src/ogad/ui/item.d.ts",
+      "import": "./src/ogad/ui/item.js"
+    },
+    "./ogad/ui/lamp": {
+      "types": "./src/ogad/ui/lamp.d.ts",
+      "import": "./src/ogad/ui/lamp.js"
+    },
+    "./ogad/ui/loading-dots": {
+      "types": "./src/ogad/ui/loading-dots.d.ts",
+      "import": "./src/ogad/ui/loading-dots.js"
+    },
+    "./ogad/ui/MessageNudge": {
+      "types": "./src/ogad/ui/MessageNudge.d.ts",
+      "import": "./src/ogad/ui/MessageNudge.js"
+    },
+    "./ogad/ui/orbiting-circles": {
+      "types": "./src/ogad/ui/orbiting-circles.d.ts",
+      "import": "./src/ogad/ui/orbiting-circles.js"
+    },
+    "./ogad/ui/progressive-blur": {
+      "types": "./src/ogad/ui/progressive-blur.d.ts",
+      "import": "./src/ogad/ui/progressive-blur.js"
+    },
+    "./ogad/ui/sidebar": {
+      "types": "./src/ogad/ui/sidebar.d.ts",
+      "import": "./src/ogad/ui/sidebar.js"
+    },
+    "./ogad/ui/starfield-backdrop": {
+      "types": "./src/ogad/ui/starfield-backdrop.d.ts",
+      "import": "./src/ogad/ui/starfield-backdrop.js"
+    },
+    "./ogad/ui/tooltip": {
+      "types": "./src/ogad/ui/tooltip.d.ts",
+      "import": "./src/ogad/ui/tooltip.js"
+    }
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

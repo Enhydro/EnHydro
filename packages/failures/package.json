@@ -1,0 +1,24 @@
+{
+  "name": "@offgrid/failures",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Why something failed, in one plain line with one next step. Every Off Grid AI product shows this line where the action was taken: never raw engine text, never silence. Pure TypeScript, no dependencies.",
+  "license": "AGPL-3.0-only",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}

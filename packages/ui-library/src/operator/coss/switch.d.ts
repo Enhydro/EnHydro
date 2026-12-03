@@ -1,0 +1,1 @@
+import type { ComponentProps } from 'react'; export declare function Switch(props: ComponentProps<'button'> & { checked?: boolean; onCheckedChange?: (checked:boolean)=>void; disabled?:boolean }): React.ReactElement;

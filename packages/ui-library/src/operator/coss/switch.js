@@ -1,0 +1,1 @@
+import { createElement as h } from 'react'; import { Switch as B } from '@base-ui/react/switch'; export function Switch(props) { const { className='', ...rest }=props; return h(B.Root,{...rest,'data-slot':'switch',className:'ogad-switch '+className},h(B.Thumb,{'data-slot':'switch-thumb'})); }

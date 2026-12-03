@@ -1,0 +1,12 @@
+import type { FC } from 'react';
+export declare function registerDialogOcclusion(cb?: (...args: any[]) => any): () => void;
+export declare const Dialog: FC<Record<string, any>>;
+export declare const DialogTrigger: FC<Record<string, any>>;
+export declare const DialogPortal: FC<Record<string, any>>;
+export declare const DialogOverlay: FC<Record<string, any>>;
+export declare const DialogContent: FC<Record<string, any>>;
+export declare const DialogHeader: FC<Record<string, any>>;
+export declare const DialogFooter: FC<Record<string, any>>;
+export declare const DialogTitle: FC<Record<string, any>>;
+export declare const DialogDescription: FC<Record<string, any>>;
+export declare const DialogClose: FC<Record<string, any>>;

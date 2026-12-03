@@ -1,0 +1,23 @@
+{
+  "name": "@offgrid/ui",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Off Grid shared UI logic: a headless settings/control-plane store (capture, sync, devices, cap) consumed by desktop (React) and mobile (RN) with thin platform views.",
+  "license": "AGPL-3.0-only",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts",
+    "dev": "tsup src/index.ts --format esm,cjs --dts --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}

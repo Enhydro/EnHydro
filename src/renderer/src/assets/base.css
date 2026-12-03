@@ -1,0 +1,77 @@
+/* Off Grid AI design tokens (--og-* variables, dark by default) */
+@import '@offgrid/design/tokens.css';
+
+/*
+ * Electron-Vite boilerplate variables are remapped onto the Off Grid AI tokens so
+ * existing styles inherit the brutalist/terminal palette. Prefer using --og-*
+ * (or the Tailwind tokens) directly in new code.
+ */
+:root {
+  --ev-c-white: var(--og-text);
+  --ev-c-white-soft: var(--og-surface);
+  --ev-c-white-mute: var(--og-surface-light);
+
+  --ev-c-black: var(--og-background);
+  --ev-c-black-soft: var(--og-surface);
+  --ev-c-black-mute: var(--og-surface-light);
+
+  --ev-c-gray-1: var(--og-text-muted);
+  --ev-c-gray-2: var(--og-border-light);
+  --ev-c-gray-3: var(--og-border);
+
+  --ev-c-text-1: var(--og-text);
+  --ev-c-text-2: var(--og-text-secondary);
+  --ev-c-text-3: var(--og-text-muted);
+
+  --ev-button-alt-border: var(--og-border);
+  --ev-button-alt-text: var(--og-text);
+  --ev-button-alt-bg: var(--og-surface);
+  --ev-button-alt-hover-border: var(--og-border-focus);
+  --ev-button-alt-hover-text: var(--og-text);
+  --ev-button-alt-hover-bg: var(--og-surface-hover);
+}
+
+:root {
+  --color-background: var(--og-background);
+  --color-background-soft: var(--og-surface);
+  --color-background-mute: var(--og-surface-light);
+
+  --color-text: var(--og-text);
+}
+
+/*
+ * Off Grid AI Mobile uses a 14px body. Tailwind's rem-based sizing is rooted at
+ * the browser default 16px, which makes every text-* / spacing class ~14% too
+ * large on desktop. Drop the root to 14px so the whole UI matches the mobile
+ * terminal density (text-sm -> ~12px, text-base -> 14px, etc.).
+ */
+html {
+  font-size: 14px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+ul {
+  list-style: none;
+}
+
+body {
+  min-height: 100vh;
+  color: var(--color-text);
+  background: var(--color-background);
+  line-height: 1.6;
+  font-family: var(--og-font-sans);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Button collapse/expand eases into place. Direct pointer resizing must track the pointer exactly. */
+[data-panel-group]:has([data-resize-handle-state='drag']) [data-panel-id='conversation-history'],
+[data-panel-group]:has([data-resize-handle-state='drag']) [data-panel-id='chat'] {
+  transition-duration: 0ms;
+}

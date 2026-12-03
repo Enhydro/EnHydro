@@ -1,0 +1,36 @@
+# Microsoft Store package (MSIX), made from an already-built Windows app folder
+# (--prepackaged): a release's payload or the branch build's win-unpacked.
+# CI passes the Partner Center identity (MS_STORE_* secrets) with -c.appx.*.
+# The Store signs the package; the app hands updates to the Store
+# (src/main/store-distribution.ts).
+appId: co.getoffgridai.desktop.pro
+productName: Off Grid AI Desktop
+electronVersion: 39.8.10
+directories:
+  buildResources: build
+  output: dist
+win:
+  executableName: off-grid-ai
+appx:
+  artifactName: ${name}-${version}-store.${ext}
+  displayName: Off Grid AI
+  applicationId: OffGridAI
+  # Partner Center refuses MSIX packages whose MinVersion is 10.0.17134 or lower
+  # (electron-builder defaults to 10.0.14316), so target Windows 10 1809 and up.
+  minVersion: 10.0.17763.0
+  maxVersionTested: 10.0.26100.0
+  backgroundColor: '#0a0a0a'
+  # Partner Center refuses a package whose MinVersion is 10.0.17134.0 or lower, and
+  # electron-builder's x64 default is 10.0.14316.0: the 0.0.61 submission failed on it, so the
+  # Store kept serving a build that still ran our own updater ("Error launching installer").
+  # 1809 is also the oldest Windows 10 that Electron supports.
+  minVersion: 10.0.17763.0
+  maxVersionTested: 10.0.26100.0
+  languages:
+    - en-US
+  capabilities:
+    - internetClient
+    - privateNetworkClientServer
+    - microphone
+    - webcam
+    - location

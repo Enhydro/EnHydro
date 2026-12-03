@@ -1,0 +1,2321 @@
+{
+  "flows": [
+    {
+      "id": "ext-open-panel",
+      "surface": "extension",
+      "task": "Open Off Grid AI in the browser",
+      "ask": [
+        "how do I open the extension",
+        "where is the Off Grid AI panel",
+        "open the side panel",
+        "how do I start the browser extension",
+        "where's the extension icon in chrome",
+        "open off grid in my browser",
+        "show the off grid sidebar",
+        "I installed the extension, how do I use it",
+        "launch the chrome extension",
+        "open the panel in firefox"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)"
+      ],
+      "note": "Chrome opens it as a side panel and Firefox as a sidebar; there is no popup.",
+      "topic": "extension",
+      "source": "src/background/action.ts:17",
+      "next": [
+        "ext-pair-desktop",
+        "ext-summarize-page"
+      ]
+    },
+    {
+      "id": "ext-open-panel-shortcut",
+      "surface": "extension",
+      "task": "Open the panel with a shortcut",
+      "ask": [
+        "keyboard shortcut to open Off Grid AI",
+        "open the extension without clicking",
+        "hotkey for the side panel",
+        "what keys open the side panel",
+        "ctrl shift y",
+        "command shift y on mac",
+        "open the extension with my keyboard",
+        "quick key to bring up off grid in chrome",
+        "hotkey to show the browser panel"
+      ],
+      "steps": [
+        "(press Ctrl+Shift+Y, or Command+Shift+Y on a Mac)"
+      ],
+      "topic": "extension",
+      "source": "scripts/manifest.shared.mjs:102"
+    },
+    {
+      "id": "ext-pair-desktop",
+      "surface": "extension",
+      "task": "Pair the extension with Off Grid AI Desktop",
+      "ask": [
+        "how do I connect the extension to the desktop app",
+        "pair my browser",
+        "set up the browser extension",
+        "link Chrome to Off Grid AI",
+        "the extension says pair with desktop",
+        "connect the firefox add-on to the mac app",
+        "first time setup for the chrome extension",
+        "link the extension to off grid on this computer",
+        "pair button in the extension",
+        "hook up chrome to the desktop app"
+      ],
+      "steps": [
+        "(open Off Grid AI Desktop on this computer)",
+        "(click the Off Grid AI icon in the toolbar)",
+        "Pair with desktop",
+        "(check that Off Grid AI Desktop shows the same six words, then choose Pair there)"
+      ],
+      "note": "After pairing, the panel opens for chat only when Off Grid AI Pro is active in Off Grid AI Desktop.",
+      "topic": "extension",
+      "source": "src/sidepanel/DesktopPairing.tsx:186",
+      "requires": [
+        {
+          "when": "Pro active in Off Grid AI Desktop",
+          "otherwise": "desk-pro-get"
+        }
+      ],
+      "next": [
+        "ext-connect-other-computer",
+        "ext-allow-all-sites"
+      ]
+    },
+    {
+      "id": "ext-unpair-desktop",
+      "surface": "extension",
+      "task": "Unpair this browser from the desktop app",
+      "ask": [
+        "unpair the extension",
+        "disconnect this browser from Off Grid AI Desktop",
+        "how do I unlink chrome from the desktop app from the extension",
+        "stop this browser being paired",
+        "remove the pairing in the extension",
+        "forget the desktop in the browser extension",
+        "unpair firefox from my mac app",
+        "sign this browser out of off grid",
+        "pair the extension with a different desktop"
+      ],
+      "steps": [
+        "Settings",
+        "Desktop",
+        "Unpair this browser"
+      ],
+      "note": "The browser also leaves the desktop's list of paired browsers. Pair again at any time with Pair with desktop.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/DesktopPairing.tsx:296"
+    },
+    {
+      "id": "ext-check-pro-again",
+      "surface": "extension",
+      "task": "Unlock the panel after activating Pro",
+      "ask": [
+        "I activated Pro but the extension still asks for it",
+        "extension says it is part of Pro",
+        "refresh Pro in the extension",
+        "bought pro but the extension still locked",
+        "extension doesn't see my pro",
+        "panel says pro only after I upgraded",
+        "check again button extension",
+        "unlock the chrome panel after paying",
+        "extension won't recognise my licence"
+      ],
+      "steps": [
+        "(activate Pro in Off Grid AI Desktop)",
+        "(click the Off Grid AI icon in the toolbar)",
+        "Check again"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/DesktopPairing.tsx:157"
+    },
+    {
+      "id": "ext-connect-other-computer",
+      "surface": "extension",
+      "task": "Connect to Off Grid AI Desktop on another computer",
+      "ask": [
+        "use the desktop app on another machine",
+        "connect over Tailscale",
+        "change the desktop address",
+        "connect over my LAN",
+        "extension on my laptop, desktop app on another computer",
+        "type a different desktop address in the extension",
+        "connect the browser to off grid on my home pc",
+        "use the chrome extension with a remote desktop app",
+        "point the extension at another IP",
+        "extension connect to a desktop over tailscale ip"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Change desktop address",
+        "General",
+        "Desktop address",
+        "(type the desktop's IP address or machine name, for example 100.100.12.42:7878)",
+        "Save",
+        "(allow access when the browser asks)",
+        "Desktop",
+        "Pair with desktop"
+      ],
+      "note": "Both devices must be on the same private network; the default port is 7878.",
+      "topic": "extension",
+      "source": "src/sidepanel/DesktopPairing.tsx:186",
+      "requires": []
+    },
+    {
+      "id": "ext-desktop-offline-retry",
+      "surface": "extension",
+      "task": "Reconnect when the panel says Start Off Grid AI Desktop",
+      "ask": [
+        "extension says start Off Grid AI Desktop",
+        "panel can't find the desktop",
+        "extension stuck looking for desktop",
+        "panel says start off grid ai desktop",
+        "extension can't see the app even though it's open",
+        "reconnect the extension to the desktop",
+        "check now button in the extension",
+        "extension lost connection to the mac app",
+        "chrome panel keeps waiting for desktop"
+      ],
+      "steps": [
+        "(open Off Grid AI Desktop)",
+        "Check now"
+      ],
+      "note": "The panel also connects by itself once the app answers.",
+      "topic": "extension",
+      "source": "src/sidepanel/DesktopOffline.tsx:68"
+    },
+    {
+      "id": "ext-allow-all-sites",
+      "surface": "extension",
+      "task": "Let the extension work on every site",
+      "ask": [
+        "give the extension site access",
+        "extension needs access to websites",
+        "allow on all sites",
+        "it can't read this page",
+        "extension can't see this website",
+        "give off grid permission for all sites",
+        "allow access to websites in chrome",
+        "extension says no access to this page",
+        "let the add-on read every page",
+        "grant site permission to the extension"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Allow on all sites",
+        "(allow it when the browser asks)"
+      ],
+      "note": "Needed for page reading on any tab, in-field logins, save prompts and web tasks.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/EmptyState.tsx:202"
+    },
+    {
+      "id": "ext-revoke-site-access",
+      "surface": "extension",
+      "task": "Take back the extension's access to all sites",
+      "ask": [
+        "revoke site access",
+        "stop the extension reading my pages",
+        "remove all sites permission",
+        "stop the extension seeing my websites",
+        "remove permission for all sites",
+        "take away site access from off grid",
+        "I don't want the extension reading every page anymore",
+        "turn off browser access for tasks",
+        "limit what sites the extension can read"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Tasks",
+        "Let Off Grid AI tasks use this browser"
+      ],
+      "note": "Turning this switch off gives back access to all sites.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/BrowserTasksRow.tsx:27"
+    },
+    {
+      "id": "ext-summarize-page",
+      "surface": "extension",
+      "task": "Summarize the page you are on",
+      "ask": [
+        "summarize this page",
+        "give me a summary of this article",
+        "tl;dr this website",
+        "summarize a web page",
+        "sum up this article",
+        "short version of this page",
+        "summarise this website in chrome",
+        "what's this page about in a few lines",
+        "too long, summarize",
+        "quick summary of the page I'm reading"
+      ],
+      "steps": [
+        "(open the page)",
+        "(click the Off Grid AI icon in the toolbar)",
+        "Summarize this page"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/EmptyState.tsx:38",
+      "next": [
+        "ext-key-takeaways",
+        "ext-ask-about-page"
+      ]
+    },
+    {
+      "id": "ext-summarize-right-click",
+      "surface": "extension",
+      "task": "Summarize a page from the right-click menu",
+      "ask": [
+        "right-click summarize",
+        "summarize without opening the panel",
+        "context menu summary",
+        "summarize from the right click menu",
+        "right click page summarise",
+        "summary without the side panel",
+        "summarize via context menu in chrome",
+        "right click summarize this page",
+        "fast page summary from the menu"
+      ],
+      "steps": [
+        "(right-click an empty part of the page)",
+        "Summarize this page"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/shared/shortcuts.ts:21"
+    },
+    {
+      "id": "ext-key-takeaways",
+      "surface": "extension",
+      "task": "Get the key points of a page",
+      "ask": [
+        "key takeaways from this page",
+        "bullet points of this article",
+        "main points of the page",
+        "main ideas of this article",
+        "key points list for this page",
+        "what are the important bits here",
+        "give me the highlights of this website",
+        "takeaways from this blog post",
+        "bullet the main points of the page"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Key takeaways"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/EmptyState.tsx:45"
+    },
+    {
+      "id": "ext-explain-simply",
+      "surface": "extension",
+      "task": "Explain a page in simple words",
+      "ask": [
+        "explain this page simply",
+        "I don't understand this article",
+        "explain like I'm new to it",
+        "explain this page like I'm five",
+        "make this article easier to understand",
+        "simple explanation of this website",
+        "dumb this page down",
+        "plain english version of this page",
+        "explain this complicated page"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Explain it simply"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/EmptyState.tsx:52"
+    },
+    {
+      "id": "ext-translate-page",
+      "surface": "extension",
+      "task": "Translate a page into English",
+      "ask": [
+        "translate this page",
+        "translate a website to English",
+        "what does this foreign page say",
+        "translate this website",
+        "put this page in english",
+        "what does this page say in english",
+        "translate a foreign language page in chrome",
+        "english translation of this site",
+        "this page is in spanish, translate it"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Translate to English"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/EmptyState.tsx:59"
+    },
+    {
+      "id": "ext-ask-about-page",
+      "surface": "extension",
+      "task": "Ask a question about the page",
+      "ask": [
+        "chat with this page",
+        "ask about the website I'm on",
+        "question about this article",
+        "talk to a web page",
+        "ask a question about this website",
+        "chat about the page I'm on",
+        "does this page mention pricing",
+        "ask the extension about this article",
+        "question this page",
+        "talk to the article in chrome"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "(if an Agent chip shows under the message box, remove it)",
+        "(type your question)",
+        "Send"
+      ],
+      "note": "The page goes along whenever it can be read.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/Composer.tsx:154"
+    },
+    {
+      "id": "ext-ask-selection",
+      "surface": "extension",
+      "task": "Ask about selected text",
+      "ask": [
+        "explain this highlighted text",
+        "ask about a selection",
+        "right-click ask Off Grid AI",
+        "ask about the text I highlighted",
+        "right click highlighted text ask off grid",
+        "explain this sentence I selected",
+        "what does this highlighted part mean",
+        "ask about selected words",
+        "select text and ask the AI"
+      ],
+      "steps": [
+        "(select text on the page)",
+        "(right-click the selection)",
+        "Ask Off Grid AI about \"<selected text>\""
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/shared/shortcuts.ts:18"
+    },
+    {
+      "id": "ext-attach-screenshot",
+      "surface": "extension",
+      "task": "Ask about a screenshot of the tab",
+      "ask": [
+        "send a screenshot of this page",
+        "attach screenshot",
+        "ask about what's on screen",
+        "add a screenshot of the tab",
+        "send what I see on this tab to the AI",
+        "screenshot this page and ask",
+        "attach a picture of the page",
+        "ask about the image of the screen",
+        "include a screen grab in my question"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Add",
+        "Attach screenshot",
+        "(type your question)",
+        "Send"
+      ],
+      "note": "Shows only when the active model can take images.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/Composer.tsx:58",
+      "requires": [
+        {
+          "when": "a model that can take images",
+          "otherwise": "desk-models-add-vision"
+        }
+      ]
+    },
+    {
+      "id": "ext-create-image",
+      "surface": "extension",
+      "task": "Create an image from the panel",
+      "ask": [
+        "generate an image in the browser",
+        "make a picture",
+        "create image in extension",
+        "make an image in chrome",
+        "draw a picture in the extension",
+        "generate a picture from the side panel",
+        "create art in the browser panel",
+        "make a picture from text in the extension",
+        "image generation in firefox add-on"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Add",
+        "Create image",
+        "(describe the image)",
+        "Send"
+      ],
+      "note": "Needs an image model; without one, Create image opens Models.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/ChatComposer.tsx:159",
+      "requires": [
+        {
+          "when": "an image model downloaded",
+          "otherwise": "desk-models-download"
+        }
+      ]
+    },
+    {
+      "id": "ext-download-image",
+      "surface": "extension",
+      "task": "Save a generated image",
+      "ask": [
+        "download the image",
+        "save the picture it made",
+        "get the generated image",
+        "save the picture to my computer",
+        "download the image the extension made",
+        "keep the generated picture",
+        "where's the download button on the image",
+        "save image from the panel",
+        "get the picture out of the chat"
+      ],
+      "steps": [
+        "(hover the image in the chat)",
+        "Download image"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/Transcript.tsx:246"
+    },
+    {
+      "id": "ext-agent-task",
+      "surface": "extension",
+      "task": "Have Off Grid AI do a task on the page",
+      "ask": [
+        "automate this website",
+        "fill out this form for me",
+        "use agent mode",
+        "browser task",
+        "click through this site for me",
+        "let the AI click around this site for me",
+        "make the extension do this on the page",
+        "agent fill in this website",
+        "do this booking for me in chrome",
+        "browser automation",
+        "have off grid complete this form"
+      ],
+      "steps": [
+        "(open the page to work on)",
+        "(click the Off Grid AI icon in the toolbar)",
+        "Add",
+        "Agent",
+        "(type what to do)",
+        "Send"
+      ],
+      "note": "Agent is on by default when the model can call tools.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/ChatComposer.tsx:181",
+      "next": [
+        "ext-stop-task",
+        "ext-guide-task",
+        "ext-task-replay"
+      ]
+    },
+    {
+      "id": "ext-stop-task",
+      "surface": "extension",
+      "task": "Stop a running answer or task",
+      "ask": [
+        "stop the agent",
+        "cancel the task",
+        "stop generating",
+        "stop it",
+        "make the agent stop clicking",
+        "cancel the reply",
+        "halt the browser task",
+        "stop the answer in the panel",
+        "abort what the extension is doing"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "Stop"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/Composer.tsx:154",
+      "next": [
+        "ext-task-replay"
+      ]
+    },
+    {
+      "id": "ext-guide-task",
+      "surface": "extension",
+      "task": "Correct a task while it runs",
+      "ask": [
+        "tell the agent what to do differently",
+        "guide the running task",
+        "correct the agent mid-task",
+        "change what the agent is doing while it runs",
+        "tell the agent it's doing it wrong",
+        "give the running task more details",
+        "steer the agent",
+        "correct the browser task mid-way",
+        "send a hint to the running agent"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "Add a detail or correct the task",
+        "Send guidance"
+      ],
+      "note": "The task uses it for its next step.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/task-card/TaskGuidance.tsx:49",
+      "next": [
+        "ext-task-replay"
+      ]
+    },
+    {
+      "id": "ext-take-suggestion",
+      "surface": "extension",
+      "task": "Take the suggested next step after an Agent run",
+      "ask": [
+        "use the suggested next step",
+        "continue with the suggestion",
+        "accept agent suggestion",
+        "do the next step it suggested",
+        "press tab to use suggestion",
+        "accept the next step after the agent finished",
+        "go with the suggested follow-up",
+        "use the grey suggestion in the box",
+        "run the suggested next task"
+      ],
+      "steps": [
+        "(press Tab in the empty message box)",
+        "Send"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/composer-keys.ts:44"
+    },
+    {
+      "id": "ext-web-tasks-from-desktop",
+      "surface": "extension",
+      "task": "Let desktop web tasks run in this browser",
+      "ask": [
+        "run desktop tasks in my Chrome",
+        "use my signed-in browser for web use",
+        "web use in my own browser",
+        "let desktop tasks use this chrome",
+        "allow off grid tasks in this browser",
+        "web use in my logged in chrome",
+        "run the mac app's web tasks here",
+        "use this browser for desktop agent tasks",
+        "turn on tasks in this browser"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Tasks",
+        "Let Off Grid AI tasks use this browser",
+        "Web Use browser",
+        "(in Off Grid AI Desktop, set Tasks > Web Use > Default browser)"
+      ],
+      "note": "Web tasks then run signed in as you, in a tab of their own.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/BrowserTasksRow.tsx:27",
+      "next": [
+        "ext-task-model-strategy"
+      ]
+    },
+    {
+      "id": "ext-voice-input",
+      "surface": "extension",
+      "task": "Speak a message instead of typing",
+      "ask": [
+        "voice input in the extension",
+        "dictate a message",
+        "use the microphone",
+        "talk to the extension",
+        "speak instead of typing in chrome",
+        "mic button in the panel",
+        "voice message in the browser",
+        "dictate my question in the extension",
+        "use my voice in the side panel"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Voice input",
+        "(speak)",
+        "Stop recording",
+        "Send"
+      ],
+      "note": "Shows when Off Grid AI Desktop can transcribe.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/ChatComposer.tsx:247",
+      "next": [
+        "ext-read-aloud"
+      ]
+    },
+    {
+      "id": "ext-read-aloud",
+      "surface": "extension",
+      "task": "Hear an answer read aloud",
+      "ask": [
+        "read the answer out loud",
+        "text to speech in the extension",
+        "listen to the reply",
+        "read this reply to me",
+        "have the extension speak the answer",
+        "play the answer as audio",
+        "listen instead of reading in chrome",
+        "speak the response out loud",
+        "voice the answer in the panel"
+      ],
+      "steps": [
+        "(hover the answer)",
+        "Message actions",
+        "Read aloud"
+      ],
+      "note": "Shows when Read aloud is on in Settings > Voice.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/MessageActions.tsx:62",
+      "next": [
+        "ext-desktop-voice"
+      ]
+    },
+    {
+      "id": "ext-copy-answer",
+      "surface": "extension",
+      "task": "Copy an answer",
+      "ask": [
+        "copy the reply",
+        "copy response text",
+        "copy what it said",
+        "copy the extension's answer",
+        "copy this response to clipboard",
+        "grab the answer text",
+        "copy reply in the panel",
+        "how do I copy an answer in chrome"
+      ],
+      "steps": [
+        "(hover the answer)",
+        "Message actions",
+        "Copy"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/MessageActions.tsx:69"
+    },
+    {
+      "id": "ext-regenerate",
+      "surface": "extension",
+      "task": "Get a new version of an answer",
+      "ask": [
+        "regenerate the answer",
+        "try again",
+        "redo the reply",
+        "give me another answer",
+        "redo this response",
+        "different answer please",
+        "re-run the reply in the extension",
+        "generate the answer again",
+        "I don't like this answer, retry"
+      ],
+      "steps": [
+        "(hover the answer)",
+        "Message actions",
+        "Regenerate"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/MessageActions.tsx:77"
+    },
+    {
+      "id": "ext-answer-versions",
+      "surface": "extension",
+      "task": "Switch between versions of an answer",
+      "ask": [
+        "see the previous answer",
+        "go back to the old reply",
+        "compare regenerated answers",
+        "see the other answers it gave",
+        "flip between answers",
+        "go back to the first reply",
+        "previous version of the answer",
+        "switch answer versions in the panel",
+        "arrows to see older answers"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "Previous answer",
+        "Next answer"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/MessageActions.tsx:248"
+    },
+    {
+      "id": "ext-edit-message",
+      "surface": "extension",
+      "task": "Edit a message you sent",
+      "ask": [
+        "edit my question",
+        "change my message and resend",
+        "fix a typo in my prompt",
+        "change what I asked",
+        "edit the message I sent",
+        "resend my question with changes",
+        "fix my prompt and send again",
+        "edit my sent message in the extension",
+        "rewrite my question"
+      ],
+      "steps": [
+        "(hover your message)",
+        "Message actions",
+        "Edit",
+        "Edit message",
+        "(change the text)",
+        "Save & submit"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/UserTurn.tsx:119"
+    },
+    {
+      "id": "ext-new-chat",
+      "surface": "extension",
+      "task": "Start a new chat",
+      "ask": [
+        "new chat",
+        "clear the conversation",
+        "start over",
+        "fresh chat in the extension",
+        "start a new conversation in chrome",
+        "clear the panel and start again",
+        "begin a new chat in the side panel",
+        "wipe the chat and start over",
+        "new conversation button"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "New chat"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/Header.tsx:79",
+      "next": [
+        "ext-chat-history"
+      ]
+    },
+    {
+      "id": "ext-chat-history",
+      "surface": "extension",
+      "task": "Find an earlier chat",
+      "ask": [
+        "chat history",
+        "open an old conversation",
+        "search my chats",
+        "see my old chats in the extension",
+        "find a past conversation",
+        "where are my previous chats",
+        "look up an old chat in chrome",
+        "past chats list",
+        "search old conversations in the panel"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "Chat history",
+        "Search chats",
+        "(pick a chat)"
+      ],
+      "note": "Chats from Off Grid AI Desktop and the phone show here too.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/HistoryDrawer.tsx:118",
+      "next": [
+        "ext-rename-chat",
+        "ext-delete-chat"
+      ]
+    },
+    {
+      "id": "ext-rename-chat",
+      "surface": "extension",
+      "task": "Rename a chat",
+      "ask": [
+        "rename a conversation",
+        "change a chat title",
+        "give a chat a new name",
+        "change the name of a conversation in the extension",
+        "rename an old chat",
+        "edit a chat's title",
+        "label a conversation",
+        "rename chat in chrome panel"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "Chat history",
+        "Rename",
+        "(type the new name and press Enter)"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/HistoryRow.tsx:149"
+    },
+    {
+      "id": "ext-delete-chat",
+      "surface": "extension",
+      "task": "Delete a chat",
+      "ask": [
+        "delete a conversation",
+        "remove a chat",
+        "get rid of a chat",
+        "remove an old conversation in the extension",
+        "delete a chat in chrome",
+        "erase a conversation from history",
+        "trash a chat",
+        "remove this chat from the list"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "Chat history",
+        "Delete",
+        "Delete"
+      ],
+      "note": "It is deleted from Off Grid AI Desktop too.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/HistoryRow.tsx:100"
+    },
+    {
+      "id": "ext-clear-cache",
+      "surface": "extension",
+      "task": "Clear the chats cached in this browser",
+      "ask": [
+        "clear browser chat cache",
+        "remove chats from this browser",
+        "clear extension data",
+        "wipe chats saved in chrome",
+        "clear the extension's stored chats",
+        "remove off grid data from this browser",
+        "clear local chat copies in the browser",
+        "empty the extension cache",
+        "delete browser-stored conversations"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "General",
+        "Browser chat cache",
+        "Clear"
+      ],
+      "note": "Your chats stay in Off Grid AI Desktop.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/SettingsScreen.tsx:171"
+    },
+    {
+      "id": "ext-switch-model",
+      "surface": "extension",
+      "task": "Switch the chat model",
+      "ask": [
+        "change the model",
+        "use a different model in the extension",
+        "pick another model",
+        "use another model for this chat",
+        "change AI model in the panel",
+        "model dropdown in the extension",
+        "switch to a smarter model",
+        "pick a different model for chatting",
+        "choose model from the model button"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Model: <model name>",
+        "(pick a model)"
+      ],
+      "note": "It switches the model in Off Grid AI Desktop too.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/ModelMenu.tsx:39",
+      "next": [
+        "ext-manage-models"
+      ]
+    },
+    {
+      "id": "ext-no-model",
+      "surface": "extension",
+      "task": "Choose a model when the panel has none",
+      "ask": [
+        "extension says no model",
+        "no model in the side panel",
+        "the panel cannot chat",
+        "pick a model in the extension",
+        "extension has no model chosen",
+        "how do I choose a model in the extension?",
+        "chat is off in the extension",
+        "choose a model for the browser panel"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "No model. Choose a model",
+        "(pick a model)"
+      ],
+      "note": "The header shows this while Off Grid AI Desktop is connected but no model is chosen.",
+      "topic": "extension",
+      "source": "src/sidepanel/Header.tsx:71",
+      "next": [
+        "ext-manage-models"
+      ]
+    },
+    {
+      "id": "ext-manage-models",
+      "surface": "extension",
+      "task": "Pick models for text, image, tasks, voice and transcription",
+      "ask": [
+        "manage models in the extension",
+        "choose the image model",
+        "set the task model",
+        "set which model makes images in the extension",
+        "pick the voice model in chrome",
+        "choose transcription model in the panel",
+        "set models for each job",
+        "which model does tasks in the browser",
+        "change the speech model in the extension"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Models",
+        "(choose Text, Image, Tasks, Voice or Transcription)",
+        "Search models",
+        "Use"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/ModelsScreen.tsx:253"
+    },
+    {
+      "id": "ext-remote-server",
+      "surface": "extension",
+      "task": "Run chat on a remote server",
+      "ask": [
+        "use my remote server",
+        "run on another machine's model",
+        "use remote model from the extension",
+        "use my server's model in the extension",
+        "chat on a remote machine from chrome",
+        "switch the extension to a remote server",
+        "use a server I added on the desktop",
+        "run the browser chat on my other computer",
+        "remote model in the side panel"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Remote",
+        "Use remote server"
+      ],
+      "note": "Lists the servers saved in Off Grid AI Desktop.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/RemoteSettings.tsx:31"
+    },
+    {
+      "id": "ext-theme",
+      "surface": "extension",
+      "task": "Change the panel theme",
+      "ask": [
+        "dark mode in the extension",
+        "light theme",
+        "change the look",
+        "make the extension dark",
+        "dark mode chrome panel",
+        "change extension colours",
+        "light mode in the side panel",
+        "make the panel match my system theme",
+        "night mode for the extension"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "General",
+        "Theme",
+        "(choose System, Light or Dark)"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/SettingsScreen.tsx:146"
+    },
+    {
+      "id": "ext-enter-sends",
+      "surface": "extension",
+      "task": "Choose whether Enter sends",
+      "ask": [
+        "enter sends message",
+        "make Enter add a new line",
+        "ctrl enter to send",
+        "enter keeps sending my message",
+        "stop enter from sending",
+        "new line instead of send",
+        "make enter send in the extension",
+        "shift enter new line",
+        "turn off enter to send"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "General",
+        "Enter sends"
+      ],
+      "note": "Off means Ctrl or Cmd + Enter sends.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/SettingsScreen.tsx:161"
+    },
+    {
+      "id": "ext-generation-details",
+      "surface": "extension",
+      "task": "Show model, speed and tokens under answers",
+      "ask": [
+        "show tokens per second",
+        "generation details",
+        "see which model answered",
+        "show speed under answers",
+        "see token count in the extension",
+        "which model wrote this answer",
+        "show tokens per second in chrome",
+        "show stats under replies",
+        "display model name under answers"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "General",
+        "Show generation details"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/SettingsScreen.tsx:154"
+    },
+    {
+      "id": "ext-enable-tools",
+      "surface": "extension",
+      "task": "Let the model use Off Grid AI Desktop's tools in chat",
+      "ask": [
+        "turn on tools",
+        "enable desktop tools",
+        "use tools in the browser chat",
+        "let the extension use desktop tools",
+        "turn on tools in the browser chat",
+        "allow tool use in the panel",
+        "give the chrome chat access to tools",
+        "tools switch in extension settings",
+        "let the AI use tools from the browser"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Tools",
+        "Enable tools"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/ToolsSettings.tsx:36",
+      "next": [
+        "ext-add-connector"
+      ]
+    },
+    {
+      "id": "ext-add-connector",
+      "surface": "extension",
+      "task": "Add an MCP connector",
+      "ask": [
+        "add a connector",
+        "connect an MCP server",
+        "add MCP HTTP URL",
+        "add an mcp server in chrome",
+        "connect a tool server to the extension",
+        "paste an MCP url in the extension",
+        "plug in a connector in the panel",
+        "new connector in the browser",
+        "add mcp to firefox add-on"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Connectors",
+        "Connector name",
+        "(type a Name and the MCP HTTP URL)",
+        "Add connector"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/ToolsSettings.tsx:101"
+    },
+    {
+      "id": "ext-change-shortcuts",
+      "surface": "extension",
+      "task": "Change the extension's keyboard shortcuts",
+      "ask": [
+        "rebind shortcuts",
+        "change the hotkey",
+        "shortcut conflicts with another extension",
+        "change the extension hotkeys",
+        "shortcut doesn't work, clashes with another extension",
+        "set my own keys for off grid",
+        "edit chrome extension shortcuts",
+        "change ctrl shift y",
+        "customise keyboard shortcuts for the extension"
+      ],
+      "steps": [
+        "(open chrome://extensions/shortcuts)",
+        "(set new keys for Off Grid AI)"
+      ],
+      "topic": "extension",
+      "only": [
+        "chrome"
+      ],
+      "source": "scripts/manifest.shared.mjs:142"
+    },
+    {
+      "id": "ext-rewrite-selection",
+      "surface": "extension",
+      "task": "Rewrite selected text on a page",
+      "ask": [
+        "rewrite this text",
+        "improve what I wrote in Gmail",
+        "rewrite in Google Docs",
+        "make this sound better",
+        "rewrite this email I wrote",
+        "make my highlighted text sound better",
+        "right click rewrite",
+        "reword selected text on a website",
+        "improve my selected text and replace it",
+        "rewrite this in google docs with off grid"
+      ],
+      "steps": [
+        "(select text on the page)",
+        "(right-click the selection)",
+        "Rewrite with Off Grid AI",
+        "Replace"
+      ],
+      "note": "Where the text cannot be written back, the button is Copy instead.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/writing/WritingScreen.tsx:127"
+    },
+    {
+      "id": "ext-check-writing-panel",
+      "surface": "extension",
+      "task": "Check writing in the panel",
+      "ask": [
+        "check my grammar",
+        "proofread text in the extension",
+        "check spelling",
+        "proofread something in the panel",
+        "paste text to check spelling",
+        "grammar check in the extension",
+        "check my essay for mistakes",
+        "check writing tab",
+        "spell check text in chrome panel"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Writing",
+        "Text to check",
+        "(paste or type text)",
+        "Check"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/writing/WritingScreen.tsx:73",
+      "next": [
+        "ext-scribe-all-sites",
+        "ext-rewrite-selection"
+      ]
+    },
+    {
+      "id": "ext-scribe-all-sites",
+      "surface": "extension",
+      "task": "Check writing in every text box",
+      "ask": [
+        "grammar check on every site",
+        "turn on writing checks",
+        "Scribe in the browser",
+        "check my grammar everywhere I type",
+        "turn on writing check for all websites",
+        "grammarly-style checking on every site",
+        "spell check in every text box",
+        "writing badge every site",
+        "enable scribe on all sites"
+      ],
+      "steps": [
+        "(click the writing badge in a text box)",
+        "Check writing on every site"
+      ],
+      "note": "Text is checked by Off Grid AI on this computer.",
+      "topic": "extension",
+      "pro": true,
+      "source": "src/scribe-access/main.ts:24"
+    },
+    {
+      "id": "ext-scribe-rewrite-shortcut",
+      "surface": "extension",
+      "task": "Rewrite a selection with a shortcut",
+      "ask": [
+        "shortcut to rewrite text",
+        "alt shift r",
+        "quick rewrite",
+        "keyboard shortcut to reword selected text",
+        "alt+shift+r",
+        "rewrite hotkey",
+        "quickly rewrite highlighted text with keys",
+        "rewrite selection without right click",
+        "option shift r rewrite on mac"
+      ],
+      "steps": [
+        "(select text in a text box)",
+        "(press Alt+Shift+R)"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/content/scribe-selection.ts:20"
+    },
+    {
+      "id": "ext-scribe-improve-paragraph",
+      "surface": "extension",
+      "task": "Improve the paragraph you are writing",
+      "ask": [
+        "improve this paragraph",
+        "alt enter rewrite",
+        "polish my paragraph",
+        "make this paragraph better",
+        "alt+enter improve",
+        "polish what I'm typing",
+        "fix up my paragraph in a text box",
+        "improve my writing with a key",
+        "option enter improve paragraph"
+      ],
+      "steps": [
+        "(type at least two sentences in a text box)",
+        "(press Alt+Enter)"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/content/scribe-chip.ts:165"
+    },
+    {
+      "id": "ext-vault-open",
+      "surface": "extension",
+      "task": "Open your vault in the browser",
+      "ask": [
+        "where are my passwords in the extension",
+        "open the vault",
+        "see saved logins",
+        "where are my passwords in chrome",
+        "open password manager in the extension",
+        "see my saved passwords in the browser",
+        "vault tab in the panel",
+        "view my logins in firefox",
+        "open off grid passwords"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault"
+      ],
+      "note": "The vault lives in Off Grid AI Desktop; nothing is stored in the browser.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/PanelNav.tsx:58",
+      "next": [
+        "ext-vault-unlock",
+        "ext-vault-search"
+      ]
+    },
+    {
+      "id": "ext-vault-unlock",
+      "surface": "extension",
+      "task": "Unlock the vault",
+      "ask": [
+        "vault is locked",
+        "unlock my passwords",
+        "unlock vault in browser",
+        "passwords locked in the extension",
+        "how do I unlock the vault in chrome",
+        "unlock to see my logins",
+        "vault says locked",
+        "open my locked password vault",
+        "unlock passwords in the panel"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "Unlock",
+        "(unlock it in Off Grid AI Desktop's window)"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultParts.tsx:45",
+      "next": [
+        "ext-vault-fill-panel",
+        "ext-vault-lock"
+      ]
+    },
+    {
+      "id": "ext-vault-lock",
+      "surface": "extension",
+      "task": "Lock the vault",
+      "ask": [
+        "lock my vault",
+        "lock passwords",
+        "lock passwords in chrome",
+        "lock the vault from the extension",
+        "lock my logins now",
+        "close the password vault",
+        "secure my vault when I leave",
+        "lock vault button"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "Lock vault"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultScreen.tsx:115"
+    },
+    {
+      "id": "ext-vault-fill-panel",
+      "surface": "extension",
+      "task": "Fill a saved login from the panel",
+      "ask": [
+        "fill my password",
+        "autofill login",
+        "sign in with saved password",
+        "fill my login from the side panel",
+        "log me in from the vault tab",
+        "fill button in the vault",
+        "autofill this site from the extension",
+        "sign in using the panel",
+        "put my password in this page"
+      ],
+      "steps": [
+        "(open the sign-in page)",
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "Fill"
+      ],
+      "note": "Logins for the site show under On this site.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultScreen.tsx:207"
+    },
+    {
+      "id": "ext-vault-fill-shortcut",
+      "surface": "extension",
+      "task": "Fill a login with a shortcut",
+      "ask": [
+        "shortcut to fill password",
+        "autofill hotkey",
+        "ctrl shift l",
+        "ctrl+shift+l",
+        "command shift l fill",
+        "keyboard shortcut to log in",
+        "fill password with keys",
+        "quick fill hotkey",
+        "fill login without clicking"
+      ],
+      "steps": [
+        "(open the sign-in page)",
+        "(press Ctrl+Shift+L, or Command+Shift+L on a Mac)"
+      ],
+      "note": "With more than one saved login for the site, you choose which.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "scripts/manifest.shared.mjs:106"
+    },
+    {
+      "id": "ext-vault-fill-rightclick",
+      "surface": "extension",
+      "task": "Fill a login from the right-click menu",
+      "ask": [
+        "right-click fill login",
+        "context menu autofill",
+        "right click the password box to fill",
+        "fill login from context menu",
+        "right click to autofill sign in",
+        "fill my username with right click",
+        "context menu fill password",
+        "right click login fill"
+      ],
+      "steps": [
+        "(right-click the sign-in field)",
+        "Fill login"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/shared/shortcuts.ts:16"
+    },
+    {
+      "id": "ext-vault-fill-infield",
+      "surface": "extension",
+      "task": "Fill a login from the icon in the field",
+      "ask": [
+        "key icon in the password box",
+        "autofill from the field",
+        "pick a saved login in the form",
+        "little icon in the login box",
+        "click the field and pick a login",
+        "fill from the dropdown in the password field",
+        "choose an account in the sign-in box",
+        "off grid icon in the username field",
+        "pick saved login inside the form"
+      ],
+      "steps": [
+        "(click into the sign-in field)",
+        "Fill from Off Grid AI vault",
+        "(pick the login)"
+      ],
+      "note": "The icon shows after Allow on all sites.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/content/inline-view.ts:146"
+    },
+    {
+      "id": "ext-vault-otp",
+      "surface": "extension",
+      "task": "Fill or copy a one-time code",
+      "ask": [
+        "2FA code",
+        "authenticator code",
+        "one-time code",
+        "TOTP",
+        "copy my two factor code",
+        "get the 6 digit code",
+        "fill the verification code from the vault",
+        "2fa code in chrome",
+        "copy authenticator code in the extension",
+        "where's my login code"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "(open the login or authenticator item)",
+        "Copy code"
+      ],
+      "note": "Filling a login with a one-time code secret also fills the code field.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultBits.tsx:155"
+    },
+    {
+      "id": "ext-vault-save-login",
+      "surface": "extension",
+      "task": "Save a login after signing in",
+      "ask": [
+        "save my password",
+        "remember this login",
+        "save password prompt",
+        "update saved password",
+        "save this password after logging in",
+        "keep my login for next time",
+        "off grid asked to save password",
+        "update my password after changing it",
+        "remember the password I just used",
+        "save login popup"
+      ],
+      "steps": [
+        "(sign in on the site)",
+        "Save"
+      ],
+      "note": "For a changed password the button is Update; needs Allow on all sites.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/content/inline-suggest-view.ts:215",
+      "requires": []
+    },
+    {
+      "id": "ext-vault-generate-infield",
+      "surface": "extension",
+      "task": "Use a suggested strong password on a sign-up form",
+      "ask": [
+        "generate a password for this sign up",
+        "suggest a strong password",
+        "create a password for a new account",
+        "suggest a password when signing up",
+        "strong password for a new account",
+        "fill a suggested password on sign up",
+        "auto create password on registration form",
+        "new account password suggestion",
+        "use the strong password it offers"
+      ],
+      "steps": [
+        "(click into the new-password field)",
+        "Fill"
+      ],
+      "note": "Suggest another gives a new one.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/content/inline-suggest-view.ts:119"
+    },
+    {
+      "id": "ext-vault-generate-shortcut",
+      "surface": "extension",
+      "task": "Generate and fill a password with a shortcut",
+      "ask": [
+        "shortcut to generate password",
+        "ctrl shift 9",
+        "ctrl+shift+9",
+        "command shift 9",
+        "hotkey to make a new password",
+        "keyboard shortcut strong password",
+        "generate password with keys",
+        "quick new password shortcut"
+      ],
+      "steps": [
+        "(open the sign-up form)",
+        "(press Ctrl+Shift+9, or Command+Shift+9 on a Mac)"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "scripts/manifest.shared.mjs:110"
+    },
+    {
+      "id": "ext-vault-generate-rightclick",
+      "surface": "extension",
+      "task": "Generate and fill a password from the right-click menu",
+      "ask": [
+        "right-click generate password",
+        "right click make a password",
+        "generate password from context menu",
+        "right click password box generate",
+        "make strong password with right click",
+        "context menu new password",
+        "right click fill a random password"
+      ],
+      "steps": [
+        "(right-click the password field)",
+        "Generate and fill password"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/shared/shortcuts.ts:17"
+    },
+    {
+      "id": "ext-vault-generator",
+      "surface": "extension",
+      "task": "Make a password in the generator",
+      "ask": [
+        "password generator",
+        "make a passphrase",
+        "custom password length",
+        "make a random password",
+        "password generator in the vault tools",
+        "make a password I can say out loud",
+        "create a passphrase",
+        "choose password length",
+        "make a long password"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "Vault tools",
+        "Password generator",
+        "Generator mode",
+        "(choose Random, Say it or Passphrase)",
+        "Generated password",
+        "Use on this page / Copy password"
+      ],
+      "note": "Copy password copies it instead.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultGenerator.tsx:136",
+      "next": [
+        "ext-vault-generate-in-item"
+      ]
+    },
+    {
+      "id": "ext-vault-search",
+      "surface": "extension",
+      "task": "Search the vault",
+      "ask": [
+        "find a password",
+        "search saved logins",
+        "look up a login",
+        "search my passwords in chrome",
+        "find my netflix password",
+        "search the vault in the extension",
+        "find a saved account",
+        "search logins in the panel"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "Search vault"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultScreen.tsx:224"
+    },
+    {
+      "id": "ext-vault-add-item",
+      "surface": "extension",
+      "task": "Add a login, note, card, address or authenticator",
+      "ask": [
+        "add a password manually",
+        "save a card",
+        "add an authenticator",
+        "store a secure note",
+        "add a new password by hand",
+        "store my credit card",
+        "save my address in the vault",
+        "add a 2fa authenticator",
+        "add a secure note in the extension",
+        "save a new login manually"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "(choose Passwords, Notes, Cards, Addresses or Authenticator)",
+        "(choose the + button)",
+        "(fill in the fields)",
+        "Save"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultItemView.tsx:287",
+      "next": [
+        "ext-vault-edit-item",
+        "ext-vault-otp"
+      ]
+    },
+    {
+      "id": "ext-vault-edit-item",
+      "surface": "extension",
+      "task": "Edit a vault item",
+      "ask": [
+        "change a saved password",
+        "edit a login",
+        "update a saved password",
+        "change the username on a login",
+        "fix a wrong password in the vault",
+        "edit a saved card",
+        "change a vault entry",
+        "edit a login in chrome"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "(open the item)",
+        "Edit",
+        "Save"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultItemView.tsx:92"
+    },
+    {
+      "id": "ext-vault-delete-item",
+      "surface": "extension",
+      "task": "Delete a vault item",
+      "ask": [
+        "delete a saved password",
+        "remove a login",
+        "get rid of a saved password",
+        "remove a login from the vault",
+        "delete a card from the vault",
+        "erase an old account from passwords",
+        "delete a vault entry in chrome",
+        "remove a password I don't need"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "(open the item)",
+        "Delete",
+        "(confirm)"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultItemView.tsx:95"
+    },
+    {
+      "id": "ext-vault-fill-card",
+      "surface": "extension",
+      "task": "Fill a card or address on a page",
+      "ask": [
+        "autofill my card",
+        "fill shipping address",
+        "fill credit card at checkout",
+        "fill my card details at checkout",
+        "autofill my address on this form",
+        "put my saved card in",
+        "fill payment info",
+        "fill delivery address from the vault",
+        "use saved credit card on this page"
+      ],
+      "steps": [
+        "(open the form)",
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "(choose Cards or Addresses and open the item)",
+        "Fill on this page"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultItemView.tsx:266"
+    },
+    {
+      "id": "ext-vault-security-check",
+      "surface": "extension",
+      "task": "Check for weak and old passwords",
+      "ask": [
+        "password health",
+        "weak passwords",
+        "security check",
+        "are my passwords safe",
+        "find weak passwords",
+        "check for reused passwords",
+        "password checkup",
+        "which passwords should I change",
+        "old passwords report"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "Vault tools",
+        "Security check",
+        "Security score"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultParts.tsx:59",
+      "next": [
+        "ext-vault-generate-in-item"
+      ]
+    },
+    {
+      "id": "ext-vault-import-lastpass",
+      "surface": "extension",
+      "task": "Import from LastPass",
+      "ask": [
+        "import passwords from LastPass",
+        "move from LastPass",
+        "import CSV",
+        "bring my lastpass passwords over",
+        "switch from lastpass",
+        "import a password csv",
+        "move passwords from another manager",
+        "import logins in the extension",
+        "load lastpass export"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "Vault tools",
+        "Import and export",
+        "Import from LastPass",
+        "Choose CSV"
+      ],
+      "note": "Logins and secure notes are imported; other items are skipped and counted.",
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultTransfer.tsx:55"
+    },
+    {
+      "id": "ext-desktop-voice",
+      "surface": "extension",
+      "task": "Choose the voice the extension reads answers in",
+      "ask": [
+        "change the voice in the extension",
+        "which voice reads answers in Chrome",
+        "pick a desktop voice for read aloud",
+        "extension read aloud voice",
+        "different voice for the browser panel",
+        "set the speaking voice in the extension",
+        "voice settings in the extension",
+        "the extension voice sounds wrong, change it",
+        "choose a voice from Off Grid AI Desktop",
+        "use another voice for read aloud in the browser"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Voice",
+        "Read aloud",
+        "Desktop voice"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/MediaSettings.tsx:161",
+      "next": [
+        "ext-read-aloud",
+        "ext-voice-input"
+      ]
+    },
+    {
+      "id": "ext-task-model-strategy",
+      "surface": "extension",
+      "task": "Choose which models run browser tasks",
+      "ask": [
+        "which model runs agent tasks",
+        "model strategy for browser tasks",
+        "change the decision model",
+        "pick the model that plans web tasks",
+        "use a bigger model for agent tasks",
+        "task model settings in the extension",
+        "set the agent's planning model",
+        "web task model choice",
+        "decision model for tasks",
+        "choose models for the agent"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Tasks",
+        "Model strategy",
+        "Decision model"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/TasksSettings.tsx:38",
+      "next": [
+        "ext-task-grounding",
+        "ext-task-context",
+        "ext-agent-task"
+      ]
+    },
+    {
+      "id": "ext-task-grounding",
+      "surface": "extension",
+      "task": "Turn on a grounding specialist for browser tasks",
+      "ask": [
+        "grounding specialist",
+        "agent clicks the wrong spot",
+        "help the agent find buttons on the page",
+        "use a vision model to locate elements",
+        "grounding model for web tasks",
+        "the task misses what to click",
+        "set the grounding specialist model",
+        "more accurate clicks for agent tasks",
+        "turn on grounding",
+        "which model points at things on screen"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Tasks",
+        "Grounding specialist",
+        "Grounding specialist model"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/TasksSettings.tsx:129",
+      "next": [
+        "ext-task-model-strategy",
+        "ext-task-context"
+      ]
+    },
+    {
+      "id": "ext-task-context",
+      "surface": "extension",
+      "task": "Set how much a browser task sees and remembers",
+      "ask": [
+        "task context setting",
+        "screenshot size for agent tasks",
+        "how many past screenshots the agent keeps",
+        "visual history for tasks",
+        "recovery checkpoint",
+        "agent tasks run out of memory",
+        "make agent tasks lighter",
+        "send smaller screenshots to the agent",
+        "task forgets earlier steps",
+        "tune agent task memory"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Settings",
+        "Tasks",
+        "Task context",
+        "Screenshot size",
+        "Visual history",
+        "Recovery checkpoint"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/TasksSettings.tsx:71",
+      "next": [
+        "ext-task-model-strategy",
+        "ext-task-grounding"
+      ]
+    },
+    {
+      "id": "ext-task-replay",
+      "surface": "extension",
+      "task": "Replay what a browser task did",
+      "ask": [
+        "replay the agent task",
+        "watch what the task did",
+        "step through the web task",
+        "see each screen the agent saw",
+        "task replay in full screen",
+        "go back a step in the task",
+        "scrub the agent session",
+        "play back a browser task",
+        "what did the agent click",
+        "review a finished web task"
+      ],
+      "steps": [
+        "(in the Off Grid AI panel)",
+        "(on the task card)",
+        "Full screen",
+        "Web Use replay",
+        "Play",
+        "Show previous task step",
+        "Step"
+      ],
+      "topic": "extension",
+      "pro": true,
+      "source": "src/sidepanel/task-card/SessionPlayback.tsx:281",
+      "next": [
+        "ext-agent-task",
+        "ext-guide-task"
+      ]
+    },
+    {
+      "id": "ext-vault-generate-in-item",
+      "surface": "extension",
+      "task": "Generate a password while editing a vault item",
+      "ask": [
+        "generate a new password for a saved login",
+        "make a strong password in the vault item",
+        "change a saved password to a random one",
+        "new password for an existing login",
+        "generate password inside the item",
+        "replace a weak password from the vault",
+        "password generator in edit",
+        "create a stronger password for this site",
+        "reset a password with the generator",
+        "random password for a saved item"
+      ],
+      "steps": [
+        "(click the Off Grid AI icon in the toolbar)",
+        "Vault",
+        "(open the item)",
+        "Edit",
+        "Generate password",
+        "Save"
+      ],
+      "topic": "extension-vault",
+      "pro": true,
+      "source": "src/sidepanel/vault/VaultItemView.tsx:223",
+      "next": [
+        "ext-vault-security-check",
+        "ext-vault-edit-item"
+      ]
+    }
+  ],
+  "notSupported": [
+    {
+      "id": "ext-no-desktop",
+      "surface": "extension",
+      "ask": [
+        "does the extension work without the desktop app",
+        "use the extension on its own",
+        "extension without Off Grid AI Desktop",
+        "can I use the extension alone",
+        "do I need the mac app for the chrome extension",
+        "extension only, no app",
+        "chrome extension without installing the desktop app",
+        "does the browser add-on work by itself",
+        "extension standalone"
+      ],
+      "answer": "No, the panel runs on Off Grid AI Desktop and waits until it can reach it.",
+      "instead": "Install and open Off Grid AI Desktop; the panel connects by itself.",
+      "topic": "extension",
+      "source": "src/sidepanel/DesktopOffline.tsx:51"
+    },
+    {
+      "id": "ext-no-free",
+      "surface": "extension",
+      "ask": [
+        "is the extension free",
+        "use the extension without Pro",
+        "browser extension on the free plan",
+        "do I have to pay for the chrome extension",
+        "extension free version",
+        "can I use the extension without paying",
+        "is the browser extension pro only",
+        "extension without a licence",
+        "free browser panel"
+      ],
+      "answer": "No, after pairing the panel only opens for chat when Off Grid AI Pro is active in Off Grid AI Desktop.",
+      "instead": "Activate Pro in Off Grid AI Desktop, then choose Check again in the panel.",
+      "topic": "extension",
+      "source": "src/sidepanel/DesktopPairing.tsx:154"
+    },
+    {
+      "id": "ext-no-safari",
+      "surface": "extension",
+      "ask": [
+        "Safari extension",
+        "does it work in Safari",
+        "Off Grid AI for Safari",
+        "safari support",
+        "install off grid on safari",
+        "safari add-on",
+        "can I use it with safari on my mac",
+        "is there a safari version",
+        "off grid extension safari"
+      ],
+      "answer": "No, the extension is built for Chrome and Firefox only.",
+      "instead": "Use Chrome or Firefox on your computer.",
+      "topic": "extension",
+      "source": "scripts/manifest.shared.mjs:116"
+    },
+    {
+      "id": "ext-no-mobile",
+      "surface": "extension",
+      "ask": [
+        "extension on my phone",
+        "mobile browser extension",
+        "Chrome on Android",
+        "extension on my iPhone",
+        "browser extension on android",
+        "chrome extension on my phone",
+        "use the add-on on mobile safari",
+        "phone browser plugin",
+        "can I install the extension on my tablet"
+      ],
+      "answer": "No, the extension is built for Chrome and Firefox on a computer.",
+      "instead": "Use the Off Grid AI phone app on a phone.",
+      "topic": "extension",
+      "source": "scripts/manifest.shared.mjs:186"
+    },
+    {
+      "id": "ext-no-browser-pages",
+      "surface": "extension",
+      "ask": [
+        "why can't it read this page",
+        "extension doesn't work on chrome:// pages",
+        "can't use it on the Web Store",
+        "doesn't work on the settings page",
+        "can't summarize chrome web store",
+        "extension not working on about: pages",
+        "why won't it read my browser settings page",
+        "can't use it on the firefox add-ons page",
+        "blocked on new tab page"
+      ],
+      "answer": "No extension can read browser pages such as chrome:// or about: pages, or the Chrome and Firefox add-on stores.",
+      "instead": "Switch to a normal website and ask again.",
+      "topic": "extension",
+      "source": "src/shared/access/tab-failure.ts:29"
+    },
+    {
+      "id": "ext-no-model-download",
+      "surface": "extension",
+      "ask": [
+        "download a model from the extension",
+        "delete a model in the browser",
+        "install models in the extension",
+        "download models in chrome",
+        "get a new model from the extension",
+        "remove a model from the extension",
+        "install a model from the browser",
+        "add models in the side panel",
+        "extension model download"
+      ],
+      "answer": "No, the extension only switches between models Off Grid AI Desktop already has.",
+      "instead": "Download or delete models in Off Grid AI Desktop, then choose them under Models in the panel.",
+      "topic": "extension",
+      "source": "src/sidepanel/ModelsScreen.tsx:3"
+    },
+    {
+      "id": "ext-no-system-prompt",
+      "surface": "extension",
+      "ask": [
+        "edit the system prompt in the extension",
+        "change system prompt in browser",
+        "change the system prompt in chrome",
+        "edit instructions in the extension",
+        "custom instructions in the browser panel",
+        "set system message in the extension",
+        "why can't I edit the system prompt",
+        "change how the AI behaves from chrome"
+      ],
+      "answer": "No, Settings > Text only shows the system prompt.",
+      "instead": "Edit the system prompt in Off Grid AI Desktop.",
+      "topic": "extension",
+      "source": "src/sidepanel/TextSettings.tsx:97"
+    },
+    {
+      "id": "ext-no-add-remote",
+      "surface": "extension",
+      "ask": [
+        "add a remote server in the extension",
+        "set an API key in the browser",
+        "add a server in the extension",
+        "enter an api key in chrome",
+        "new remote server from the browser",
+        "add openai key in the extension",
+        "set up a remote model in the panel",
+        "type a server address for models in the extension"
+      ],
+      "answer": "No, the extension only switches between remote servers saved in Off Grid AI Desktop.",
+      "instead": "Add the server in Off Grid AI Desktop, Settings > Remote.",
+      "topic": "extension",
+      "source": "src/sidepanel/RemoteSettings.tsx:24"
+    },
+    {
+      "id": "ext-no-accounts",
+      "surface": "extension",
+      "ask": [
+        "connect Google in the extension",
+        "add Microsoft account in the browser",
+        "add Obsidian in the extension",
+        "connect my gmail in the extension",
+        "add google account in chrome panel",
+        "link outlook in the browser extension",
+        "sign in to microsoft from the extension",
+        "connect obsidian in chrome",
+        "add accounts from the extension"
+      ],
+      "answer": "No, accounts cannot be added from the extension.",
+      "instead": "Add Google, Microsoft and Obsidian accounts in Off Grid AI Desktop, Connectors.",
+      "topic": "extension",
+      "source": "src/sidepanel/ToolsSettings.tsx:223"
+    },
+    {
+      "id": "ext-agent-no-secrets",
+      "surface": "extension",
+      "ask": [
+        "can the agent type my password",
+        "agent won't enter the code",
+        "agent skipped the card number",
+        "solve the CAPTCHA",
+        "agent won't type my password",
+        "why won't the agent fill my card",
+        "make the agent enter my 2fa code",
+        "agent stopped at the login",
+        "agent won't solve captcha",
+        "can the agent pay for me with my card"
+      ],
+      "answer": "No, the agent refuses to type passwords, codes or card details.",
+      "instead": "Type them yourself in the tab, or fill the login from the Vault.",
+      "topic": "extension",
+      "source": "src/shared/agent/snapshot.ts:291"
+    },
+    {
+      "id": "ext-firefox-no-tab-group",
+      "surface": "extension",
+      "ask": [
+        "task tabs not grouped in Firefox",
+        "where is the OGA tab group",
+        "no tab group in firefox",
+        "firefox doesn't group agent tabs",
+        "where do task tabs go in firefox",
+        "tab group missing firefox",
+        "agent tabs scattered in firefox",
+        "OGA group not in firefox"
+      ],
+      "answer": "Firefox does not put task tabs in a labelled group; only Chrome does.",
+      "instead": "Follow the task in its live view in the panel.",
+      "topic": "extension",
+      "source": "src/background/task-tab-registration.ts:37",
+      "only": [
+        "firefox"
+      ]
+    },
+    {
+      "id": "ext-vault-no-desktop",
+      "surface": "extension",
+      "ask": [
+        "use my passwords without the desktop app",
+        "vault offline in the browser",
+        "are passwords stored in the browser",
+        "use vault without the app open",
+        "are my passwords saved in chrome",
+        "vault without desktop",
+        "passwords offline in browser",
+        "vault when the mac app is closed",
+        "does the extension store my passwords"
+      ],
+      "answer": "No, the vault lives in Off Grid AI Desktop and nothing is stored in the browser.",
+      "instead": "Open Off Grid AI Desktop on this computer, then use the Vault in the panel.",
+      "topic": "extension-vault",
+      "source": "src/sidepanel/vault/VaultGateNotice.tsx:14"
+    },
+    {
+      "id": "ext-vault-no-browser-unlock",
+      "surface": "extension",
+      "ask": [
+        "unlock vault with password in the browser",
+        "type master password in the extension",
+        "type my master password in chrome",
+        "unlock vault in the browser itself",
+        "why does unlock open the desktop app",
+        "unlock passwords without the mac app",
+        "enter vault password in the extension",
+        "unlock vault in the panel"
+      ],
+      "answer": "No, the vault unlocks only in Off Grid AI Desktop's own window, so a web page can never fake the prompt.",
+      "instead": "Choose Unlock in the panel's Vault, then unlock in Off Grid AI Desktop.",
+      "topic": "extension-vault",
+      "source": "src/sidepanel/vault/VaultParts.tsx:32"
+    },
+    {
+      "id": "ext-vault-no-export",
+      "surface": "extension",
+      "ask": [
+        "export my passwords from the extension",
+        "back up vault from browser",
+        "export passwords from chrome",
+        "download my vault in the extension",
+        "back up passwords from the browser",
+        "save vault to a file from the extension",
+        "export logins csv in the browser",
+        "get my passwords out from the extension"
+      ],
+      "answer": "No, the extension cannot export the vault.",
+      "instead": "Export from Off Grid AI Desktop; it saves an encrypted KDBX file.",
+      "topic": "extension-vault",
+      "source": "src/shared/vault/copy.ts:6"
+    },
+    {
+      "id": "ext-vault-no-http-fill",
+      "surface": "extension",
+      "ask": [
+        "password won't fill on this site",
+        "autofill not working on http page",
+        "won't fill on insecure site",
+        "autofill not working on http",
+        "password not filling on not secure page",
+        "fill blocked on http website",
+        "why won't it fill my router login",
+        "login fill not secure page"
+      ],
+      "answer": "No, logins are not filled on pages that are not HTTPS.",
+      "instead": "Open the item in Vault and use Copy Password, then paste it.",
+      "topic": "extension-vault",
+      "source": "src/shared/vault/copy.ts:39"
+    }
+  ]
+}

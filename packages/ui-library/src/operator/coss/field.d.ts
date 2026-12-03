@@ -1,0 +1,1 @@
+import type { ComponentProps } from 'react'; export declare function Field(props: ComponentProps<'div'> & {label?:string;invalid?:boolean}): React.ReactElement; export declare const FieldError: typeof import('@base-ui/react/field').Field.Error;

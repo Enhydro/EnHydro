@@ -1,0 +1,1 @@
+import { createElement as h } from 'react'; import { NumberField as B } from '@base-ui/react/number-field'; export const NumberField=B.Root; export const NumberFieldGroup=B.Group; export const NumberFieldInput=B.Input; export const NumberFieldIncrement=B.Increment; export const NumberFieldDecrement=B.Decrement;

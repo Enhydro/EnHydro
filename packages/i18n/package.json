@@ -1,0 +1,56 @@
+{
+  "name": "@offgrid/i18n",
+  "version": "0.0.1",
+  "description": "App languages: the key rule (the website's), a JSX runtime that shows text in the app language, t() for text built in code, the locale rule, Intl helpers, the reply-language setting, the collect pass and the translation ratchet. Pure TypeScript: runs in React DOM, React Native (Hermes) and Node.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "offgrid-i18n": "./bin/offgrid-i18n.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js",
+      "require": "./dist/jsx-runtime.cjs"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./dist/jsx-dev-runtime.d.ts",
+      "import": "./dist/jsx-dev-runtime.js",
+      "require": "./dist/jsx-dev-runtime.cjs"
+    },
+    "./collect": {
+      "types": "./dist/collect.d.ts",
+      "import": "./dist/collect.js",
+      "require": "./dist/collect.cjs"
+    },
+    "./catalogs/*": "./catalogs/*"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "catalogs"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && c8 --100 --include 'dist/**' --exclude 'dist/jsx-*' node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "c8": "^12.0.0",
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0"
+  }
+}

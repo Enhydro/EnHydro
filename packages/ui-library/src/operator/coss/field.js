@@ -1,0 +1,1 @@
+import { createElement as h } from 'react'; import { Field as B } from '@base-ui/react/field'; export function Field({className='',...props}) { return h(B.Root,{...props,'data-slot':'field',className:'ogad-field '+className}); } export function FieldError({className='',...props}) { return h(B.Error,{...props,'data-slot':'field-error',className}); }

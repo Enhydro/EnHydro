@@ -1,0 +1,1 @@
+import type { ComponentProps } from 'react'; export declare function Kbd(props: ComponentProps<'kbd'>): React.ReactElement; export declare function KbdGroup(props: ComponentProps<'span'>): React.ReactElement;

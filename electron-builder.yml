@@ -1,0 +1,283 @@
+# Releases with bundled Pro include lifetime access. Keep the `.pro` bundle id so
+# existing Pro installs auto-update into it (bundle id + granted TCC permissions match).
+extends: scripts/config/electron-builder-runtime.yml
+appId: co.getoffgridai.desktop.pro
+# offgrid:// opens or focuses the app (src/main/index.ts). Registers the scheme in Info.plist and the
+# Linux .desktop file; Windows registers it at runtime.
+protocols:
+  - name: EnHydro
+    schemes:
+      - offgrid
+productName: EnHydro Desktop
+copyright: © EnHydro
+# This hook runs before electron-builder emits artifactCreated, which is the event
+# that schedules publishing. A truncated DMG therefore cannot reach GitHub.
+artifactBuildCompleted: scripts/verify-electron-builder-artifact.mjs
+afterPack: scripts/after-pack.mjs
+# Notarize + staple here, not with mac.notarize: the built-in staple gives Apple's ticket service only
+# seconds, and its connections from CI runners drop for longer (see scripts/notarize-mac.mjs).
+afterSign: scripts/notarize-mac.mjs
+# Electron-builder unpacks .node files, but not every shared library that the
+# native addon loads beside itself. Keep those runtime files together in
+# app.asar.unpacked for Sharp and ONNX Runtime on every platform.
+asarUnpack:
+  - 'node_modules/@img/sharp-libvips-linux-x64/lib/*.so*'
+  - 'node_modules/**/onnxruntime-node/bin/**/*'
+  # ONNX Runtime opens model files by path; it cannot read them inside app.asar.
+  - 'node_modules/@gutenye/ocr-models/assets/**/*'
+directories:
+  buildResources: build
+files:
+  # Positive application boundary. Source, tests, documentation, marketing data,
+  # and local tooling are not runtime inputs and must never enter app.asar.
+  - 'out/main/**/*'
+  - 'out/preload/**/*'
+  - 'out/renderer/**/*'
+  - 'package.json'
+  - 'resources/icon.png'
+  - '!**/.vscode/*'
+  # Local profiles and agent worktrees may contain private user data, downloaded
+  # multi-GB models, nested builds, or symlinks outside the repository. They are
+  # never application inputs. Keep this boundary here rather than relying on
+  # .gitignore: electron-builder packages filesystem contents, not only git files.
+  - '!{.demo-profile,.offgrid,.claude,.Codex,coverage}/**'
+  - '!src/*'
+  - '!pro/**'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.web.tsbuildinfo}'
+  - '!**/*.tsbuildinfo'
+win:
+  executableName: EnHydro
+  # The CUDA and Kev payload is too large for NSIS to embed in one executable.
+  # Ship a small web installer with its checked package archive beside it.
+  target:
+    - nsis-web
+  # Without this, electron-builder ships the default Electron icon on Windows (the
+  # mac block sets its own icon below). The 512x512 PNG is auto-converted to a
+  # multi-size Windows ICO for the exe + NSIS installer.
+  icon: resources/icon.png
+  # Signing itself is switched on in CI by scripts/windows-signing.sh (Azure Trusted Signing or
+  # a PFX), which also passes the publisher name. Like the Mac build, every nested binary is
+  # signed, not just the app exe: the engines in resources/bin and the native addons.
+  signExts:
+    - .dll
+    - .node
+  # Installed apps refuse an update not signed by the same publisher (from app-update.yml).
+  verifyUpdateCodeSignature: true
+  extraResources:
+    - from: resources/bin
+      to: bin
+      filter:
+        - '**/*'
+        - '!llama-cuda/**'
+        - '!llama-prism-cuda/**'
+        - '!cuda-runtime/**'
+        - '!onnx-cuda/**'
+        - '!sd-cuda/**'
+        - '!whisper/**'
+        - '!kev-runtime/**'
+nsisWeb:
+  artifactName: EnHydro-${version}-setup.${ext}
+  # People asked to put the app on another drive. The assisted installer asks for the folder; updates
+  # still run silently into the folder already chosen.
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+mac:
+  # The bundled chat, speech and image engines are built for macOS 13 or
+  # newer. Advertising an older macOS lets the app install while its engines cannot launch.
+  minimumSystemVersion: '13.0'
+  # DMG is the human download; the zip + latest-mac.yml (generated for the zip)
+  # are what electron-updater needs, so auto-update keeps working. One build, one
+  # update channel — no core/pro split, no arch variants to confuse anyone.
+  target:
+    - dmg
+    - zip
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: EnHydro uses the microphone for on-device voice input. Audio is processed locally and never leaves your device.
+    NSCameraUsageDescription: EnHydro may use the camera for on-device vision features. Frames are processed locally and never leave your device.
+    NSDocumentsFolderUsageDescription: EnHydro reads documents you add to a project so it can answer questions about them — locally, on your device.
+    NSDownloadsFolderUsageDescription: EnHydro reads files you add to a project so it can answer questions about them — locally, on your device.
+    NSLocalNetworkUsageDescription: EnHydro Desktop uses your local network to find and sync directly with your devices. Sync traffic is encrypted and no EnHydro server receives it.
+    NSBonjourServices:
+      - _offgrid._tcp
+      - _offgrid-sync._tcp
+      - _offgrid-sync._udp
+    # Computer use — the semantic action rail. Each key is the OS prompt shown the
+    # first time the agent uses that capability; without it a hardened-runtime build
+    # is refused access before any prompt. Copy follows off-grid-ai/brand: lead with
+    # what the user gets, privacy as the proof, no em dashes.
+    NSAppleEventsUsageDescription: EnHydro controls apps like Messages, Mail, and Notes to carry out actions you approve. Everything runs on your Mac.
+    NSCalendarsFullAccessUsageDescription: EnHydro reads and creates calendar events when you ask, on your device. Your calendar never leaves your Mac.
+    NSCalendarsUsageDescription: EnHydro reads and creates calendar events when you ask, on your device. Your calendar never leaves your Mac.
+    NSRemindersFullAccessUsageDescription: EnHydro reads and creates reminders when you ask, on your device. Your reminders never leave your Mac.
+    NSContactsUsageDescription: EnHydro reads your contacts to complete actions you ask for, like sending a message. Your contacts never leave your Mac.
+    NSLocationUsageDescription: EnHydro uses your current location when you ask for nearby results. Your location stays on your Mac.
+    NSLocationWhenInUseUsageDescription: EnHydro uses your current location when you ask for nearby results. Your location stays on your Mac.
+    NSPhotoLibraryUsageDescription: EnHydro works with photos you ask it to, like picking one to send. Your photos never leave your Mac.
+  notarize: false
+  icon: resources/icon.png
+  extraResources:
+    - from: resources/bin
+      to: bin
+      filter:
+        - '**/*'
+        # Kev's Python runtime downloads with a Kev model (resources/kev-runtime-packs.json).
+        # Bundled, it pushed the update zip past the 1 GiB Squirrel.Mac can install.
+        - '!kev-runtime/**'
+        # CUDA ONNX Runtime arrives with the acceleration pack, never in an installer.
+        - '!onnx-cuda/**'
+    - from: ../executorch-speech/native/bin/executorch-speech
+      to: bin/executorch-speech
+    - from: ../executorch-speech/generated/default-assets
+      to: speech-assets
+  # NOTE: no afterSign re-sign. electron-builder already signs every nested
+  # binary (resources/bin/*) with hardenedRuntime + these entitlements; the
+  # afterSign hook only notarizes + staples. A post-sign re-sign (the old resign.js)
+  # re-signed AFTER notarization → invalidated the staple → "Unnotarized Developer ID".
+  # Let electron-builder's signing stand.
+dmg:
+  # The zlib format every release has shipped; the release's DMG integrity check attaches it.
+  format: UDZO
+  sign: true
+  artifactName: ${name}-${version}-${arch}.${ext}
+  # The app is currently ~3.3 GB before compression. macOS 26 adds an EFI/GPT
+  # partition to large HFS images, so dmgbuild's computed size can leave less usable
+  # space than the bundle needs. Allocate deterministic headroom, then shrink after
+  # the copy so the published download remains compressed to its actual contents.
+  size: 5g
+  shrink: true
+linux:
+  target:
+    - AppImage
+    - deb
+  executableName: off-grid-ai
+  syncDesktopName: true
+  icon: resources/icon.png
+  extraResources:
+    - from: build/linux-bin
+      to: bin
+      filter:
+        - '**/*'
+        - '!llama-cuda/**'
+        - '!llama-prism-cuda/**'
+        - '!cuda-runtime/**'
+        - '!onnx-cuda/**'
+        - '!sd-cuda/**'
+        - '!whisper-cuda/**'
+        - '!kev-runtime/**'
+    - from: ../executorch-speech/native/bin/executorch-speech
+      to: bin/executorch-speech
+    - from: ../executorch-speech/generated/default-assets
+      to: speech-assets
+  maintainer: EnHydro <hello@getoffgridai.co>
+  category: Utility
+appImage:
+  artifactName: ${name}-${version}.${ext}
+deb:
+  # Ubuntu 24.04 renamed these libraries in the time64 transition. The
+  # electron-builder defaults still name packages that Noble cannot install.
+  depends:
+    - libgtk-3-0t64
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0t64
+    - libuuid1
+    - libsecret-1-0
+    - libasound2t64
+    - libgbm1
+    - libvulkan1
+    - xdotool
+    - x11-utils
+    - wtype
+    - python3-gi
+    # Pro's Scribe overlay on X11 (python3 + PyGObject: AT-SPI for text positions, GTK 3 for the window).
+    - python3-gi-cairo
+    - gir1.2-gtk-3.0
+    - geoclue-2.0
+    - gir1.2-atspi-2.0
+    - gir1.2-gstreamer-1.0
+    - gir1.2-gst-plugins-base-1.0
+    - gstreamer1.0-pipewire
+    - gstreamer1.0-plugins-base
+    - gstreamer1.0-plugins-good
+    - gstreamer1.0-plugins-bad
+    - gstreamer1.0-plugins-ugly
+    - gstreamer1.0-pulseaudio
+    - gstreamer1.0-libav
+    - xdg-desktop-portal
+    - grim
+    - kde-spectacle
+  recommends:
+    - mesa-vulkan-drivers
+# Ubuntu App Center (Snap Store). Built only on request: `electron-builder --linux snap`.
+# Strict confinement: each plug below is a permission the app uses. audio-record and
+# camera need a store declaration request before the store auto-connects them.
+snapcraft:
+  base: core24
+  core24:
+    useLXD: true
+    grade: stable
+    confinement: strict
+    summary: Private AI studio that runs on your computer
+    plugs:
+      - default
+      - home
+      - removable-media
+      - network
+      - network-bind
+      - opengl
+      - audio-playback
+      - audio-record
+      - camera
+      - screencast-legacy
+      - hardware-observe
+      - system-observe
+      - location-observe
+    # The .deb's helper tools (paste, screen capture, the Scribe overlay, media).
+    stagePackages:
+      - xdotool
+      - x11-utils
+      - wtype
+      - grim
+      - python3-gi
+      - python3-gi-cairo
+      - gir1.2-gtk-3.0
+      - gir1.2-atspi-2.0
+      - gir1.2-gstreamer-1.0
+      - gir1.2-gst-plugins-base-1.0
+      - gstreamer1.0-pipewire
+      - gstreamer1.0-plugins-base
+      - gstreamer1.0-plugins-good
+      - gstreamer1.0-plugins-bad
+      - gstreamer1.0-plugins-ugly
+      - gstreamer1.0-pulseaudio
+      - gstreamer1.0-libav
+      - libvulkan1
+      - mesa-vulkan-drivers
+# Electron fuses (flipped at package time). ASAR integrity makes a tampered app.asar
+# refuse to load — the local-first anti-tamper lever (the license check works offline, so
+# this is the bar against cracking it). No telemetry unless the user opts in. Only the integrity fuses are
+# set: we deliberately leave runAsNode ENABLED because TTS spawns process.execPath as
+# a Node worker (disabling it would break on-device voice).
+electronFuses:
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+publish:
+  provider: github
+  owner: Enhydro
+  repo: Enhydro
+  # Publish (not draft) so electron-updater on installed apps sees the release.
+  releaseType: release

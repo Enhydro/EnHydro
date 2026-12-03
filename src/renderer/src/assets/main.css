@@ -1,0 +1,1195 @@
+/* Shared controls must follow the reset in the CSS cascade. */
+@layer theme, base, components, utilities;
+
+@import './base.css';
+@import 'tailwindcss';
+/* @offgrid/operator-ui alive layer: motion and light for the shadcn/Radix
+   primitives (data-slot / data-state). Cascade-layered, so OGAD's own
+   unlayered rules below keep precedence. */
+@import '@offgrid/operator-ui/alive.css' layer(alive);
+/* Motion for hand-built screens (plain HTML and ARIA under #root[data-og-alive]);
+   in the base layer, so every OGAD utility still wins. */
+@import '@offgrid/operator-ui/alive-semantic.css' layer(base);
+/* The new design direction for every screen: re-renders the neutral, radius,
+   accent and type vocabulary. Unlayered on purpose, so it wins over the theme. */
+@import '@offgrid/operator-ui/ogad/skin.css';
+
+/* Selected composer modes must remain visible over the shared outline-button skin. */
+[data-testid='chat-composer'] .ogad-button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 18%, var(--color-card));
+  color: var(--color-primary);
+}
+[data-testid='chat-composer'] .ogad-button[aria-pressed='true']:hover {
+  background: color-mix(in srgb, var(--color-primary) 26%, var(--color-card));
+  color: var(--color-primary);
+}
+
+/* EnHydro palette harmony: cool obsidian-slate dark surfaces and aqua droplet accent. */
+:root,
+:root[data-theme='dark'] {
+  --og-background: #090d10;
+  --og-rgb-background: 9 13 16;
+  --og-surface: #11171b;
+  --og-rgb-surface: 17 23 27;
+  --og-surface-light: #1a2228;
+  --og-surface-hover: #202a31;
+  --og-border: #1b242a;
+  --og-border-light: #253139;
+  --og-text: #eef5f3;
+  --og-accent-water: #27d4ef;
+}
+
+/* Light-mode contrast uses the existing design tokens and shared skin slots.
+   Supporting text needs ink contrast; content surfaces should separate from the field. */
+:root[data-theme='light'] {
+  --og-background: #f8fbfb;
+  --og-rgb-background: 248 251 251;
+  --og-surface: #eff5f4;
+  --og-rgb-surface: 239 245 244;
+  --og-surface-light: #e2ece9;
+  --og-surface-hover: #dbe7e4;
+  --og-border: #cbd8d5;
+  --og-border-light: #b5c7c3;
+  --og-text: #0f172a;
+  --og-text-secondary: #334155;
+  --og-text-muted: #475569;
+  --og-rgb-text-muted: 71 85 105;
+  --og-accent-water: #0891b2;
+  --color-card: rgb(var(--og-rgb-background) / 0.92);
+  --color-popover: var(--og-background);
+  --color-primary: var(--og-primary-dark);
+  --color-green-500: var(--og-primary-dark);
+  --color-green-400: var(--og-primary-dark);
+  --color-emerald-300: var(--og-primary-dark);
+  --color-emerald-400: var(--og-primary-dark);
+}
+
+/* This legacy text class otherwise inherits the translucent border colour. */
+:root[data-theme='light'] .text-neutral-700 {
+  color: var(--og-text-secondary);
+}
+
+:root[data-theme='light'] [data-slot='living-field-glow'] {
+  opacity: 0.3;
+}
+
+:root[data-theme='light'] [data-slot='living-field-echo'] {
+  opacity: 0.25;
+}
+
+/* The ui/* primitives are re-exports of @offgrid/operator-ui/ogad/ui/*; scan
+   their built files so the utilities they use are generated. */
+@source "../../../../node_modules/@offgrid/operator-ui/dist";
+
+/* Tailwind v4 auto-detects content but SKIPS .gitignored paths — and the pro/
+   submodule is gitignored. Without this, any utility class used only in pro
+   screens (e.g. gap-x-16) is never generated → broken spacing in the pro build.
+   Force the scan to include it. (No-op in the open build where pro/ is absent.) */
+@source "../../../../pro/renderer";
+
+@theme {
+  --animate-spotlight: spotlight 2s ease 0.75s 1 forwards;
+  --animate-orbit: offgrid-orbit-circles calc(var(--duration) * 1s) linear infinite;
+
+  /*
+   * Remap the Tailwind palette the components already use onto the Off Grid AI
+   * tokens (--og-*), which flip between dark and light via data-theme. This
+   * recolors every neutral/white/black/accent class to the brutalist/terminal
+   * palette and makes the whole app theme-aware, with no component edits.
+   * Tailwind v4 applies opacity modifiers (e.g. /60) to these via color-mix.
+   */
+  --color-neutral-950: var(--og-background);
+  --color-neutral-900: var(--og-surface);
+  --color-neutral-800: var(--og-surface-light);
+  --color-neutral-700: var(--og-border-light);
+  --color-neutral-600: var(--og-text-muted);
+  --color-neutral-500: var(--og-text-muted);
+  --color-neutral-400: var(--og-text-secondary);
+  --color-neutral-300: var(--og-text-secondary);
+  --color-neutral-200: var(--og-text);
+  --color-neutral-100: var(--og-text);
+  --color-neutral-50: var(--og-text);
+  --color-white: var(--og-text);
+  --color-black: var(--og-background);
+  --color-slate-950: var(--og-background);
+  --color-slate-900: var(--og-surface);
+  /* Emerald is the only accent; fold blue/purple/green into primary. */
+  /*
+   * The light TEXT shades must map, or they stay #34D399 / #6EE7B7 in both themes —
+   * the dark-mode green on a white background, which is why the pairing code and
+   * Discoverable rendered as unreadable pale mint. --og-primary is theme-aware:
+   * #34D399 dark / #059669 light.
+   *
+   * Deliberately NOT mapping 500/600/700: those are the fill shades behind
+   * `bg-emerald-500 text-black` buttons and selected segments, and Tailwind's own
+   * values already read correctly on both themes. Remapping them only darkens
+   * filled controls for no readability gain.
+   */
+  --color-emerald-300: var(--og-primary);
+  --color-emerald-400: var(--og-primary);
+  --color-green-400: var(--og-primary);
+  --color-green-500: var(--og-primary);
+  --color-blue-400: var(--og-primary);
+  --color-blue-500: var(--og-primary);
+  --color-purple-400: var(--og-primary);
+  --color-purple-500: var(--og-primary);
+  --color-red-400: var(--og-error);
+  --color-red-500: var(--og-error);
+
+  /*
+   * shadcn/ui semantic tokens mapped onto Off Grid AI tokens, so every approved
+   * library component (shadcn, Aceternity, Magic UI) inherits the brutalist /
+   * emerald brand with zero per-component styling. Theme-aware via --og-*.
+   */
+  --color-background: var(--og-background);
+  --color-foreground: var(--og-text);
+  --color-card: var(--og-surface);
+  --color-card-foreground: var(--og-text);
+  --color-popover: var(--og-surface);
+  --color-popover-foreground: var(--og-text);
+  --color-primary: var(--og-primary);
+  --color-primary-foreground: var(--og-background);
+  --color-secondary: var(--og-surface-light);
+  --color-secondary-foreground: var(--og-text);
+  --color-muted: var(--og-surface-light);
+  --color-muted-foreground: var(--og-text-muted);
+  --color-accent: var(--og-surface-light);
+  --color-accent-foreground: var(--og-text);
+  --color-destructive: var(--og-error);
+  --color-destructive-foreground: var(--og-text);
+  --color-border: var(--og-border);
+  --color-input: var(--og-border);
+  --color-ring: var(--og-primary);
+
+  /*
+   * Over a photo or a video, the same in light and dark: the picture sets the ground, not the
+   * theme (mobile's MEDIA). A player is black with white controls; a badge on a picture is a
+   * dark scrim (bg-media/60) with white text.
+   */
+  --color-media: #000000;
+  --color-media-foreground: #ffffff;
+  /* A card lifted off the page: a soft shadow that reads on the light field and sinks into dark. */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
+  --shadow-card-lg: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.07);
+
+  /*
+   * Brutalist/terminal radius scale — Off Grid AI is flat, sharp, dense. Remapping
+   * the radius tokens globally makes EVERY approved-library component (shadcn,
+   * Aceternity, Magic UI) sharp and on-brand with no per-component overrides.
+   */
+  --radius: 3px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+
+  /*
+   * The @offgrid/design type and spacing scales (tokens.css), as utilities: text-body,
+   * text-label, px-og-xl, gap-og-sm. Size only: line-height and tracking stay with the skin.
+   * Spacing is namespaced `og-` because Tailwind resolves w-md and max-w-md through
+   * --spacing-* before --container-*, so an unprefixed --spacing-md would shrink them.
+   */
+  --text-display: var(--og-type-display-size);
+  --text-h1: var(--og-type-h1-size);
+  --text-h2: var(--og-type-h2-size);
+  --text-h3: var(--og-type-h3-size);
+  --text-body: var(--og-type-body-size);
+  /* TYPOGRAPHY.bodySmall; tokens.css has no variable for it. */
+  --text-body-small: 13px;
+  --text-label: var(--og-type-label-size);
+  --text-meta: var(--og-type-meta-size);
+  --spacing-og-xs: var(--og-space-xs);
+  --spacing-og-sm: var(--og-space-sm);
+  --spacing-og-md: var(--og-space-md);
+  --spacing-og-lg: var(--og-space-lg);
+  --spacing-og-xl: var(--og-space-xl);
+  --spacing-og-xxl: var(--og-space-xxl);
+
+  @keyframes spotlight {
+    0% {
+      opacity: 0;
+      transform: translate(-72%, -62%) scale(0.5);
+    }
+
+    100% {
+      opacity: 1;
+      transform: translate(-50%, -40%) scale(1);
+    }
+  }
+}
+
+/* This component applies its animation inline, so its keyframes must remain global.
+   Keeping them inside @theme lets Tailwind remove them as an unused theme utility. */
+@keyframes offgrid-orbit-circles {
+  0% {
+    transform: rotate(var(--angle, 0deg)) translateY(calc(-1 * var(--radius, 160px)))
+      rotate(calc(-1 * var(--angle, 0deg)));
+  }
+  100% {
+    transform: rotate(calc(var(--angle, 0deg) + 360deg)) translateY(calc(-1 * var(--radius, 160px)))
+      rotate(calc(-1 * var(--angle, 0deg) - 360deg));
+  }
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-size: cover;
+  user-select: none;
+}
+
+/* Body disables selection for native-feel app chrome; re-enable it for actual
+   text content so chat messages (yours and the responses) can be selected/copied. */
+p,
+li,
+pre,
+code,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+blockquote,
+td,
+th,
+.selectable,
+[data-selectable] {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+}
+
+/* Clickable elements get the hand cursor (browsers don't do this for <button>
+   by default, and the rules above reset it to auto). */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']),
+a[href],
+select,
+summary,
+label[for],
+[data-clickable],
+.cursor-pointer {
+  cursor: pointer;
+}
+button:disabled,
+[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* Keyboard navigation must remain visible even on controls that use outline-none
+   for pointer styling. Keep one theme-aware focus policy for every interactive
+   surface instead of duplicating ring utilities across screens.
+   Scoped to keyboard modality (main.tsx stamps [data-user-modality]) so the ring
+   shows on Tab navigation but NOT on a mouse click — browsers otherwise match
+   :focus-visible on clicked text inputs, painting the ring on every field click. */
+:root[data-user-modality='keyboard']
+  :where(
+    button,
+    [role='button'],
+    a[href],
+    input,
+    textarea,
+    select,
+    summary,
+    [tabindex]:not([tabindex='-1'])
+  ):focus-visible {
+  outline: 2px solid var(--og-primary);
+  outline-offset: 2px;
+}
+
+/* A field's focus is the border beam AliveProvider runs round its outermost field slot. A square
+   outline on top of it drew a second, hard-cornered frame round the chat composer. Text fields in
+   a beamed slot draw no outline; buttons inside the slot (attach, model, mic) keep the ring above,
+   since the beam does not mark them. Slots: operator-ui alive/field-slots. */
+:root[data-user-modality='keyboard']
+  :is([data-slot='input-control'], [data-slot='textarea-control'], [data-slot='select-trigger']):focus-visible,
+:root[data-user-modality='keyboard']
+  :is(
+    [data-slot='input-group'],
+    [data-slot='combobox-input-group'],
+    [data-slot='autocomplete-input-group'],
+    [data-slot='number-field-group']
+  )
+  :is(input, textarea):focus-visible {
+  outline: none;
+}
+
+/* The beam is a field's only focus mark. Two more were drawn inside it, each with its own corners —
+   the "square border" round the search bar: the library's ring (has-focus-visible:ring-[3px] plus
+   border-ring) and the OGAD skin's glow on a bordered box holding a focused input. Clear both on
+   every beamed slot, mouse or keyboard alike, since a clicked text field matches :focus-visible too;
+   the library already drops the slot's resting shadow on focus, so nothing else is lost. An invalid
+   field keeps its red border and ring: that marks an error, not focus. Same slots as the beam
+   itself (operator-ui alive/field-slots), so a field the beam marks never shows a second frame. */
+:is(
+    [data-slot='input-control'],
+    [data-slot='textarea-control'],
+    [data-slot='select-trigger'],
+    [data-slot='combobox-input-group'],
+    [data-slot='autocomplete-input-group'],
+    [data-slot='number-field-group'],
+    [data-slot='input-group']
+  ):is(:focus-visible, :has(:focus-visible)):not([aria-invalid='true'], :has([aria-invalid='true'])) {
+  box-shadow: none;
+  border-color: var(--color-input);
+}
+
+/* The skin glows any element whose class contains "border" round a focused input three levels
+   down. A row with only a divider (border-b, border-t) holding a search field matched it, so the
+   whole Models filter bar lit up as a boxed panel whenever its search had focus. A divider row is
+   not a field: the beam already marks the field. Only all-round bordered boxes keep the glow. */
+:where([class*='border']):not([class~='border']):has(
+    :is(input, textarea):not([type='checkbox'], [type='radio'], [type='range']):focus
+  ) {
+  box-shadow: none;
+}
+
+/* The beam takes its corners from the outermost field slot (borderRadius: inherit). A combobox or
+   autocomplete wraps its rounded control (input-control, rounded-lg) in a group slot with no
+   radius, so the beam traced a square box round a rounded field. Give the group the control's
+   corners, so the beam follows the field it marks. */
+:is([data-slot='combobox-input-group'], [data-slot='autocomplete-input-group']):has(
+    > [data-slot='input-control']
+  ) {
+  border-radius: var(--radius-lg);
+}
+
+/* The surface drew the boundary; the field inside it must not draw a second, partial one.
+   Inputs need this as much as textareas: a search field is an icon + input + spinner in one
+   bordered box, so ringing the bare input leaves the icon outside the ring. A field that draws
+   its own focus border carries the attribute itself. A document editor (Notes) carries it too:
+   its caret is the focus mark, so the whole page never gets a square frame. */
+:root[data-user-modality='keyboard']
+  :is(
+    [data-focus-surface] :is(input, textarea),
+    :is(input, textarea)[data-focus-surface],
+    [contenteditable][data-focus-surface]
+  ):focus-visible {
+  outline: none;
+}
+
+/* A segmented group is a row of choices in the page, not a boxed-off panel. operator-ui draws a
+   1px track ring round every group, which on the Models filter bar framed the tabs, the size
+   chips and the layout toggle as separate panels. The chosen option keeps its own pill, so the
+   state still reads without the frame. Dropped once here for every screen that uses Segmented. */
+[data-slot='segmented'] {
+  box-shadow: none;
+}
+
+/* Settings > UI > Hover and click animations, switched off (data-ui-animations on <html>, set by
+   ui-animations.ts). Nothing lifts, presses in, tilts, glows or fades under the pointer, and a
+   click flashes no card or button (the LivingField's own lattice still answers).
+   Colours, borders and focus rings still change, so a control still shows it is live.
+   Scoped to the controls and hover/press utilities that move, so a hovered dialog or popover that
+   is centred with a translate keeps its place. Surface light is a layer the conductor moves
+   (--og-surface-light) on most surfaces and custom properties (--og-lp) on the rest. */
+:root[data-ui-animations='off'] {
+  --og-surface-light: 0;
+}
+:root[data-ui-animations='off'] * {
+  --og-lp: 0 !important;
+  --og-wave-a: 0 !important;
+  --og-edge-a: 0 !important;
+}
+:root[data-ui-animations='off']
+  :is(
+    [data-slot='button'],
+    [data-variant][data-slot$='-trigger'],
+    [data-slot='toolbar-button'],
+    [data-slot='toggle'],
+    [data-slot='tabs-tab'],
+    [data-slot='checkbox'],
+    [data-slot='radio'],
+    [data-slot='switch'],
+    [data-slot='slider-thumb']
+  ):is(:hover, :active),
+:root[data-ui-animations='off']
+  :is([data-slot='button'], [data-slot='toolbar-button'], [data-slot='toggle']):hover
+  > svg,
+:root[data-ui-animations='off']
+  :is([class*='hover:scale'], [class*='hover:translate'], [class*='hover:-translate']):hover,
+:root[data-ui-animations='off']
+  .group:hover
+  :is(
+    [class*='group-hover:scale'],
+    [class*='group-hover:translate'],
+    [class*='group-hover:-translate']
+  ),
+:root[data-ui-animations='off'] [class*='active:scale']:active,
+:root[data-ui-animations='off'] :is(button, [role='button'], summary):not([data-slot]):active,
+:root[data-ui-animations='off'] input[type='range']:not([data-slot]):active::-webkit-slider-thumb {
+  translate: none !important;
+  scale: none !important;
+  rotate: none !important;
+}
+/* The sheen that sweeps a hovered button. */
+:root[data-ui-animations='off'] [data-slot='button']:hover::after {
+  animation: none !important;
+}
+/* A hovered primary button keeps its resting halo instead of flaring: alive.css's for a default
+   button, then the OGAD skin's for an emerald fill (later, so it wins where both apply). */
+:root[data-ui-animations='off'] [data-slot='button'][data-variant='default']:not(:disabled):hover {
+  box-shadow:
+    0 0 0 1px rgb(var(--og-glow) / 0.35),
+    0 6px 26px -10px rgb(var(--og-glow) / 0.75),
+    0 0 46px -18px rgb(var(--og-glow) / 0.9) !important;
+}
+:root[data-ui-animations='off']
+  :is(
+    [class~='bg-green-500'],
+    [class~='bg-emerald-500'],
+    [class~='bg-emerald-600'],
+    [class~='bg-primary']
+  ):is(button, a, [role='button']):not(:disabled):hover {
+  box-shadow:
+    0 0 0 1px rgb(var(--og-skin-glow) / 0.4),
+    0 6px 22px -10px rgb(var(--og-skin-glow) / 0.8),
+    0 0 40px -16px rgb(var(--og-skin-glow) / 0.85) !important;
+}
+/* Cards next to a hovered card stay as they are instead of fading back. */
+:root[data-ui-animations='off']
+  :has(> :is([data-og-living], [data-slot='card'], [data-og-surface='glow']):hover)
+  > :is([data-og-living], [data-slot='card'], [data-og-surface='glow']):not(
+    :hover,
+    :focus-within,
+    [data-og-pending]
+  ) {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* A pinned header (data-sticky-header) casts a soft shadow only while content scrolls under it,
+   so at rest it reads as part of the page. */
+[data-sticky-header] {
+  container-type: scroll-state;
+}
+[data-sticky-header-face] {
+  transition: box-shadow var(--og-dur, 320ms) ease-out;
+}
+@container scroll-state(stuck: top) {
+  [data-sticky-header-face] {
+    box-shadow: 0 8px 16px -12px rgb(var(--og-rgb-text) / 0.35);
+  }
+}
+
+/* Settings lays its cards out in three columns, or four when the cards this build draws fill
+   four-wide rows better (Settings.tsx counts them; an open card is the only one drawn). */
+@media (min-width: 1536px) {
+  .settings-grid[data-columns='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* The inline-code box is for code in running text. Inside a code block it would box every line. */
+:not(pre) > code {
+  font-weight: 600;
+  padding: 3px 5px;
+  border-radius: 2px;
+  background-color: var(--color-background-mute);
+}
+
+code {
+  font-family:
+    ui-monospace,
+    SFMono-Regular,
+    SF Mono,
+    Menlo,
+    Consolas,
+    Liberation Mono,
+    monospace;
+  font-size: 85%;
+}
+
+#root {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-container {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 260px;
+  background: var(--ev-c-black-soft);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border-right: 1px solid var(--ev-c-gray-3);
+  flex-shrink: 0;
+}
+
+/* Scroll bars: thin, on a clear track, and drawn only while their area is scrolling
+   (lib/scroll-activity.ts marks it with data-scrolling). On macOS with a mouse attached the
+   system bars are always shown and white; these replace them in every theme. */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: content-box;
+}
+[data-scrolling]::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--color-muted-foreground) 55%, transparent);
+}
+[data-scrolling]::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-muted-foreground);
+}
+
+/* Keep the collapsed rail scrollable without a full scrollbar over its icons. */
+.sidebar-nav-scroll-collapsed {
+  scrollbar-width: none;
+}
+
+.sidebar-nav-scroll-collapsed::-webkit-scrollbar {
+  display: none;
+}
+
+.model-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 1800px) {
+  .desktop-page-shell .desktop-page-heading h1 {
+    font-size: clamp(1.75rem, 1.25vw, 2.4rem);
+  }
+
+  .desktop-page-shell .desktop-page-heading p {
+    max-width: 78ch;
+    font-size: clamp(0.9375rem, 0.625vw, 1.125rem);
+    line-height: 1.5;
+  }
+}
+
+.model-card-grid-picks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+
+.model-secondary-text {
+  color: color-mix(in srgb, var(--og-text) 82%, var(--og-text-secondary));
+}
+
+.workspace-sidebar {
+  border-color: var(--og-border-light);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--og-primary) 6%, var(--og-surface)),
+    var(--og-surface) 11rem);
+}
+
+.workspace-sidebar .sidebar-section-heading {
+  color: var(--og-text-secondary);
+}
+
+.model-filter-bar {
+  margin-block: 0.375rem;
+  padding: 0.625rem;
+  border: 1px solid var(--og-border-light);
+  border-radius: 0.75rem;
+  background: var(--og-surface);
+}
+
+.model-filter-bar [data-focus-surface='models-search'] {
+  max-width: 100%;
+}
+
+.ogad-model-recommendations {
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--og-primary) 28%, var(--og-border-light));
+  border-radius: 0.875rem;
+  background-color: var(--og-surface);
+}
+
+.ogad-model-recommendations h2 {
+  color: var(--og-text);
+  font-size: 1rem;
+}
+
+.ogad-model-recommendations p {
+  color: var(--og-text-secondary);
+}
+
+.ogad-model-recommendations .ogad-model-card[data-model-pick='best'] {
+  border-color: color-mix(in srgb, var(--og-primary) 48%, var(--og-border-light));
+  background-image: linear-gradient(140deg,
+    color-mix(in srgb, var(--og-primary) 9%, transparent), transparent 70%);
+}
+
+.model-recommendations-list {
+  padding: 0;
+}
+
+.model-recommendations-list > :first-child {
+  padding: 0.875rem 1rem 0;
+}
+
+.model-table-frame {
+  overflow-x: auto;
+  border: 1px solid var(--og-border-light);
+  border-radius: 0.75rem;
+  background-color: var(--og-surface);
+}
+
+.model-recommendations-list .model-table-frame {
+  border-width: 1px 0 0;
+  border-radius: 0 0 calc(0.875rem - 1px) calc(0.875rem - 1px);
+}
+
+.model-table {
+  width: 100%;
+  min-width: 29rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--og-text);
+}
+
+.model-table-name {
+  width: 54%;
+}
+
+.model-table-actions {
+  width: 11.5rem;
+}
+
+.model-table th,
+.model-table td {
+  padding-inline: 0.875rem;
+  text-align: start;
+}
+
+.model-table th {
+  padding-block: 0.625rem;
+  background: color-mix(in srgb, var(--og-text) 5%, var(--og-surface));
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.model-table td {
+  padding-block: 0.6875rem;
+  border-top: 1px solid var(--og-border-light);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.model-table th:last-child {
+  text-align: end;
+}
+
+.model-table tbody tr[data-model-pick='best'],
+.model-table tbody tr[data-state='selected'] {
+  background: color-mix(in srgb, var(--og-primary) 8%, var(--og-surface));
+}
+
+.model-table tbody tr:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--og-primary) 12%, var(--og-surface));
+}
+
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  position: relative;
+  overflow-y: auto;
+}
+
+.logo {
+  margin-bottom: 20px;
+  -webkit-user-drag: none;
+  height: 128px;
+  width: 128px;
+  will-change: filter;
+  transition: filter 300ms;
+}
+
+.logo:hover {
+  filter: drop-shadow(0 0 1.2em #6988e6aa);
+}
+
+.creator {
+  font-size: 14px;
+  line-height: 16px;
+  color: var(--ev-c-text-2);
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.text {
+  font-size: 28px;
+  color: var(--ev-c-text-1);
+  font-weight: 700;
+  line-height: 32px;
+  text-align: center;
+  margin: 0 10px;
+  padding: 16px 0;
+}
+
+.tip {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ev-c-text-2);
+  font-weight: 600;
+}
+
+.react {
+  background: -webkit-linear-gradient(315deg, #087ea4 55%, #7c93ee);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 700;
+}
+
+.ts {
+  background: -webkit-linear-gradient(315deg, #3178c6 45%, #f0dc4e);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  padding-top: 32px;
+  margin: -6px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.action {
+  flex-shrink: 0;
+  padding: 6px;
+}
+
+.action a {
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  border: 1px solid transparent;
+  text-align: center;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 20px;
+  padding: 0 20px;
+  line-height: 38px;
+  font-size: 14px;
+  border-color: var(--ev-button-alt-border);
+  color: var(--ev-button-alt-text);
+  background-color: var(--ev-button-alt-bg);
+}
+
+.action a:hover {
+  border-color: var(--ev-button-alt-hover-border);
+  color: var(--ev-button-alt-hover-text);
+  background-color: var(--ev-button-alt-hover-bg);
+}
+
+.versions {
+  position: absolute;
+  bottom: 30px;
+  margin: 0 auto;
+  padding: 15px 0;
+  font-family: 'Menlo', 'Lucida Console', monospace;
+  display: inline-flex;
+  overflow: hidden;
+  align-items: center;
+  border-radius: 22px;
+  background-color: #202127;
+  backdrop-filter: blur(24px);
+}
+
+.versions li {
+  display: block;
+  float: left;
+  border-right: 1px solid var(--ev-c-gray-1);
+  padding: 0 20px;
+  font-size: 14px;
+  line-height: 14px;
+  opacity: 0.8;
+
+  &:last-child {
+    border: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .text {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 620px) {
+  .versions {
+    display: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .tip,
+  .actions {
+    display: none;
+  }
+}
+/* Starry-night backdrop (dark mode only): a periodic emerald shooting star that
+   streaks across the upper area, layered over the terminal grid. Static star dots
+   live on StarfieldBackdrop; this is just the animation. Pure CSS, no deps. */
+@keyframes og-shooting-star {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(32deg);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  16% {
+    opacity: 1;
+  }
+  20% {
+    transform: translate3d(900px, 560px, 0) rotate(32deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(900px, 560px, 0) rotate(32deg);
+    opacity: 0;
+  }
+}
+.og-shooting-star {
+  position: absolute;
+  top: 7%;
+  left: 10%;
+  width: 88px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.9), rgba(52, 211, 153, 0));
+  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.45));
+  opacity: 0;
+  animation: og-shooting-star 12s ease-in 4s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .og-shooting-star {
+    animation: none;
+    display: none;
+  }
+}
+
+/* A live dot's ring (the meeting that is on now): it grows and fades on the compositor. */
+@keyframes og-live-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* A live-transcript segment arriving: it fades up into place instead of popping in. */
+@keyframes og-live-word-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Dialog / modal transitions. The shared shadcn Dialog ships tailwindcss-animate
+   classes (`animate-in`, `zoom-in-95`, …) that this project doesn't include, so
+   modals used to pop in with no transition. These keyframes hook Radix's
+   data-state (open/closed) directly for a smooth fade + scale on EVERY dialog,
+   and Radix waits for the close animation before unmounting. The `translate`
+   matches the Dialog's base centering transform so there's no positional jump;
+   reduced-motion is honored by the global block above. */
+/* A side panel opens by growing its width, so the page beside it slides over instead of jumping. */
+@keyframes og-side-in {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+}
+@keyframes og-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes og-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* IMPORTANT: animate ONLY scale + opacity, never translate. Tailwind v4 centers
+   the dialog with the `translate` CSS property (translate-x/y-[-50%]); animating
+   `transform: translate(…)` here would ADD a second translate on top of it during
+   the animation — the element flies to the top-left, then snaps back to center
+   when the animation ends. Scaling uses `transform: scale()`, which composes with
+   the `translate` property cleanly, so the modal scales from its centered spot. */
+@keyframes og-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes og-dialog-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.offgrid-loading-dot {
+  animation: offgrid-loading-dot-wave 900ms ease-in-out infinite;
+}
+.offgrid-loading-dot:nth-child(2) {
+  animation-delay: 150ms;
+}
+.offgrid-loading-dot:nth-child(3) {
+  animation-delay: 300ms;
+}
+@keyframes offgrid-loading-dot-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  16.667%,
+  50% {
+    transform: translateY(-5px);
+  }
+  66.667% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes offgrid-collapsible-open {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes offgrid-collapsible-close {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+.offgrid-smooth-collapsible[data-state='open'] {
+  animation: offgrid-collapsible-open 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.offgrid-smooth-collapsible[data-state='closed'] {
+  animation: offgrid-collapsible-close 260ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offgrid-smooth-collapsible[data-state] {
+    animation: none;
+  }
+}
+[data-slot='dialog-overlay'][data-state='open'] {
+  animation: og-overlay-in 160ms ease-out;
+}
+[data-slot='dialog-overlay'][data-state='closed'] {
+  animation: og-overlay-out 130ms ease-in;
+}
+[data-slot='dialog-content'][data-state='open'] {
+  animation: og-dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-slot='dialog-content'][data-state='closed'] {
+  animation: og-dialog-out 140ms ease-in;
+}
+
+/* Static star field — themeable so it reads in BOTH modes: dark dots on light,
+   bright dots on dark. Tiled radial-gradients, repeated across the viewport. */
+.og-starfield {
+  background-image:
+    radial-gradient(1.5px 1.5px at 30px 40px, rgba(0, 0, 0, 0.55), transparent),
+    radial-gradient(1px 1px at 110px 90px, rgba(0, 0, 0, 0.42), transparent),
+    radial-gradient(1.5px 1.5px at 170px 28px, rgba(0, 0, 0, 0.5), transparent),
+    radial-gradient(2px 2px at 70px 158px, rgba(0, 0, 0, 0.5), transparent),
+    radial-gradient(1px 1px at 150px 192px, rgba(0, 0, 0, 0.38), transparent),
+    radial-gradient(1px 1px at 205px 120px, rgba(0, 0, 0, 0.45), transparent);
+  background-size: 220px 220px;
+  background-repeat: repeat;
+}
+[data-theme='dark'] .og-starfield {
+  background-image:
+    radial-gradient(1.5px 1.5px at 30px 40px, rgba(255, 255, 255, 0.95), transparent),
+    radial-gradient(1px 1px at 110px 90px, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 170px 28px, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(2px 2px at 70px 158px, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 150px 192px, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 205px 120px, rgba(255, 255, 255, 0.78), transparent);
+}
+
+/* Connection composition reuses the existing Item and SidePanel owners. */
+.connection-group-label {
+  margin-bottom: var(--og-space-md);
+  color: var(--og-text-secondary);
+  font-size: var(--og-type-label-size);
+  font-weight: var(--og-type-label-weight);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.connection-app-logo {
+  width: var(--og-space-xl);
+  height: var(--og-space-xl);
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: invert(1);
+}
+[data-theme='light'] .connection-app-logo {
+  filter: none;
+}
+.connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--og-space-xs);
+  color: var(--og-primary);
+  font-size: var(--og-type-meta-size);
+}
+.connection-error {
+  color: var(--og-error);
+  font-size: var(--og-type-h3-size);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .connection-item {
+    flex-wrap: wrap;
+  }
+}
+
+/* A reaction on a message settles in beside the ones already there (👀, then 👍). */
+@keyframes og-reaction-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.og-reaction {
+  /* both: hidden through any delay before it, kept once in. */
+  animation: og-reaction-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .og-reaction {
+    animation: og-overlay-in 160ms ease-out both;
+  }
+}
+
+/* "What it does for you": a picked feature, a question and its answer settle in. */
+@keyframes og-guide-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.og-guide-in {
+  animation: og-guide-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .og-guide-in {
+    animation: og-overlay-in 160ms ease-out both;
+  }
+}
+
+/* Indian languages. Geist has no Indian letters, so each script's system font follows it: Windows has
+   Nirmala UI, macOS the Sangam MN, Kohinoor and MN families, Linux Noto. Latin words stay in Geist.
+   Joined letters break under negative tracking, so tracking is normal in these languages. */
+:root:is(
+  :lang(hi),
+  :lang(mr),
+  :lang(gu),
+  :lang(te),
+  :lang(ta),
+  :lang(kn),
+  :lang(ml),
+  :lang(bn),
+  :lang(pa),
+  :lang(or),
+  :lang(as)
+) {
+  --og-indic-fonts:
+    'Nirmala UI', 'Kohinoor Devanagari', 'Kohinoor Gujarati', 'Kohinoor Telugu', 'Kohinoor Bangla',
+    'Tamil Sangam MN', 'Kannada Sangam MN', 'Malayalam Sangam MN', 'Oriya Sangam MN', 'Gurmukhi MN',
+    'Noto Sans Devanagari', 'Noto Sans Gujarati', 'Noto Sans Telugu', 'Noto Sans Tamil',
+    'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gurmukhi',
+    'Noto Sans Oriya';
+  --og-font-sans: 'Geist', var(--og-indic-fonts), ui-sans-serif, system-ui, sans-serif;
+  --og-font-mono: 'Geist Mono', var(--og-indic-fonts), ui-monospace, monospace;
+}
+:root:is(
+    :lang(hi),
+    :lang(mr),
+    :lang(gu),
+    :lang(te),
+    :lang(ta),
+    :lang(kn),
+    :lang(ml),
+    :lang(bn),
+    :lang(pa),
+    :lang(or),
+    :lang(as)
+  )
+  body
+  * {
+  letter-spacing: normal !important;
+}

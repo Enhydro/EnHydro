@@ -1,0 +1,36 @@
+{
+  "name": "@offgrid/rag",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Off Grid retrieval engine: documents (chat files, knowledge bases, transcripts) and records (screen moments, actions, meetings, people, chats) searched with Hindi-safe FTS5, vectors, weighted RRF, a cross-encoder and dated, cited prompt blocks. Pure TS over host ports; shared by desktop and mobile.",
+  "license": "AGPL-3.0-only",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./documents": {
+      "types": "./dist/documents/index.d.ts",
+      "import": "./dist/documents/index.mjs",
+      "require": "./dist/documents/index.js"
+    },
+    "./records": {
+      "types": "./dist/records/index.d.ts",
+      "import": "./dist/records/index.mjs",
+      "require": "./dist/records/index.js"
+    }
+  },
+  "devDependencies": {
+    "@langchain/textsplitters": "^1.0.2"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}

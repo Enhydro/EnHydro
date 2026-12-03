@@ -1,0 +1,11 @@
+import type { FC } from 'react';
+export declare const Item: FC<Record<string, any>>;
+export declare const ItemGroup: FC<Record<string, any>>;
+export declare const ItemMedia: FC<Record<string, any>>;
+export declare const ItemContent: FC<Record<string, any>>;
+export declare const ItemTitle: FC<Record<string, any>>;
+export declare const ItemDescription: FC<Record<string, any>>;
+export declare const ItemActions: FC<Record<string, any>>;
+export declare const ItemHeader: FC<Record<string, any>>;
+export declare const ItemFooter: FC<Record<string, any>>;
+export declare const ItemSeparator: FC<Record<string, any>>;

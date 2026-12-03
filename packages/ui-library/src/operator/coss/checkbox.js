@@ -1,0 +1,1 @@
+import { createElement as h } from 'react'; import { Checkbox as B } from '@base-ui/react/checkbox'; export function Checkbox(props) { const { className='', ...rest }=props; return h(B.Root,{...rest,'data-slot':'checkbox',className:'ogad-checkbox '+className},h(B.Indicator,{'data-slot':'checkbox-indicator','aria-hidden':true},'✓')); }

@@ -1,0 +1,533 @@
+name: Build native engines
+
+# Builds the engine archives that macOS and Linux releases unpack, from the versions pinned in
+# resources/engine-pins.json, and smoke-tests each engine on its own platform:
+#   mac-native     llama.cpp, Prism, stable-diffusion.cpp and whisper.cpp from source (universal,
+#                  macOS 13+), plus the Kev runtime carried over from the current archive (rebuilt
+#                  when the MLX pin moved)
+#   linux-native   upstream llama.cpp and Prism (Vulkan and CPU), stable-diffusion.cpp (Vulkan) from source,
+#                  plus whisper, FFmpeg, executorch-speech and licences carried over from the
+#                  current archive (or from a new whisper archive when whisper moved)
+#   linux-sd-cuda  stable-diffusion.cpp CUDA 12.8, all GPU architectures, only when sd moved
+#   linux-whisper  whisper.cpp CUDA 12.8 + Vulkan + CPU, only when whisper moved
+# Windows needs no archive: release.yml and the CUDA pack fetch the pinned upstream zips.
+# New archives go to the release named in the pins (names are never reused), and the job commits
+# their names and hashes back to resources/engine-pins.json on the branch it ran on.
+#
+# Each engine builds on its own. One that fails (or whose stable-diffusion.cpp patches no longer
+# apply, checked once in plan) is held: the archive keeps the copy from the current archive, its
+# pin goes back to the base branch's, and the other engines still publish. The summary names it.
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch to build from and commit the new archive pins to
+        type: string
+        required: true
+      base:
+        description: Branch the update started from; empty uses ENGINE_UPDATE_BASE
+        type: string
+        default: ''
+    secrets:
+      PUSH_TOKEN:
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  # Tiny public models for the smoke tests (llama and Prism chat, whisper transcription).
+  CHAT_MODEL_URL: https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf
+  WHISPER_MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+  WHISPER_SAMPLE_URL: https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      ref: ${{ steps.plan.outputs.ref }}
+      stamp: ${{ steps.plan.outputs.stamp }}
+      sd_cuda: ${{ steps.plan.outputs.sd_cuda }}
+      whisper: ${{ steps.plan.outputs.whisper }}
+      hold_sd: ${{ steps.sd-patches.outputs.hold }}
+      base: ${{ steps.base.outputs.base }}
+      base_sha: ${{ steps.base.outputs.sha }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          lfs: false
+          persist-credentials: false
+      - id: plan
+        name: Decide which archives need a rebuild
+        run: |
+          pin() { node -p "require('./resources/engine-pins.json').$1"; }
+          echo "ref=${{ inputs.ref || github.ref_name }}" >> "$GITHUB_OUTPUT"
+          echo "stamp=$(date -u +%Y%m%d)-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          # Our CUDA archives carry the engine ref in their names; rebuild only when the pin moved.
+          case "$(pin "archives['linux-sd-cuda'].name")" in
+            *"$(pin sd.ref)"*) echo sd_cuda=false ;; *) echo sd_cuda=true ;;
+          esac >> "$GITHUB_OUTPUT"
+          case "$(pin "archives['linux-whisper'].name")" in
+            *"-$(pin whisper.ref)-"*) echo whisper=false ;; *) echo whisper=true ;;
+          esac >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+      # The base branch's commit as the builds start: a held engine's pin goes back to this one,
+      # so a base that moves during the builds never relabels the archive it shipped from.
+      - id: base
+        name: Record the base branch's commit
+        env:
+          BASE: ${{ inputs.base || vars.ENGINE_UPDATE_BASE || github.event.repository.default_branch || 'main' }}
+        run: |
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git ls-remote origin "refs/heads/$BASE" | cut -f1)" >> "$GITHUB_OUTPUT"
+      # The same pinned source and patches every stable-diffusion.cpp build uses; when they no longer
+      # fit, sd is held on every platform at once instead of failing three builds.
+      - id: sd-patches
+        name: Check the stable-diffusion.cpp patches against the pin
+        run: |
+          if node scripts/prepare-image-runtime.mjs "$RUNNER_TEMP/sd-src" 2> "$RUNNER_TEMP/sd-patches.log"; then
+            echo hold=false >> "$GITHUB_OUTPUT"
+          else
+            cat "$RUNNER_TEMP/sd-patches.log"
+            echo "::warning::stable-diffusion.cpp held: its patches do not apply to the pin"
+            echo hold=true >> "$GITHUB_OUTPUT"
+          fi
+
+  linux-sd-cuda:
+    needs: plan
+    if: needs.plan.outputs.sd_cuda == 'true' && needs.plan.outputs.hold_sd != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    outputs:
+      held: ${{ steps.build.outcome != 'success' && 'sd' || '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          lfs: false
+          persist-credentials: false
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Stage the CUDA runtime the engine links against
+        run: LLAMA_ACCELERATOR=cuda bash scripts/build-llama-linux.sh
+      - name: Build stable-diffusion.cpp CUDA from the pinned source
+        id: build
+        continue-on-error: true
+        run: OFFGRID_BUILD_IMAGE_CUDA_FROM_SOURCE=1 bash scripts/build-image-cuda-linux.sh
+      - name: Package
+        if: steps.build.outcome == 'success'
+        run: |
+          ref=$(node -p "require('./resources/engine-pins.json').sd.ref")
+          name="ogad-sd-$ref-linux-x64-cuda12.8-multiarch-${{ needs.plan.outputs.stamp }}.tar.gz"
+          tar -czf "$RUNNER_TEMP/$name" -C build/linux-bin sd-cuda
+          mkdir -p out && mv "$RUNNER_TEMP/$name" out/
+          (cd out && sha256sum "$name" > linux-sd-cuda.sha256 && echo "$name" > linux-sd-cuda.name)
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: linux-sd-cuda
+          path: out/
+          retention-days: 3
+
+  linux-whisper:
+    needs: plan
+    if: needs.plan.outputs.whisper == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    outputs:
+      held: ${{ steps.smoke.outcome != 'success' && 'whisper' || '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          lfs: false
+          persist-credentials: false
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Install build dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y cmake libvulkan-dev glslc libgomp1 ccache
+      # ggml's CMake (GGML_CCACHE, on by default) compiles through ccache when it finds it. The build
+      # scripts work in a fresh mktemp directory, so TMPDIR moves it under one fixed base directory
+      # that ccache rewrites to relative paths; otherwise every path differs and nothing hits.
+      #
+      # Restored and saved in separate steps: actions/cache saves in its post step only when the
+      # whole job succeeds, so a failed smoke test would throw away the compiled objects.
+      - name: Locate the compiler cache
+        run: |
+          mkdir -p "$RUNNER_TEMP/build-tmp"
+          { echo "TMPDIR=$RUNNER_TEMP/build-tmp"; echo "CCACHE_BASEDIR=$RUNNER_TEMP"
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"; echo "CCACHE_MAXSIZE=2G"; } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-linux-whisper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('resources/engine-pins.json', 'scripts/build-voice-linux.sh') }}
+          restore-keys: ccache-linux-whisper-${{ runner.os }}-${{ runner.arch }}-
+      - name: Stage the CUDA runtime the engine links against
+        run: LLAMA_ACCELERATOR=cuda bash scripts/build-llama-linux.sh
+      - name: Build whisper.cpp (CUDA, Vulkan, CPU) from the pinned source
+        id: build
+        continue-on-error: true
+        run: |
+          ccache --zero-stats
+          OFFGRID_BUILD_VOICE_FROM_SOURCE=1 bash scripts/build-voice-linux.sh
+          ccache --show-stats
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.ccache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Smoke-test transcription
+        id: smoke
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/model.bin" "$WHISPER_MODEL_URL"
+          curl -fsSL -o "$RUNNER_TEMP/jfk.wav" "$WHISPER_SAMPLE_URL"
+          build/linux-bin/whisper-cpu/whisper-cli -m "$RUNNER_TEMP/model.bin" -f "$RUNNER_TEMP/jfk.wav" -nt \
+            | tee "$RUNNER_TEMP/out.txt"
+          grep -qi 'ask not what your country can do for you' "$RUNNER_TEMP/out.txt"
+      - name: Package
+        if: steps.smoke.outcome == 'success'
+        run: |
+          ref=$(node -p "require('./resources/engine-pins.json').whisper.ref")
+          name="ogad-whisper-$ref-linux-x64-cuda12.8-multiarch-${{ needs.plan.outputs.stamp }}.tar.gz"
+          tar -czf "$RUNNER_TEMP/$name" -C build/linux-bin whisper-cuda whisper whisper-cpu ffmpeg licenses/ffmpeg.txt
+          mkdir -p out && mv "$RUNNER_TEMP/$name" out/
+          (cd out && sha256sum "$name" > linux-whisper.sha256 && echo "$name" > linux-whisper.name)
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        if: steps.smoke.outcome == 'success'
+        with:
+          name: linux-whisper
+          path: out/
+          retention-days: 3
+
+  linux-native:
+    needs: [plan, linux-whisper]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.linux-whisper.result == 'success' || needs.linux-whisper.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    outputs:
+      held: ${{ steps.hold.outputs.held }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          lfs: false
+          persist-credentials: false
+      - name: Install runtime and stable-diffusion.cpp build dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y libgomp1 libvulkan1 unzip cmake libvulkan-dev glslc spirv-headers
+      - name: Start from the current archive (whisper, FFmpeg, executorch-speech, licences)
+        run: |
+          pin() { node -p "require('./resources/engine-pins.json').$1"; }
+          curl -fL --retry 3 -o "$RUNNER_TEMP/base.tar.gz" \
+            "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['linux-native'].name")"
+          echo "$(pin "archives['linux-native'].sha256")  $RUNNER_TEMP/base.tar.gz" | sha256sum -c -
+          mkdir -p build/linux-bin "$RUNNER_TEMP/base"
+          tar -xzf "$RUNNER_TEMP/base.tar.gz" -C "$RUNNER_TEMP/base" --no-same-owner
+          cp -a "$RUNNER_TEMP/base/." build/linux-bin/
+      - name: Take whisper from the new whisper archive
+        if: needs.plan.outputs.whisper == 'true' && needs.linux-whisper.outputs.held == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-whisper
+          path: ${{ runner.temp }}/whisper
+      - name: Unpack the new whisper (the release archive carries no CUDA folders)
+        if: needs.plan.outputs.whisper == 'true' && needs.linux-whisper.outputs.held == ''
+        run: |
+          rm -rf build/linux-bin/whisper build/linux-bin/whisper-cpu
+          tar -xzf "$RUNNER_TEMP/whisper/$(cat "$RUNNER_TEMP/whisper/linux-whisper.name")" -C build/linux-bin \
+            --no-same-owner --exclude='whisper-cuda'
+      - name: Stage llama.cpp (Vulkan, CPU)
+        id: llama
+        continue-on-error: true
+        run: |
+          for accelerator in vulkan cpu; do
+            LLAMA_VARIANT=standard LLAMA_ACCELERATOR=$accelerator bash scripts/build-llama-linux.sh
+          done
+      - name: Stage Prism (Vulkan, CPU)
+        id: prism
+        continue-on-error: true
+        run: |
+          for accelerator in vulkan cpu; do
+            LLAMA_VARIANT=prism LLAMA_ACCELERATOR=$accelerator bash scripts/build-llama-linux.sh
+          done
+      - name: Build stable-diffusion.cpp (Vulkan)
+        id: sd
+        if: needs.plan.outputs.hold_sd != 'true'
+        continue-on-error: true
+        run: bash scripts/fetch-image-linux.sh
+      - name: Hold the engines that did not build (keep the current archive's copy)
+        id: hold
+        env:
+          LLAMA: ${{ steps.llama.outcome }}
+          PRISM: ${{ steps.prism.outcome }}
+          SD: ${{ steps.sd.outcome }}
+          WHISPER_HELD: ${{ needs.linux-whisper.outputs.held }}
+        run: |
+          held="$WHISPER_HELD"
+          restore() {
+            engine=$1; shift
+            for dir in "$@"; do
+              rm -rf "build/linux-bin/$dir"
+              if [ -e "$RUNNER_TEMP/base/$dir" ]; then cp -a "$RUNNER_TEMP/base/$dir" "build/linux-bin/$dir"; fi
+            done
+            held="$held $engine"
+          }
+          [ "$LLAMA" = success ] || restore llama llama llama-cpu
+          [ "$PRISM" = success ] || restore prism llama-prism llama-prism-cpu
+          [ "$SD" = success ] || restore sd sd
+          echo "held=$(echo $held)" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test every engine
+        run: |
+          bin=build/linux-bin
+          curl -fsSL -o "$RUNNER_TEMP/chat.gguf" "$CHAT_MODEL_URL"
+          for engine in llama-cpu llama-prism-cpu; do
+            LD_LIBRARY_PATH="$bin/$engine" "$bin/$engine/llama-server" -m "$RUNNER_TEMP/chat.gguf" --port 18080 -c 2048 &
+            pid=$!
+            for _ in $(seq 1 60); do curl -sf localhost:18080/health >/dev/null && break; sleep 1; done
+            curl -sf localhost:18080/v1/chat/completions -H 'content-type: application/json' \
+              -d '{"messages":[{"role":"user","content":"Say hello."}],"max_tokens":16}' \
+              | node -e 'const r=JSON.parse(require("fs").readFileSync(0));const t=r.choices[0].message.content;console.log(t);if(!t.trim())process.exit(1)'
+            kill $pid; wait $pid || true
+          done
+          LD_LIBRARY_PATH="$bin/llama" "$bin/llama/llama-server" --version
+          LD_LIBRARY_PATH="$bin/llama-prism" "$bin/llama-prism/llama-server" --version
+          LD_LIBRARY_PATH="$bin/sd" "$bin/sd/sd-cli" --version
+          curl -fsSL -o "$RUNNER_TEMP/model.bin" "$WHISPER_MODEL_URL"
+          curl -fsSL -o "$RUNNER_TEMP/jfk.wav" "$WHISPER_SAMPLE_URL"
+          "$bin/whisper-cpu/whisper-cli" -m "$RUNNER_TEMP/model.bin" -f "$RUNNER_TEMP/jfk.wav" -nt | tee "$RUNNER_TEMP/out.txt"
+          grep -qi 'ask not what your country can do for you' "$RUNNER_TEMP/out.txt"
+      - name: Package (the release archive carries no CUDA folders)
+        run: |
+          rm -rf build/linux-bin/*-cuda build/linux-bin/cuda-runtime
+          name="ogad-linux-native-x64-${{ needs.plan.outputs.stamp }}.tar.gz"
+          tar -czf "$RUNNER_TEMP/$name" -C build/linux-bin .
+          mkdir -p out && mv "$RUNNER_TEMP/$name" out/
+          (cd out && sha256sum "$name" > linux-native.sha256 && echo "$name" > linux-native.name)
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        with:
+          name: linux-native
+          path: out/
+          retention-days: 3
+
+  mac-native:
+    needs: plan
+    runs-on: macos-15
+    timeout-minutes: 150
+    outputs:
+      held: ${{ steps.hold.outputs.held }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          lfs: false
+          persist-credentials: false
+      - name: Start from the current archive (Kev runtime, and any engine that is held)
+        run: |
+          pin() { node -p "require('./resources/engine-pins.json').$1"; }
+          curl -fL --retry 3 -o "$RUNNER_TEMP/base.tar.gz" \
+            "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['mac-native'].name")"
+          echo "$(pin "archives['mac-native'].sha256")  $RUNNER_TEMP/base.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/base"
+          tar -xzf "$RUNNER_TEMP/base.tar.gz" -C "$RUNNER_TEMP/base"
+          rm -rf resources/bin/kev-runtime
+          cp -R "$RUNNER_TEMP/base/kev-runtime" resources/bin/kev-runtime
+      - name: Rebuild the Kev runtime when the MLX pin moved
+        id: mlx
+        continue-on-error: true
+        run: |
+          want=$(node -p "require('./resources/engine-pins.json').mlx.version")
+          have=$(resources/bin/kev-runtime/python/bin/python3 -c "import importlib.metadata as m; print(m.version('mlx'))" || true)
+          echo "Kev runtime MLX $have, pin $want"
+          [ "$have" = "$want" ] || bash scripts/build-kev-runtime.sh
+      # The same compiler cache as linux-whisper, for the four engines this job compiles.
+      - name: Locate the compiler cache
+        run: |
+          brew install ccache
+          mkdir -p "$RUNNER_TEMP/build-tmp"
+          { echo "TMPDIR=$RUNNER_TEMP/build-tmp"; echo "CCACHE_BASEDIR=$RUNNER_TEMP"
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"; echo "CCACHE_MAXSIZE=2G"; } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-mac-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('resources/engine-pins.json', 'scripts/build-llama.sh', 'scripts/build-sd-macos.sh', 'scripts/build-whisper-cli.sh') }}
+          restore-keys: ccache-mac-native-${{ runner.os }}-${{ runner.arch }}-
+      # One step per engine (universal, macOS 13+), so one that fails holds only itself.
+      - name: Build llama.cpp
+        id: llama
+        continue-on-error: true
+        run: |
+          ccache --zero-stats
+          rm -rf resources/bin/llama
+          LLAMA_VARIANT=standard bash scripts/build-llama.sh
+      - name: Build Prism
+        id: prism
+        continue-on-error: true
+        run: |
+          rm -rf resources/bin/llama-prism
+          LLAMA_VARIANT=prism bash scripts/build-llama.sh
+      - name: Build stable-diffusion.cpp
+        id: sd
+        if: needs.plan.outputs.hold_sd != 'true'
+        continue-on-error: true
+        run: |
+          rm -rf resources/bin/sd
+          bash scripts/build-sd-macos.sh
+      - name: Build whisper.cpp
+        id: whisper
+        continue-on-error: true
+        run: |
+          rm -rf resources/bin/whisper
+          bash scripts/build-whisper-cli.sh
+          ccache --show-stats
+      - name: Hold the engines that did not build (keep the current archive's copy)
+        id: hold
+        env:
+          LLAMA: ${{ steps.llama.outcome }}
+          PRISM: ${{ steps.prism.outcome }}
+          SD: ${{ steps.sd.outcome }}
+          WHISPER: ${{ steps.whisper.outcome }}
+          MLX: ${{ steps.mlx.outcome }}
+        run: |
+          held=""
+          restore() {
+            rm -rf "resources/bin/$2"
+            cp -R "$RUNNER_TEMP/base/$2" "resources/bin/$2"
+            held="$held $1"
+          }
+          [ "$LLAMA" = success ] || restore llama llama
+          [ "$PRISM" = success ] || restore prism llama-prism
+          [ "$SD" = success ] || restore sd sd
+          [ "$WHISPER" = success ] || restore whisper whisper
+          [ "$MLX" = success ] || restore mlx kev-runtime
+          echo "held=$(echo $held)" >> "$GITHUB_OUTPUT"
+      - name: Save the compiler cache
+        if: ${{ !cancelled() && steps.ccache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Smoke-test every engine
+        run: |
+          bin=resources/bin
+          curl -fsSL -o "$RUNNER_TEMP/chat.gguf" "$CHAT_MODEL_URL"
+          for engine in llama llama-prism; do
+            lipo -archs "$bin/$engine/llama-server" | grep -q x86_64
+            lipo -archs "$bin/$engine/llama-server" | grep -q arm64
+            DYLD_LIBRARY_PATH="$bin/$engine" "$bin/$engine/llama-server" -m "$RUNNER_TEMP/chat.gguf" --port 18080 -c 2048 &
+            pid=$!
+            for _ in $(seq 1 90); do curl -sf localhost:18080/health >/dev/null && break; sleep 1; done
+            curl -sf localhost:18080/v1/chat/completions -H 'content-type: application/json' \
+              -d '{"messages":[{"role":"user","content":"Say hello."}],"max_tokens":16}' \
+              | node -e 'const r=JSON.parse(require("fs").readFileSync(0));const t=r.choices[0].message.content;console.log(t);if(!t.trim())process.exit(1)'
+            kill $pid; wait $pid || true
+          done
+          DYLD_LIBRARY_PATH="$bin/sd" "$bin/sd/sd-cli" --version
+          curl -fsSL -o "$RUNNER_TEMP/model.bin" "$WHISPER_MODEL_URL"
+          curl -fsSL -o "$RUNNER_TEMP/jfk.wav" "$WHISPER_SAMPLE_URL"
+          DYLD_LIBRARY_PATH="$bin/whisper" "$bin/whisper/whisper-cli" -m "$RUNNER_TEMP/model.bin" -f "$RUNNER_TEMP/jfk.wav" -nt \
+            | tee "$RUNNER_TEMP/out.txt"
+          grep -qi 'ask not what your country can do for you' "$RUNNER_TEMP/out.txt"
+      - name: Package
+        run: |
+          name="ogad-mac-native-${{ needs.plan.outputs.stamp }}.tar.gz"
+          tar -czf "$RUNNER_TEMP/$name" -C resources/bin llama llama-prism whisper kev-runtime sd
+          mkdir -p out && mv "$RUNNER_TEMP/$name" out/
+          (cd out && shasum -a 256 "$name" > mac-native.sha256 && echo "$name" > mac-native.name)
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        with:
+          name: mac-native
+          path: out/
+          retention-days: 3
+
+  publish:
+    needs: [plan, linux-sd-cuda, linux-whisper, linux-native, mac-native]
+    if: ${{ !cancelled() && needs.linux-native.result == 'success' && needs.mac-native.result == 'success' && needs.linux-sd-cuda.result != 'failure' && needs.linux-whisper.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    env:
+      HELD: >-
+        ${{ needs.plan.outputs.hold_sd == 'true' && 'sd' || '' }}
+        ${{ needs.linux-sd-cuda.outputs.held }} ${{ needs.linux-whisper.outputs.held }}
+        ${{ needs.linux-native.outputs.held }} ${{ needs.mac-native.outputs.held }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          lfs: false
+          token: ${{ secrets.PUSH_TOKEN || github.token }}
+      # A held engine shipped from the current archive, so its pin goes back to the base branch's
+      # (the version that archive carries). On the base branch itself there is nothing to go back
+      # to, so a held engine there stops the publish rather than pin a version nobody built.
+      - name: Put held engines back on the base branch's pins
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+          REF: ${{ needs.plan.outputs.ref }}
+        run: |
+          held=$(echo $HELD | tr ' ' '\n' | sort -u | tr '\n' ' ' | xargs)
+          [ -n "$held" ] || exit 0
+          git fetch --depth 1 origin "$BASE_SHA"
+          git show "$BASE_SHA:resources/engine-pins.json" > "$RUNNER_TEMP/base-pins.json"
+          node -e '
+            const fs = require("fs"); const file = "resources/engine-pins.json";
+            const pins = JSON.parse(fs.readFileSync(file, "utf8"));
+            const base = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const branch = (ref) => ref.replace(/^refs\/heads\//, "");
+            const onBase = branch(process.argv[3]) === branch(process.argv[4]);
+            // Held engines ship binaries from the archive this branch names; their pins come from the
+            // base snapshot. Both must describe the same archive, or the pin would label other binaries.
+            if (JSON.stringify(pins.archives) !== JSON.stringify(base.archives)) {
+              console.error("the archive on this branch differs from the base snapshot archive; held pins would not match the restored binaries");
+              process.exit(1);
+            }
+            for (const engine of process.argv[2].split(" ")) {
+              // Already on the base pin: nothing to put back, except on the base branch itself.
+              if (JSON.stringify(pins[engine]) === JSON.stringify(base[engine])) {
+                if (!onBase) continue;
+                console.error(`${engine} did not build and is already on the base pin`); process.exit(1);
+              }
+              pins[engine] = base[engine];
+            }
+            fs.writeFileSync(file, JSON.stringify(pins, null, 2) + "\n");
+          ' "$RUNNER_TEMP/base-pins.json" "$held" "$REF" "$BASE"
+          echo "**Held on their current version (did not build):** $held" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::Held on their current version: $held"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: ${{ runner.temp }}/archives
+      - name: Upload archives and pin them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(node -p "require('./resources/engine-pins.json').archives.release")
+          # Only the archive artifacts: a caller's run (update-engines.yml) holds others too.
+          for key in mac-native linux-native linux-sd-cuda linux-whisper; do
+            dir="$RUNNER_TEMP/archives/$key"
+            [ -d "$dir" ] || continue
+            name=$(cat "$dir/$key.name")
+            sha=$(cut -d' ' -f1 "$dir/$key.sha256")
+            # Names carry the date and run number, so an existing asset is never replaced.
+            gh release upload "$release" "$dir/$name" --repo "$GITHUB_REPOSITORY"
+            node -e '
+              const fs = require("fs"); const file = "resources/engine-pins.json";
+              const pins = JSON.parse(fs.readFileSync(file, "utf8"));
+              pins.archives[process.argv[1]] = { name: process.argv[2], sha256: process.argv[3] };
+              fs.writeFileSync(file, JSON.stringify(pins, null, 2) + "\n");
+            ' "$key" "$name" "$sha"
+            echo "- \`$key\`: $name ($sha)" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Commit the new archive pins
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add resources/engine-pins.json
+          held=$(echo $HELD | tr ' ' '\n' | sort -u | tr '\n' ' ' | xargs)
+          git commit -m "Native engine archives ${{ needs.plan.outputs.stamp }}${held:+ (held: $held)}"
+          git push origin "HEAD:${{ needs.plan.outputs.ref }}"

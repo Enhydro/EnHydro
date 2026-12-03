@@ -1,0 +1,112 @@
+const NETWORK_UNAVAILABLE_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH'])
+const STORAGE_CAPACITY_CODES = new Set(['ENOSPC', 'EDQUOT'])
+
+export const STORAGE_FULL_MESSAGE =
+  'Not enough disk space to finish this download. Free some space, then try again.'
+
+export const NETWORK_UNAVAILABLE_MESSAGE =
+  'Unable to download model: network unavailable. Check your connection and retry.'
+
+interface ErrorWithCause {
+  message?: unknown
+  code?: unknown
+  cause?: unknown
+}
+
+function errorCode(error: unknown): unknown {
+  const outer = typeof error === 'object' && error !== null ? (error as ErrorWithCause) : undefined
+  const cause =
+    typeof outer?.cause === 'object' && outer.cause !== null
+      ? (outer.cause as ErrorWithCause)
+      : undefined
+  return outer?.code ?? cause?.code
+}
+
+/** Whether a failed write exhausted the target volume or its quota. */
+export function isStorageCapacityError(error: unknown): boolean {
+  const code = errorCode(error)
+  return typeof code === 'string' && STORAGE_CAPACITY_CODES.has(code)
+}
+
+function thrownValueMessage(error: unknown): string {
+  if (error === null) return 'null'
+  if (typeof error === 'string') return error
+  if (typeof error === 'number' || typeof error === 'boolean' || typeof error === 'bigint') {
+    return `${error}`
+  }
+  if (typeof error === 'symbol') return error.description ?? 'Symbol'
+  return 'Model download failed.'
+}
+
+/** Normalize runtime/network errors at the download boundary while preserving
+ * specific failures (disk full, HTTP status, integrity errors) verbatim. */
+export function downloadFailureMessage(error: unknown): string {
+  const outer = typeof error === 'object' && error !== null ? (error as ErrorWithCause) : undefined
+  const code = errorCode(error)
+  if (typeof code === 'string' && NETWORK_UNAVAILABLE_CODES.has(code)) {
+    return NETWORK_UNAVAILABLE_MESSAGE
+  }
+  if (isStorageCapacityError(error)) return STORAGE_FULL_MESSAGE
+  if (error instanceof Error) return error.message
+  if (typeof outer?.message === 'string') return outer.message
+  return thrownValueMessage(error)
+}
+
+// A dropped connection, a reset socket or a busy server passes. Disk, integrity and other HTTP
+// failures do not, so those still fail at once.
+const TRANSIENT_CODES = new Set([
+  ...NETWORK_UNAVAILABLE_CODES,
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'UND_ERR_SOCKET',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT'
+])
+const TRANSIENT_MESSAGES = new Set(['fetch failed', 'terminated', 'socket hang up'])
+const TRANSIENT_HTTP = /^HTTP (408|425|429|5\d\d) /
+
+/** Whether a saved failure message names the network or a busy server, so the download can resume. */
+export function isTransientDownloadFailure(message: string | undefined): boolean {
+  return (
+    message !== undefined &&
+    (message === NETWORK_UNAVAILABLE_MESSAGE ||
+      TRANSIENT_MESSAGES.has(message) ||
+      TRANSIENT_HTTP.test(message))
+  )
+}
+
+/** Whether a download failure is the network or server having a moment, worth waiting out. */
+export function isTransientDownloadError(error: unknown): boolean {
+  const code = errorCode(error)
+  if (typeof code === 'string' && TRANSIENT_CODES.has(code)) return true
+  return isTransientDownloadFailure(error instanceof Error ? error.message : undefined)
+}
+
+const RETRY_DELAYS_MS = [5_000, 15_000, 30_000]
+const RETRY_MAX_DELAY_MS = 60_000
+/** How long one file keeps retrying without a single new byte before the download fails. */
+export const DOWNLOAD_RETRY_BUDGET_MS = 10 * 60_000
+
+/** The wait before retry number `attempt` (0-based): 5 s, 15 s, 30 s, then every minute. */
+export function downloadRetryDelayMs(attempt: number): number {
+  return RETRY_DELAYS_MS[attempt] ?? RETRY_MAX_DELAY_MS
+}
+
+/** Waits `ms`, or rejects with an AbortError as soon as `signal` aborts. */
+export function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = (): void => {
+      clearTimeout(timer)
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+  })
+}

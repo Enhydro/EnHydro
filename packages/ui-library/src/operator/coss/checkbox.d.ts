@@ -1,0 +1,1 @@
+import type { ComponentProps } from 'react'; export declare function Checkbox(props: ComponentProps<'button'> & { checked?: boolean | 'indeterminate'; onCheckedChange?: (checked:boolean | 'indeterminate')=>void; disabled?:boolean }): React.ReactElement;

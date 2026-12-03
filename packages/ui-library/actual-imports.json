@@ -1,0 +1,912 @@
+{
+  "@offgrid/operator-ui/ogad/ui/dialog": {
+    "files": [
+      "renderer\\src\\components\\ui\\dialog.tsx"
+    ],
+    "value": [
+      "registerDialogOcclusion"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/ai-artifact": {
+    "files": [
+      "renderer\\src\\components\\ArtifactCanvas.tsx"
+    ],
+    "value": [
+      "default"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/ai-context-meter": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\components\\MessageMetadata.tsx"
+    ],
+    "value": [
+      "default"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/alive": {
+    "files": [
+      "renderer\\src\\main.tsx",
+      "renderer\\src\\preview\\main.tsx"
+    ],
+    "value": [
+      "AliveProvider",
+      "LivingField"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/animate-ui/primitives/radix/sheet": {
+    "files": [
+      "renderer\\src\\components\\SidePanel.tsx"
+    ],
+    "value": [
+      "Sheet",
+      "SheetContent",
+      "SheetPortal",
+      "useSheet"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/animate/alert-dialog": {
+    "files": [
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx"
+    ],
+    "value": [
+      "AlertDialog",
+      "AlertDialogClose",
+      "AlertDialogDescription",
+      "AlertDialogFooter",
+      "AlertDialogHeader",
+      "AlertDialogPopup",
+      "AlertDialogTitle"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/animate/checkbox": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\GatewayKeepLoaded.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\explore\\PresetSetup.tsx"
+    ],
+    "value": [
+      "Checkbox"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/animate/switch": {
+    "files": [
+      "renderer\\src\\components\\ImageSettingsTab.tsx",
+      "renderer\\src\\components\\LanguageSettingsSection.tsx",
+      "renderer\\src\\components\\ProcessingControls.tsx",
+      "renderer\\src\\components\\RemoteVisionSettingsTab.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\SkillsPanel.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\UiSettingsSection.tsx",
+      "renderer\\src\\components\\analytics\\AnalyticsPanel.tsx",
+      "renderer\\src\\components\\setup\\EngineUpdatesSection.tsx"
+    ],
+    "value": [
+      "Switch"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/bits/counter": {
+    "files": [
+      "renderer\\src\\components\\SettingsPanel.tsx"
+    ],
+    "value": [
+      "default"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/bits/elastic-slider": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\VoiceSettingsTab.tsx"
+    ],
+    "value": [
+      "default"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/alert": {
+    "files": [
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\setup\\SetupPanel.tsx"
+    ],
+    "value": [
+      "Alert"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/badge": {
+    "files": [
+      "renderer\\src\\components\\ActiveModelSlot.tsx",
+      "renderer\\src\\components\\CommandPalette.tsx",
+      "renderer\\src\\components\\GatewayKeepLoaded.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\RemoteVisionSettingsTab.tsx",
+      "renderer\\src\\components\\Settings.tsx",
+      "renderer\\src\\components\\SettingsCard.tsx",
+      "renderer\\src\\components\\explore\\ExploreSection.tsx"
+    ],
+    "value": [
+      "Badge"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/button": {
+    "files": [
+      "renderer\\src\\components\\ChatToolRows.tsx",
+      "renderer\\src\\components\\ConnectorSecretsForm.tsx",
+      "renderer\\src\\components\\ConversationTitleActions.tsx",
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\AssistantMessageActions.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\PermissionsPanel.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\VoiceBubble.tsx",
+      "renderer\\src\\components\\WebSearchSettings.tsx",
+      "renderer\\src\\components\\setup\\CacheCleanupControl.tsx",
+      "renderer\\src\\components\\setup\\StoragePanel.tsx"
+    ],
+    "value": [
+      "Button"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/card": {
+    "files": [
+      "renderer\\src\\components\\ActiveModelSlot.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\ProjectsScreen.tsx",
+      "renderer\\src\\components\\actions\\ActionGateDock.tsx",
+      "renderer\\src\\components\\actions\\ApprovalSetup.tsx",
+      "renderer\\src\\components\\explore\\ExploreSection.tsx",
+      "renderer\\src\\components\\explore\\PresetSetup.tsx"
+    ],
+    "value": [
+      "Card"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/checkbox": {
+    "files": [
+      "renderer\\src\\components\\onboarding\\GuideStep.tsx"
+    ],
+    "value": [
+      "Checkbox"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/combobox": {
+    "files": [
+      "renderer\\src\\components\\SettingsSelect.tsx"
+    ],
+    "value": [
+      "Combobox",
+      "ComboboxEmpty",
+      "ComboboxInput",
+      "ComboboxItem",
+      "ComboboxList",
+      "ComboboxPopup"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/command": {
+    "files": [
+      "renderer\\src\\components\\CommandPalette.tsx"
+    ],
+    "value": [
+      "Command",
+      "CommandCollection",
+      "CommandDialog",
+      "CommandDialogPopup",
+      "CommandDialogPrimitive",
+      "CommandEmpty",
+      "CommandFooter",
+      "CommandGroup",
+      "CommandGroupLabel",
+      "CommandInput",
+      "CommandItem",
+      "CommandList",
+      "CommandPanel"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/empty": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ChatDetail.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\ConversationSidebar.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\ProjectsScreen.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\SkillsPanel.tsx",
+      "renderer\\src\\components\\setup\\StoragePanel.tsx"
+    ],
+    "value": [
+      "Empty",
+      "EmptyContent",
+      "EmptyDescription",
+      "EmptyHeader",
+      "EmptyMedia",
+      "EmptyTitle"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/field": {
+    "files": [
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\ModelPicker.tsx"
+    ],
+    "value": [
+      "Field",
+      "FieldError"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/input": {
+    "files": [
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\NewProjectNameField.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\WebSearchSettings.tsx",
+      "renderer\\src\\components\\actions\\ActionGateDock.tsx"
+    ],
+    "value": [
+      "Input"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/input-group": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ConnectorPullQueryField.tsx",
+      "renderer\\src\\components\\GatewayScreen.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\ConversationSidebar.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx"
+    ],
+    "value": [
+      "InputGroup",
+      "InputGroupAddon",
+      "InputGroupInput"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/kbd": {
+    "files": [
+      "renderer\\src\\components\\ChatDraftInput.tsx",
+      "renderer\\src\\components\\CommandPalette.tsx",
+      "renderer\\src\\components\\KeyboardShortcuts.tsx"
+    ],
+    "value": [
+      "Kbd",
+      "KbdGroup"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/label": {
+    "files": [
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx"
+    ],
+    "value": [
+      "Label"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/menu": {
+    "files": [
+      "renderer\\src\\components\\ConversationTitleActions.tsx"
+    ],
+    "value": [
+      "Menu",
+      "MenuItem",
+      "MenuPopup",
+      "MenuTrigger"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/meter": {
+    "files": [
+      "renderer\\src\\components\\GatewayKeepLoaded.tsx",
+      "renderer\\src\\components\\setup\\StoragePanel.tsx"
+    ],
+    "value": [
+      "Meter",
+      "MeterIndicator",
+      "MeterTrack"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/number-field": {
+    "files": [
+      "renderer\\src\\components\\ImageSettingsTab.tsx"
+    ],
+    "value": [
+      "NumberField",
+      "NumberFieldDecrement",
+      "NumberFieldGroup",
+      "NumberFieldIncrement",
+      "NumberFieldInput"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/popover": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\components\\ChatDocuments.tsx"
+    ],
+    "value": [
+      "Popover",
+      "PopoverContent",
+      "PopoverTrigger"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/progress": {
+    "files": [
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\PermissionGate.tsx",
+      "renderer\\src\\components\\ProjectsScreen.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\setup\\FirstModelStatus.tsx",
+      "renderer\\src\\components\\setup\\PerformancePackPanel.tsx",
+      "renderer\\src\\components\\setup\\SetupPanel.tsx",
+      "renderer\\src\\components\\setup\\StoragePanel.tsx"
+    ],
+    "value": [
+      "Progress",
+      "ProgressIndicator",
+      "ProgressTrack"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/select": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\SettingsSelect.tsx"
+    ],
+    "value": [
+      "Select",
+      "SelectItem",
+      "SelectPopup",
+      "SelectTrigger",
+      "SelectValue"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/skeleton": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ChatDetail.tsx",
+      "renderer\\src\\components\\ConnectorsScreen.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\analytics\\ReportProblemDialog.tsx",
+      "renderer\\src\\components\\setup\\DataPrivacyPanel.tsx",
+      "renderer\\src\\components\\setup\\HealthPanel.tsx"
+    ],
+    "value": [
+      "Skeleton"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/switch": {
+    "files": [
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\ChatDocuments.tsx"
+    ],
+    "value": [
+      "Switch"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/table": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx"
+    ],
+    "value": [
+      "Table",
+      "TableBody",
+      "TableCell",
+      "TableHead",
+      "TableHeader",
+      "TableRow"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/coss/textarea": {
+    "files": [
+      "renderer\\src\\components\\SettingsPanel.tsx"
+    ],
+    "value": [
+      "Textarea"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/dice/editable": {
+    "files": [
+      "renderer\\src\\components\\ConversationTitleActions.tsx"
+    ],
+    "value": [
+      "Editable",
+      "EditableArea",
+      "EditableCancel",
+      "EditableInput",
+      "EditableLabel",
+      "EditableSubmit",
+      "EditableToolbar"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/dice/key-value": {
+    "files": [
+      "renderer\\src\\components\\ConnectorSecretsForm.tsx"
+    ],
+    "value": [
+      "KeyValue",
+      "KeyValueItem",
+      "KeyValueKeyInput",
+      "KeyValueList",
+      "KeyValueValueInput"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/dice/stat": {
+    "files": [
+      "renderer\\src\\components\\SettingsPanel.tsx"
+    ],
+    "value": [
+      "Stat",
+      "StatLabel",
+      "StatValue"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/dice/tags-input": {
+    "files": [
+      "renderer\\src\\components\\ConnectorsScreen.tsx"
+    ],
+    "value": [
+      "TagsInput",
+      "TagsInputInput",
+      "TagsInputItem",
+      "TagsInputLabel",
+      "TagsInputList"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/elements/message-core": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\components\\MessageRow.tsx"
+    ],
+    "value": [
+      "Message",
+      "MessageContent"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/elements/prompt-input": {
+    "files": [
+      "renderer\\src\\components\\ChatDraftInput.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx"
+    ],
+    "value": [
+      "PromptInput",
+      "PromptInputBody",
+      "PromptInputCommand",
+      "PromptInputCommandGroup",
+      "PromptInputCommandItem",
+      "PromptInputCommandList",
+      "PromptInputFooter",
+      "PromptInputHeader",
+      "PromptInputSubmit",
+      "PromptInputTools"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/elements/transcription": {
+    "files": [
+      "renderer\\src\\components\\VoiceBubble.tsx"
+    ],
+    "value": [
+      "Transcription",
+      "TranscriptionSegment"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/elevenlabs/waveform": {
+    "files": [
+      "renderer\\src\\components\\VoiceBubble.tsx"
+    ],
+    "value": [
+      "Waveform"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/experience": {
+    "files": [
+      "renderer\\src\\App.tsx",
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ActiveModelSlot.tsx",
+      "renderer\\src\\components\\ChatDetail.tsx",
+      "renderer\\src\\components\\GatewayScreen.tsx",
+      "renderer\\src\\components\\ModelPicker.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\PageShell.tsx",
+      "renderer\\src\\components\\PermissionGate.tsx",
+      "renderer\\src\\components\\Settings.tsx",
+      "renderer\\src\\components\\SettingsSection.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\TaskLineups.tsx",
+      "renderer\\src\\components\\analytics\\AnalyticsPanel.tsx",
+      "renderer\\src\\components\\explore\\ExploreSection.tsx",
+      "renderer\\src\\components\\onboarding\\PickSteps.tsx",
+      "renderer\\src\\components\\setup\\DataPrivacyPanel.tsx",
+      "renderer\\src\\components\\setup\\HealthPanel.tsx",
+      "renderer\\src\\components\\setup\\SetupPanel.tsx",
+      "renderer\\src\\components\\setup\\StoragePanel.tsx"
+    ],
+    "value": [
+      "NavHighlight",
+      "PageHeader",
+      "ScreenTransition",
+      "Section"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/list-row": {
+    "files": [
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\KeyboardShortcuts.tsx",
+      "renderer\\src\\components\\ModelPicker.tsx",
+      "renderer\\src\\components\\RemoteVisionSettingsTab.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\SkillsPanel.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx"
+    ],
+    "value": [
+      "ListRow"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/media/code-editor": {
+    "files": [
+      "renderer\\src\\lib\\shadow-style-nonce.ts"
+    ],
+    "value": [
+      "EditorView"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/media/file-preview": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\components\\AttachmentPanes.tsx"
+    ],
+    "value": [
+      "FilePreview"
+    ],
+    "type": [
+      "FilePreviewState"
+    ],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/media/textarea-inline-completion": {
+    "files": [
+      "renderer\\src\\components\\ChatDraftInput.tsx"
+    ],
+    "value": [
+      "TextareaInlineCompletion"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/motion/animated-background": {
+    "files": [
+      "renderer\\src\\components\\ModelsScreen.tsx"
+    ],
+    "value": [
+      "AnimatedBackground"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/motion/animated-group": {
+    "files": [
+      "renderer\\src\\components\\GatewayScreen.tsx",
+      "renderer\\src\\components\\KeyboardShortcuts.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\MessageCards.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\StylePresetPicker.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\PermissionGate.tsx",
+      "renderer\\src\\components\\PermissionsPanel.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\TaskLineups.tsx",
+      "renderer\\src\\components\\explore\\ExploreSection.tsx",
+      "renderer\\src\\components\\pro\\UpgradeScreen.tsx"
+    ],
+    "value": [
+      "AnimatedGroup"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/motion/animated-number": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ChatDetail.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\AssistantMessageActions.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\MessageCards.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\QuickConnections.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\VoiceSettingsTab.tsx",
+      "renderer\\src\\components\\setup\\PerformancePackPanel.tsx",
+      "renderer\\src\\components\\setup\\SetupPanel.tsx",
+      "renderer\\src\\components\\setup\\StoragePanel.tsx"
+    ],
+    "value": [
+      "AnimatedNumber"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/motion/text-morph": {
+    "files": [
+      "renderer\\src\\App.tsx",
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\BestSettingsCard.tsx",
+      "renderer\\src\\components\\ConnectorSecretsForm.tsx",
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\AssistantMessageActions.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\MessageActions.tsx",
+      "renderer\\src\\components\\Onboarding.tsx",
+      "renderer\\src\\components\\PermissionGate.tsx",
+      "renderer\\src\\components\\ProcessingControls.tsx",
+      "renderer\\src\\components\\QuickConnections.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\ThemeToggle.tsx",
+      "renderer\\src\\components\\setup\\DataPrivacyPanel.tsx",
+      "renderer\\src\\components\\setup\\HealthPanel.tsx",
+      "renderer\\src\\components\\setup\\PerformancePackPanel.tsx",
+      "renderer\\src\\components\\setup\\SetupPanel.tsx"
+    ],
+    "value": [
+      "TextMorph"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/presence": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ChatDraftInput.tsx",
+      "renderer\\src\\components\\ChatToolRows.tsx",
+      "renderer\\src\\components\\ChatVoiceComposer.tsx",
+      "renderer\\src\\components\\CommandPalette.tsx",
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\GatewayStatus.tsx",
+      "renderer\\src\\components\\LiveTranscript.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\PermissionsPanel.tsx",
+      "renderer\\src\\components\\RemoteVisionSettingsTab.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\VoiceBubble.tsx",
+      "renderer\\src\\components\\VoiceSettingsTab.tsx",
+      "renderer\\src\\components\\analytics\\AnalyticsPanel.tsx",
+      "renderer\\src\\components\\setup\\CacheCleanupControl.tsx",
+      "renderer\\src\\components\\setup\\EngineUpdatesSection.tsx",
+      "renderer\\src\\components\\setup\\HealthPanel.tsx"
+    ],
+    "value": [
+      "AutoHeight",
+      "Highlight",
+      "LiveStatus",
+      "SettingRow",
+      "StatePill"
+    ],
+    "type": [
+      "StateTone"
+    ],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/segmented": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx",
+      "renderer\\src\\components\\ConnectorsScreen.tsx",
+      "renderer\\src\\components\\GatewayScreen.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\ProjectsScreen.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx",
+      "renderer\\src\\components\\ThinkingEffortRow.tsx",
+      "renderer\\src\\components\\VoiceSettingsTab.tsx",
+      "renderer\\src\\components\\setup\\SetupPanel.tsx"
+    ],
+    "value": [
+      "Segmented"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/side-scroll": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\SettingsPanel.tsx"
+    ],
+    "value": [
+      "SideScrollRow"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/text-effect": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\QuickConnections.tsx"
+    ],
+    "value": [
+      "TextEffect"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/text-shimmer": {
+    "files": [
+      "renderer\\src\\components\\ArtifactCanvas.tsx",
+      "renderer\\src\\components\\ChatLoadingCard.tsx",
+      "renderer\\src\\components\\ChatThinkingBlock.tsx",
+      "renderer\\src\\components\\ChatToolRows.tsx",
+      "renderer\\src\\components\\GatewayApiKeysSettings.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\MessageCards.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\MessageRow.tsx",
+      "renderer\\src\\components\\MemoryChat\\components\\MessageThinkingHeader.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx",
+      "renderer\\src\\components\\ModelsScreen.tsx",
+      "renderer\\src\\components\\PermissionGate.tsx",
+      "renderer\\src\\components\\SoftwareUpdateSection.tsx",
+      "renderer\\src\\components\\StartupNotice.tsx",
+      "renderer\\src\\components\\VoiceSettingsTab.tsx",
+      "renderer\\src\\components\\setup\\EngineUpdatesSection.tsx",
+      "renderer\\src\\components\\setup\\FirstModelStatus.tsx",
+      "renderer\\src\\components\\setup\\PerformancePackPanel.tsx",
+      "renderer\\src\\components\\setup\\SetupPanel.tsx",
+      "renderer\\src\\components\\setup\\StoragePanel.tsx"
+    ],
+    "value": [
+      "TextShimmer"
+    ],
+    "type": [],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/virtual-list": {
+    "files": [
+      "renderer\\src\\components\\AIRequestLogs.tsx"
+    ],
+    "value": [
+      "TableVirtuoso"
+    ],
+    "type": [
+      "TableComponents"
+    ],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/workflows/attachments": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\helper.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx"
+    ],
+    "value": [
+      "AttachmentList"
+    ],
+    "type": [
+      "ProcessingAttachment"
+    ],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/workflows/queue": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\helper.tsx",
+      "renderer\\src\\components\\MemoryChat\\index.tsx"
+    ],
+    "value": [
+      "MessageQueue"
+    ],
+    "type": [
+      "MessageQueueLabels",
+      "QueueEdit",
+      "QueuedMessage"
+    ],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/workflows/tool-timeline": {
+    "files": [
+      "renderer\\src\\components\\ChatToolRows.tsx"
+    ],
+    "value": [
+      "ToolTimeline"
+    ],
+    "type": [
+      "ToolTimelineProps",
+      "ToolTraceEntry"
+    ],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/operator/workflows/voice-capture": {
+    "files": [
+      "renderer\\src\\components\\ChatVoiceComposer.tsx",
+      "renderer\\src\\components\\DictationOverlay.tsx"
+    ],
+    "value": [
+      "VoiceCapture"
+    ],
+    "type": [
+      "VoiceCapturePhase"
+    ],
+    "namespace": false
+  },
+  "@offgrid/operator-ui/pdf.worker.min.mjs?url": {
+    "files": [
+      "renderer\\src\\components\\MemoryChat\\components\\AttachmentPanes.tsx"
+    ],
+    "value": [
+      "default"
+    ],
+    "type": [],
+    "namespace": false
+  }
+}

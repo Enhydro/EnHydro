@@ -1,0 +1,16 @@
+import type { FC } from 'react';
+export declare const DropdownMenu: FC<Record<string, any>>;
+export declare const DropdownMenuTrigger: FC<Record<string, any>>;
+export declare const DropdownMenuPortal: FC<Record<string, any>>;
+export declare const DropdownMenuContent: FC<Record<string, any>>;
+export declare const DropdownMenuGroup: FC<Record<string, any>>;
+export declare const DropdownMenuLabel: FC<Record<string, any>>;
+export declare const DropdownMenuItem: FC<Record<string, any>>;
+export declare const DropdownMenuCheckboxItem: FC<Record<string, any>>;
+export declare const DropdownMenuRadioGroup: FC<Record<string, any>>;
+export declare const DropdownMenuRadioItem: FC<Record<string, any>>;
+export declare const DropdownMenuSeparator: FC<Record<string, any>>;
+export declare const DropdownMenuShortcut: FC<Record<string, any>>;
+export declare const DropdownMenuSub: FC<Record<string, any>>;
+export declare const DropdownMenuSubTrigger: FC<Record<string, any>>;
+export declare const DropdownMenuSubContent: FC<Record<string, any>>;

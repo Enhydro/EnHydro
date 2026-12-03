@@ -1,0 +1,61 @@
+{
+  "name": "@offgrid/notes-editor",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The Notes Page editor: a live Markdown page (TipTap) with Obsidian links, embeds, callouts, the table of contents and Scribe. One editor for the desktop Page view and the phone, which loads it as a self-contained page in a WebView. Reads and writes Markdown byte for byte where untouched.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./webview-html": {
+      "types": "./dist/webview-html.d.ts",
+      "import": "./dist/webview-html.js",
+      "default": "./dist/webview-html.js"
+    },
+    "./protocol": {
+      "types": "./dist/webview/protocol.d.ts",
+      "import": "./dist/webview/protocol.js",
+      "default": "./dist/webview/protocol.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts src/webview/protocol.ts --format esm --dts --external @tiptap --external marked --external @offgrid/notes && node scripts/build-webview.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@offgrid/notes": "*",
+    "@tiptap/core": "^3.32.2",
+    "@tiptap/extension-image": "^3.32.2",
+    "@tiptap/extension-list": "^3.32.2",
+    "@tiptap/extension-table": "^3.32.2",
+    "@tiptap/extensions": "^3.32.2",
+    "@tiptap/markdown": "^3.32.2",
+    "@tiptap/pm": "^3.32.2",
+    "@tiptap/starter-kit": "^3.32.2",
+    "marked": "17.0.6"
+  },
+  "devDependencies": {
+    "@offgrid/notes": "*",
+    "@tiptap/core": "^3.32.2",
+    "@tiptap/extension-image": "^3.32.2",
+    "@tiptap/extension-list": "^3.32.2",
+    "@tiptap/extension-table": "^3.32.2",
+    "@tiptap/extensions": "^3.32.2",
+    "@tiptap/markdown": "^3.32.2",
+    "@tiptap/pm": "^3.32.2",
+    "@tiptap/starter-kit": "^3.32.2",
+    "esbuild": "^0.25.0",
+    "marked": "17.0.6",
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0"
+  }
+}

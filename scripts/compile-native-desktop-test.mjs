@@ -93,12 +93,14 @@ for (const file of sources) {
   )
 }
 const recorder = path.join(compiled, 'pro/resources/linux-desktop/meeting-recorder-source.js')
+const recorderSourcePath = 'pro/resources/linux-desktop/meeting-recorder.py'
+const recorderSource = fs.existsSync(recorderSourcePath)
+  ? fs.readFileSync(recorderSourcePath, 'utf8')
+  : ''
 fs.mkdirSync(path.dirname(recorder), { recursive: true })
 fs.writeFileSync(
   recorder,
-  'module.exports = {__esModule: true, default: ' +
-    JSON.stringify(fs.readFileSync('pro/resources/linux-desktop/meeting-recorder.py', 'utf8')) +
-    '};'
+  'module.exports = {__esModule: true, default: ' + JSON.stringify(recorderSource) + '};'
 )
 fs.writeFileSync(
   path.join(output, 'main.cjs'),

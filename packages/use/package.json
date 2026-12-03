@@ -18,7 +18,6 @@
     "build": "tsup src/index.ts --format esm,cjs --dts --sourcemap",
     "dev": "tsup src/index.ts --format esm,cjs --dts --watch",
     "typecheck": "tsc --noEmit",
-    "prepare": "npm run build",
     "test": "npm run build && node --test 'test/**/*.test.mjs'",
     "coverage": "npm run build && c8 --reporter=text-summary --reporter=json-summary --report-dir=coverage --src=src --all node --test --test-timeout=60000 --test-force-exit 'test/**/*.test.mjs'"
   },

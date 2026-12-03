@@ -103,7 +103,7 @@ runs:
     - name: Install dependencies
       if: ${{ inputs.workspace == 'true' }}
       shell: bash
-      run: npm ci || npm install --no-audit --no-fund
+      run: npm install --no-audit --no-fund
 
     - name: Save npm downloads
       if: ${{ inputs.workspace == 'true' && inputs.save-caches == 'true' && steps.npm_cache.outputs.cache-hit != 'true' }}

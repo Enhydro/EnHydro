@@ -43,7 +43,6 @@
     "build": "tsup src/index.ts src/adapters/node-tcp.ts src/adapters/node-discovery.ts src/adapters/rn-tcp.ts src/adapters/rn-discovery.ts src/portable/index.ts --format esm,cjs --dts --sourcemap",
     "dev": "tsup src/index.ts src/adapters/node-tcp.ts src/adapters/node-discovery.ts src/adapters/rn-tcp.ts src/adapters/rn-discovery.ts src/portable/index.ts --format esm,cjs --dts --watch",
     "typecheck": "tsc --noEmit",
-    "prepare": "npm --prefix ../.. run build --workspace=@offgrid/automation --workspace=@offgrid/failures --workspace=@offgrid/features --workspace=@offgrid/models && npm run build",
     "test": "npm run build && node --test --test-concurrency=1 'test/**/*.test.mjs'",
     "test:task-contracts": "npm --prefix ../.. run build --workspace=@offgrid/automation && npm run build && node --test test/task-run.test.mjs test/task-run-automation-contract.test.mjs",
     "coverage": "npm run build && c8 --reporter=text-summary --reporter=json-summary --report-dir=coverage --src=src --all node --test --test-timeout=60000 --test-force-exit 'test/**/*.test.mjs'"

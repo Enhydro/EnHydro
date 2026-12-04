@@ -41,6 +41,12 @@ export function createActionWorker(engine: EngineLike, park: ParkSignal): Action
   const outcomeListeners = new Set<(outcome: TickOutcome) => void>()
   let running = false
 
+  // Nothing awaits a drain or a parked tick, so a failure (the database closing under a tick at
+  // shutdown, for one) is reported here instead of becoming an unhandled rejection.
+  const report = (error: unknown): void => {
+    console.error('[actions] worker tick failed', error)
+  }
+
   const notify = (outcome: TickOutcome): void => {
     const list = waiters.get(outcome.id)
     if (list) {
@@ -73,7 +79,7 @@ export function createActionWorker(engine: EngineLike, park: ParkSignal): Action
             // The tick is waiting on a human. Leave it in flight - its
             // outcome still reaches waiters when the gate resolves - and
             // move on to the next due message.
-            void tickPromise.then((outcome) => outcome && notify(outcome))
+            void tickPromise.then((outcome) => outcome && notify(outcome)).catch(report)
             continue
           }
           if (!first.outcome) {
@@ -92,7 +98,7 @@ export function createActionWorker(engine: EngineLike, park: ParkSignal): Action
   return {
     kick() {
       if (!running) {
-        void drain()
+        void drain().catch(report)
       }
     },
     draining() {

@@ -4,14 +4,14 @@
  * queue - the loop moves on, and the parked tick's outcome still reaches
  * its waiter when the gate finally resolves.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { TickOutcome } from '@offgrid/use'
 import { createActionWorker, type EngineLike, type ParkSignal } from '../use-worker'
 
 const done = (id: string): TickOutcome =>
   ({ id, outcome: 'done', record: { id } as never }) as TickOutcome
 
-function makePark(): { signal: ParkSignal; fire: () => void; } {
+function makePark(): { signal: ParkSignal; fire: () => void } {
   const listeners = new Set<() => void>()
   const signal: ParkSignal = {
     onParked(listener) {
@@ -122,5 +122,30 @@ describe('onOutcome (the UI feed)', () => {
     worker2.kick()
     await flush()
     expect(seen).toEqual(['a1', 'a2'])
+  })
+})
+
+describe('createActionWorker failures', () => {
+  it('reports a tick that throws and can drain again afterwards', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let call = 0
+    const engine: EngineLike = {
+      tick: async () => {
+        call += 1
+        if (call === 1) throw new TypeError('The database connection is not open')
+        return call === 2 ? done('after') : undefined
+      }
+    }
+    const worker = createActionWorker(engine, makePark().signal)
+
+    worker.kick()
+    await flush()
+    expect(worker.draining()).toBe(false)
+    expect(errors).toHaveBeenCalledWith('[actions] worker tick failed', expect.any(TypeError))
+
+    const waiting = worker.waitForOutcome('after', 1000)
+    worker.kick()
+    expect((await waiting)?.id).toBe('after')
+    errors.mockRestore()
   })
 })

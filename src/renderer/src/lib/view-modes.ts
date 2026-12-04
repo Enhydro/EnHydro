@@ -9,6 +9,7 @@ export const VIEW_MODES = [
   'replay',
   'reflect',
   'actions',
+  'board',
   'connectors',
   'meetings',
   'chats',

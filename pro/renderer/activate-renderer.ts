@@ -3,6 +3,7 @@ import { Button } from '@renderer/components/ui/button'
 import {
   CalendarBlank,
   ChartLineUp,
+  ChatsCircle,
   CheckSquare,
   ClipboardText,
   Devices as DevicesIcon,
@@ -42,6 +43,7 @@ import { NotificationsScreen } from './screens/NotificationsScreen'
 import { NotesScreen } from './screens/NotesScreen'
 import { ScribeScreen } from './screens/ScribeScreen'
 import { VideoScreen } from './screens/VideoScreen'
+import { BoardScreen } from './screens/BoardScreen'
 import { AppRootSlot, GodBadgeSlot, GodRootSlot, GodScreenSlot } from './screens/GodScreen'
 import { WatchedBrowserPane } from './components/browser/WatchedBrowserPane'
 import {
@@ -118,6 +120,8 @@ export function renderProRouteView(viewMode: string, ctx: ProViewContext): React
       return createElement(ScribeScreen)
     case 'notes':
       return createElement(NotesScreen, { ctx })
+    case 'board':
+      return createElement(BoardScreen)
     default:
       return null
   }
@@ -133,6 +137,7 @@ export function activateRenderer(api: ProRendererApi): void {
     { route: 'replay', label: 'Replay', icon: Rewind, order: 110 },
     { route: 'meetings', label: 'Meetings', icon: Microphone, order: 115 },
     { route: 'actions', label: 'Actions', icon: CheckSquare, order: 120 },
+    { route: 'board', label: 'Board', icon: ChatsCircle, order: 122 },
     { route: 'entities', label: 'Entities', icon: Graph, order: 125 },
     { route: 'search', label: 'Search', icon: MagnifyingGlass, order: 130 },
     { route: 'notifications', label: 'Notifications', icon: Broadcast, order: 135 },

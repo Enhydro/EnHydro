@@ -9,6 +9,7 @@ import { useMeetingRecorder } from './useMeetingRecorder'
 import { MemoryChat } from './components/MemoryChat'
 import { PageShell } from './components/PageShell'
 import type { ViewMode } from './lib/view-modes'
+import { getRegisteredNav } from './bootstrap/navRegistry'
 import {
   ACTIVE_CHAT_TAB_KEY,
   OPEN_CHAT_TABS_KEY,
@@ -153,6 +154,7 @@ const LAUNCH_VIEWS: Record<string, ViewMode> = {
   '/video': 'video',
   '/scribe': 'scribe',
   '/notes': 'notes',
+  '/board': 'board',
   '/guide': 'guide'
 }
 
@@ -225,6 +227,7 @@ function routePath(
     video: '/video',
     scribe: '/scribe',
     notes: '/notes',
+    board: '/board',
     guide: '/guide'
   }
 
@@ -1108,6 +1111,7 @@ function AppContent(): React.JSX.Element {
   // Icons take no color — the nav button drives it (emerald when active).
   const navItems = (...items: Array<NavItem | null>): NavItem[] =>
     items.filter((item): item is NavItem => item !== null)
+  const boardEntry = getRegisteredNav().find((entry) => entry.route === 'board')
   const featureGroups = [
     {
       label: 'Discover',
@@ -1120,6 +1124,13 @@ function AppContent(): React.JSX.Element {
       items: navItems(
         proItem('meetings'),
         proItem('actions'),
+        boardEntry
+          ? {
+              label: boardEntry.label,
+              icon: <boardEntry.icon className="h-5 w-5 shrink-0" />,
+              view: 'board' as const
+            }
+          : null,
         proItem('entities'),
         proItem('notes'),
         {

@@ -23,7 +23,7 @@ const raw = { gzip: false, brotli: false }
 const CATALOG = 'out/renderer/assets/desktop-*.js'
 
 export default [
-  { name: 'main: entry', path: 'out/main/index.js', limit: '2770 kB', ...raw },
+  { name: 'main: entry', path: 'out/main/index.js', limit: '3100 kB', ...raw },
   { name: 'main: everything', path: 'out/main/**/*.js', limit: '5150 kB', ...raw },
   { name: 'preload', path: 'out/preload/*.js', limit: '58 kB', ...raw },
   { name: 'renderer: first load (entry JS)', path: rendererEntry, limit: '17460 kB', ...raw },

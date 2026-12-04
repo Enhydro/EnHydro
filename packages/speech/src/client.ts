@@ -21,17 +21,16 @@ import {
   type DisplayHostFn,
   type ModalityTarget,
   resolveSttTarget,
-  resolveTtsTarget,
-} from './targets.js';
+  resolveTtsTarget
+} from './targets.js'
 
 /** Failure reasons shared by both modalities. */
-export type SpeechFailure = { ok: false; reason: 'not-configured' | 'unavailable' };
+export type SpeechFailure = { ok: false; reason: 'not-configured' | 'unavailable' }
 
-export type TranscribeResult = { ok: true; text: string } | SpeechFailure;
+export type TranscribeResult = { ok: true; text: string } | SpeechFailure
 
 export type SpeakResult =
-  | { ok: true; body: ReadableStream<Uint8Array>; contentType: string }
-  | SpeechFailure;
+  { ok: true; body: ReadableStream<Uint8Array>; contentType: string } | SpeechFailure
 
 /**
  * Injects auth headers for a resolved target. Return the headers to merge onto the request. The
@@ -39,26 +38,26 @@ export type SpeakResult =
  */
 export type AuthHeadersFn = (
   target: ModalityTarget,
-  extra?: Record<string, string>,
-) => Record<string, string>;
+  extra?: Record<string, string>
+) => Record<string, string>
 
-const noAuth: AuthHeadersFn = (_t, extra = {}) => extra;
+const noAuth: AuthHeadersFn = (_t, extra = {}) => extra
 
 export interface SpeechClientOptions {
   /** App-resolved on-prem URLs (dedicated STT/TTS + gateway). */
-  env: AudioEnv;
+  env: AudioEnv
   /** Auth-header injector (app owns credentials). Default: none. */
-  authHeaders?: AuthHeadersFn;
+  authHeaders?: AuthHeadersFn
   /** Display-host mapper for `target.displayHost` (app display policy). Default: identity. */
-  displayHost?: DisplayHostFn;
+  displayHost?: DisplayHostFn
   /** Upstream timeout in ms. Default 110s (under a typical 120s route budget). */
-  timeoutMs?: number;
+  timeoutMs?: number
   /** fetch impl (injectable for tests / non-browser). Default: global fetch. */
-  fetchImpl?: typeof fetch;
+  fetchImpl?: typeof fetch
 }
 
-const DEFAULT_TIMEOUT_MS = 110_000;
-const MAX_TTS_INPUT = 4000;
+const DEFAULT_TIMEOUT_MS = 110_000
+const MAX_TTS_INPUT = 4000
 
 /**
  * Create a speech client bound to an app's env + auth. Both methods are no-throw and return a
@@ -70,9 +69,9 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
     authHeaders = noAuth,
     displayHost,
     timeoutMs = DEFAULT_TIMEOUT_MS,
-    fetchImpl,
-  } = options;
-  const doFetch: typeof fetch = fetchImpl ?? (globalThis.fetch as typeof fetch);
+    fetchImpl
+  } = options
+  const doFetch: typeof fetch = fetchImpl ?? (globalThis.fetch as typeof fetch)
 
   /**
    * Forward recorded audio to the resolved on-prem STT target. `opts.model` selects a catalog STT
@@ -81,22 +80,22 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
    */
   async function transcribe(
     audio: Blob,
-    opts: { filename: string; model?: string } = { filename: 'audio.webm' },
+    opts: { filename: string; model?: string } = { filename: 'audio.webm' }
   ): Promise<TranscribeResult> {
-    const target = resolveSttTarget(env, displayHost);
-    if (!target.available) return { ok: false, reason: 'not-configured' };
-    const body = new FormData();
-    body.append('file', audio, opts.filename);
-    if (opts.model) body.append('model', opts.model);
+    const target = resolveSttTarget(env, displayHost)
+    if (!target.available) return { ok: false, reason: 'not-configured' }
+    const body = new FormData()
+    body.append('file', audio, opts.filename)
+    if (opts.model) body.append('model', opts.model)
     const r = await doFetch(target.url, {
       method: 'POST',
       headers: authHeaders(target),
       body,
-      signal: AbortSignal.timeout(timeoutMs),
-    }).catch(() => null);
-    if (!r || !r.ok) return { ok: false, reason: 'unavailable' };
-    const j = (await r.json().catch(() => ({}))) as { text?: string };
-    return { ok: true, text: typeof j?.text === 'string' ? j.text : '' };
+      signal: AbortSignal.timeout(timeoutMs)
+    }).catch(() => null)
+    if (!r || !r.ok) return { ok: false, reason: 'unavailable' }
+    const j = (await r.json().catch(() => ({}))) as { text?: string }
+    return { ok: true, text: typeof j?.text === 'string' ? j.text : '' }
   }
 
   /**
@@ -107,33 +106,33 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
    */
   async function speak(
     text: string,
-    opts: { voice?: string; model?: string } = {},
+    opts: { voice?: string; model?: string } = {}
   ): Promise<SpeakResult> {
-    const target = resolveTtsTarget(env, displayHost);
-    if (!target.available) return { ok: false, reason: 'not-configured' };
+    const target = resolveTtsTarget(env, displayHost)
+    if (!target.available) return { ok: false, reason: 'not-configured' }
     const payload: Record<string, unknown> = {
       model: opts.model ?? 'tts',
       input: text.slice(0, MAX_TTS_INPUT),
-      voice: opts.voice ?? 'alloy',
-    };
+      voice: opts.voice ?? 'alloy'
+    }
     const r = await doFetch(target.url, {
       method: 'POST',
       headers: authHeaders(target, { 'content-type': 'application/json' }),
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(timeoutMs),
-    }).catch(() => null);
-    if (!r || !r.ok || !r.body) return { ok: false, reason: 'unavailable' };
+      signal: AbortSignal.timeout(timeoutMs)
+    }).catch(() => null)
+    if (!r || !r.ok || !r.body) return { ok: false, reason: 'unavailable' }
     return {
       ok: true,
       body: r.body as ReadableStream<Uint8Array>,
-      contentType: r.headers.get('content-type') ?? 'audio/mpeg',
-    };
+      contentType: r.headers.get('content-type') ?? 'audio/mpeg'
+    }
   }
 
-  return { transcribe, speak };
+  return { transcribe, speak }
 }
 
 export interface SpeechClient {
-  transcribe(audio: Blob, opts?: { filename: string; model?: string }): Promise<TranscribeResult>;
-  speak(text: string, opts?: { voice?: string; model?: string }): Promise<SpeakResult>;
+  transcribe(audio: Blob, opts?: { filename: string; model?: string }): Promise<TranscribeResult>
+  speak(text: string, opts?: { voice?: string; model?: string }): Promise<SpeakResult>
 }

@@ -170,7 +170,8 @@ function createSqliteClipboardStore(api: ProMainApi): ClipboardStore & {
     },
 
     count(): number {
-      const row = db().prepare('SELECT COUNT(*) AS c FROM clipboard_items').get() as { c: number } | undefined
+      const row = db().prepare('SELECT COUNT(*) AS c FROM clipboard_items').get() as
+        { c: number } | undefined
       return row?.c ?? 0
     }
   }

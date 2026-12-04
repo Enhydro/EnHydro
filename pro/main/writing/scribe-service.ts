@@ -70,7 +70,9 @@ export function registerScribeService(api: ProMainApi): void {
   })
 
   api.registerIpcHandler('scribe:dictionary:remove', (_e, word: unknown) => {
-    const clean = String(word ?? '').trim().toLowerCase()
+    const clean = String(word ?? '')
+      .trim()
+      .toLowerCase()
     const next = getDictionary().filter((w) => w.toLowerCase() !== clean)
     setProKv(api, DICTIONARY_KEY, next)
     dictProvider.replace(next)

@@ -23,35 +23,113 @@ const words = rows
   .sort((a, b) => Number(b[1]) - Number(a[1]))
   .map(([w]) => w)
   .filter((w) => !seen.has(w) && seen.add(w))
-const OUR = 'behavi col neighb fav flav hon hum lab rum sav vap vig arm harb endeav od parl rig splend tum val clam ard cand demean ferv savi dishon misbehavi'.split(' ')
-const OUR_SUFFIX = ['', 's', 'ed', 'ing', 'ite', 'ites', 'al', 'ally', 'able', 'ably', 'er', 'ers', 'ful', 'less', 'ism', 'ist', 'ists', 'ly', 'ful', 'fully', 'ed']
+const OUR =
+  'behavi col neighb fav flav hon hum lab rum sav vap vig arm harb endeav od parl rig splend tum val clam ard cand demean ferv savi dishon misbehavi'.split(
+    ' '
+  )
+const OUR_SUFFIX = [
+  '',
+  's',
+  'ed',
+  'ing',
+  'ite',
+  'ites',
+  'al',
+  'ally',
+  'able',
+  'ably',
+  'er',
+  'ers',
+  'ful',
+  'less',
+  'ism',
+  'ist',
+  'ists',
+  'ly',
+  'ful',
+  'fully',
+  'ed'
+]
 const OGUE = 'catal dial anal prol epil monol'.split(' ')
 const TRE = 'cent met theat fib lit calib somb spect lust meag sab mit'.split(' ')
-const DOUBLE_L = 'travel cancel model label signal fuel level marshal counsel total channel tunnel dial quarrel rival equal unravel shovel jewel snorkel grovel swivel yodel funnel marvel pedal'.split(' ')
+const DOUBLE_L =
+  'travel cancel model label signal fuel level marshal counsel total channel tunnel dial quarrel rival equal unravel shovel jewel snorkel grovel swivel yodel funnel marvel pedal'.split(
+    ' '
+  )
 const SINGLE = {
-  artefact: 'artifact', artefacts: 'artifacts', aluminium: 'aluminum', sceptical: 'skeptical', sceptic: 'skeptic',
-  scepticism: 'skepticism', pyjamas: 'pajamas', manoeuvre: 'maneuver', manoeuvres: 'maneuvers', moustache: 'mustache',
-  ageing: 'aging', cheque: 'check', cheques: 'checks', tyre: 'tire', tyres: 'tires', plough: 'plow', mould: 'mold',
-  mouldy: 'moldy', judgement: 'judgment', judgements: 'judgments', fulfil: 'fulfill', fulfilment: 'fulfillment',
-  enrol: 'enroll', enrolment: 'enrollment', licence: 'license', licences: 'licenses', practise: 'practice',
-  jewellery: 'jewelry', grey: 'gray', programme: 'program', programmes: 'programs', defence: 'defense',
-  defences: 'defenses', offence: 'offense', offences: 'offenses', pretence: 'pretense', analyse: 'analyze',
-  analysed: 'analyzed', analyses: 'analyzes', analysing: 'analyzing', paralyse: 'paralyze', paralysed: 'paralyzed',
-  catalyse: 'catalyze', oestrogen: 'estrogen', foetus: 'fetus', paediatric: 'pediatric', anaesthetic: 'anesthetic',
-  draught: 'draft', kerb: 'curb', storey: 'story', woollen: 'woolen', sulphur: 'sulfur'
+  artefact: 'artifact',
+  artefacts: 'artifacts',
+  aluminium: 'aluminum',
+  sceptical: 'skeptical',
+  sceptic: 'skeptic',
+  scepticism: 'skepticism',
+  pyjamas: 'pajamas',
+  manoeuvre: 'maneuver',
+  manoeuvres: 'maneuvers',
+  moustache: 'mustache',
+  ageing: 'aging',
+  cheque: 'check',
+  cheques: 'checks',
+  tyre: 'tire',
+  tyres: 'tires',
+  plough: 'plow',
+  mould: 'mold',
+  mouldy: 'moldy',
+  judgement: 'judgment',
+  judgements: 'judgments',
+  fulfil: 'fulfill',
+  fulfilment: 'fulfillment',
+  enrol: 'enroll',
+  enrolment: 'enrollment',
+  licence: 'license',
+  licences: 'licenses',
+  practise: 'practice',
+  jewellery: 'jewelry',
+  grey: 'gray',
+  programme: 'program',
+  programmes: 'programs',
+  defence: 'defense',
+  defences: 'defenses',
+  offence: 'offense',
+  offences: 'offenses',
+  pretence: 'pretense',
+  analyse: 'analyze',
+  analysed: 'analyzed',
+  analyses: 'analyzes',
+  analysing: 'analyzing',
+  paralyse: 'paralyze',
+  paralysed: 'paralyzed',
+  catalyse: 'catalyze',
+  oestrogen: 'estrogen',
+  foetus: 'fetus',
+  paediatric: 'pediatric',
+  anaesthetic: 'anesthetic',
+  draught: 'draft',
+  kerb: 'curb',
+  storey: 'story',
+  woollen: 'woolen',
+  sulphur: 'sulfur'
 }
 function american(w) {
   const out = []
   if (SINGLE[w]) out.push(SINGLE[w])
-  for (const stem of OUR) for (const suf of OUR_SUFFIX) if (w === `${stem}our${suf}`) out.push(`${stem}or${suf}`)
-  for (const stem of OGUE) for (const suf of ['', 's']) if (w === `${stem}ogue${suf}`) out.push(`${stem}og${suf}`)
+  for (const stem of OUR)
+    for (const suf of OUR_SUFFIX) if (w === `${stem}our${suf}`) out.push(`${stem}or${suf}`)
+  for (const stem of OGUE)
+    for (const suf of ['', 's']) if (w === `${stem}ogue${suf}`) out.push(`${stem}og${suf}`)
   for (const stem of TRE) {
-    for (const [uk, us] of [['re', 'er'], ['res', 'ers'], ['red', 'ered'], ['ring', 'ering']]) {
+    for (const [uk, us] of [
+      ['re', 'er'],
+      ['res', 'ers'],
+      ['red', 'ered'],
+      ['ring', 'ering']
+    ]) {
       if (w === `${stem}${uk}`) out.push(`${stem}${us}`)
     }
   }
   for (const base of DOUBLE_L) {
-    for (const suf of ['ed', 'ing', 'er', 'ers']) if (w === `${base}l${suf}`) out.push(`${base}${suf}`)
+    for (const suf of ['ed', 'ing', 'er', 'ers'])
+      if (w === `${base}l${suf}`) out.push(`${base}${suf}`)
   }
   return out
 }

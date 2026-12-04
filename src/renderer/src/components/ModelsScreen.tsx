@@ -403,7 +403,8 @@ function downloadFailureText(error?: string): string {
   if (!error) return 'The download did not start.'
   if (error.startsWith('interrupted')) return 'The download stopped before it finished.'
   if (error === 'unknown model') return 'This model is not available to download.'
-  if (/EPERM|operation not permitted|blocked access/i.test(error)) return 'macOS blocked access to the model folder.'
+  if (/EPERM|operation not permitted|blocked access/i.test(error))
+    return 'macOS blocked access to the model folder.'
   if (/model folder is unavailable/i.test(error)) return 'The model folder cannot be reached.'
   return error
 }
@@ -579,13 +580,15 @@ export function ModelsScreen({
     if (activeKind === 'embedding') {
       void api.getEmbeddingModelChoices().then(setEmbeddingChoices)
       loadEmbeddingInstalled()
-      const unsubscribe = api.onEmbeddingRebuildStatusChanged?.((status: { phase: string; error?: string }) => {
-        if (status.phase === 'done' || status.phase === 'error' || status.phase === 'restored') {
-          void api.getEmbeddingModelChoices().then(setEmbeddingChoices)
-          // The app-wide rebuild notice owns terminal recovery errors.
-          setSwitchError(null)
+      const unsubscribe = api.onEmbeddingRebuildStatusChanged?.(
+        (status: { phase: string; error?: string }) => {
+          if (status.phase === 'done' || status.phase === 'error' || status.phase === 'restored') {
+            void api.getEmbeddingModelChoices().then(setEmbeddingChoices)
+            // The app-wide rebuild notice owns terminal recovery errors.
+            setSwitchError(null)
+          }
         }
-      })
+      )
       return () => unsubscribe?.()
     }
     return undefined
@@ -597,19 +600,34 @@ export function ModelsScreen({
       console.error('Embedding model change failed:', error)
       const message = error instanceof Error ? error.message : String(error)
       setSwitchError(
-        /^(Another embedding model change is in progress\.|Index rebuild is in progress\.)$/.test(message)
+        /^(Another embedding model change is in progress\.|Index rebuild is in progress\.)$/.test(
+          message
+        )
           ? message
           : 'Could not change the embedding model. Choose another embedding model, then try again.'
       )
     }
     try {
-      const result = await api.chooseEmbeddingModel(id) as { success?: boolean; error?: string }
-      if (result.success) setEmbeddingChoices((current) => {
-        if (!current) return current
-        const found = hfResults.find((item) => item.id === id)
-        return { active: id, models: current.models.some((model) => model.id === id)
-          ? current.models : [...current.models, { id, name: found?.name ?? modelDisplayName(id) ?? id, detail: id, badge: 'Your model' }] }
-      })
+      const result = (await api.chooseEmbeddingModel(id)) as { success?: boolean; error?: string }
+      if (result.success)
+        setEmbeddingChoices((current) => {
+          if (!current) return current
+          const found = hfResults.find((item) => item.id === id)
+          return {
+            active: id,
+            models: current.models.some((model) => model.id === id)
+              ? current.models
+              : [
+                  ...current.models,
+                  {
+                    id,
+                    name: found?.name ?? modelDisplayName(id) ?? id,
+                    detail: id,
+                    badge: 'Your model'
+                  }
+                ]
+          }
+        })
       else if (result.error) reportError(result.error)
     } catch (error) {
       reportError(error)
@@ -637,7 +655,8 @@ export function ModelsScreen({
       lastModified?: string
       credibility?: string
       params?: number
-    } & Pick<ModelEntry, 'activeParams'> & SearchExtras)[]
+    } & Pick<ModelEntry, 'activeParams'> &
+      SearchExtras)[]
   >([])
   const [searching, setSearching] = useState(false)
   const [detailFiles, setDetailFiles] = useState<DownloadableModelFile[]>([])
@@ -745,13 +764,17 @@ export function ModelsScreen({
       .gpuInfo?.()
       .then((info: GpuInfoContract) => setGpuInfo(info))
       .catch(() => setGpuInfo(null))
-    api.getLlmSettings?.()
+    api
+      .getLlmSettings?.()
       .then((settings: { gpuDevices?: string[] } | undefined) =>
         setChatGpuDevices(settings?.gpuDevices ?? [])
       )
       .catch(() => {})
-    api.backendPreferencesGet?.()
-      .then((preferences: { llm?: string } | undefined) => setChatBackend(preferences?.llm ?? 'auto'))
+    api
+      .backendPreferencesGet?.()
+      .then((preferences: { llm?: string } | undefined) =>
+        setChatBackend(preferences?.llm ?? 'auto')
+      )
       .catch(() => {})
     const catalog = api.getModelCatalog?.()
     if (!catalog) setCatalogLoaded(true)
@@ -811,7 +834,10 @@ export function ModelsScreen({
     void Promise.resolve(api.downloadModel?.(id)).then(
       (r?: { success: boolean; error?: string }) => {
         if (!r || r.success || r.error === 'cancelled') return
-        setProgress((p) => ({ ...p, [id]: { ...p[id], percent: 0, status: 'failed', error: r.error } }))
+        setProgress((p) => ({
+          ...p,
+          [id]: { ...p[id], percent: 0, status: 'failed', error: r.error }
+        }))
       }
     )
   }
@@ -1002,7 +1028,10 @@ export function ModelsScreen({
       ? `${gpuCards.length} ${gpuCards.length === 1 ? 'GPU' : 'GPUs'} · ${gpuTotalGb.toFixed(1)} GB VRAM`
       : null
   const gpuCardLines = gpuCards
-    .map((card) => `${card.name}${card.totalMB === null ? '' : ` · ${(card.totalMB / 1024).toFixed(1)} GB`}`)
+    .map(
+      (card) =>
+        `${card.name}${card.totalMB === null ? '' : ` · ${(card.totalMB / 1024).toFixed(1)} GB`}`
+    )
     .join('\n')
   // One fit rule for every card (shared with the detail panel and the switch warning). A search result
   // has no file list yet, so its size is estimated from its parameter count at the usual 4-bit size.
@@ -1059,23 +1088,23 @@ export function ModelsScreen({
           newer: r.newer
         })),
         filterState
-      ).filter((r) => {
-        // The size filter holds in search too: a catalog model by its files, a search result by
-        // its parameter count (as its card estimates it). A result of unknown size cannot promise
-        // to fit, so a chosen size hides it.
-        if (sizeBucket == null) return true
-        const bytes = estimatedBytes(list.find((m) => m.id === r.id) ?? { params: r.params ?? undefined })
-        return bytes > 0 && bytes <= sizeBucket * 1e9
-      })
-      .filter((r) => !uncensoredActive || namesUncensored(r.id)),
+      )
+        .filter((r) => {
+          // The size filter holds in search too: a catalog model by its files, a search result by
+          // its parameter count (as its card estimates it). A result of unknown size cannot promise
+          // to fit, so a chosen size hides it.
+          if (sizeBucket == null) return true
+          const bytes = estimatedBytes(
+            list.find((m) => m.id === r.id) ?? { params: r.params ?? undefined }
+          )
+          return bytes > 0 && bytes <= sizeBucket * 1e9
+        })
+        .filter((r) => !uncensoredActive || namesUncensored(r.id)),
     [hfResults, filterState, list, deferredQuery, sizeBucket, uncensoredActive]
   )
 
   // Tags offered as filter chips — every tag present in this tab's models.
-  const availableTags = useMemo(
-    () => collectTags(list).filter((t) => !NOISE_TAG.test(t)),
-    [list]
-  )
+  const availableTags = useMemo(() => collectTags(list).filter((t) => !NOISE_TAG.test(t)), [list])
 
   const displayedCatalog = useMemo(
     () =>
@@ -1334,7 +1363,10 @@ export function ModelsScreen({
     ) : null
     // One bar, one line: the bar carries the shape of the progress, the line the exact amount.
     const bar = downloading ? (
-      <Progress aria-label={`${m.name} download progress`} value={downloadProgress?.percentage ?? 0}>
+      <Progress
+        aria-label={`${m.name} download progress`}
+        value={downloadProgress?.percentage ?? 0}
+      >
         <ProgressTrack className="h-0.5">
           <ProgressIndicator
             className={
@@ -1394,9 +1426,7 @@ export function ModelsScreen({
     const dflashMissing = isInstalled && !!vs?.supportsDflash && !vs.dflashInstalled
     const mtpMissing = isInstalled && !!vs?.supportsMtp && !vs.mtpInstalled
     const size = sizeLine(m) || (isHf && m.params ? `~${formatSize(estimatedBytes(m))}` : null)
-    const meta = [m.org, m.params ? formatParams(m.params) : null, size]
-      .filter(Boolean)
-      .join(' · ')
+    const meta = [m.org, m.params ? formatParams(m.params) : null, size].filter(Boolean).join(' · ')
     const tier: FitTier = ramTier(m)
     const gpuPick = Boolean(pickLabel && picksUseGpu)
     // Size and fit already say "large" and "tight"; ranking labels say nothing to the person.
@@ -1406,7 +1436,9 @@ export function ModelsScreen({
     const fasterReplies =
       Boolean(m.hasMtp) ||
       Boolean(mtpHeadForModel(m.id)) ||
-      m.files.some((file) => file.role === 'aux' && /(?:^|[-_.])(mtp|dflash)(?:[-_.]|$)/i.test(file.name))
+      m.files.some(
+        (file) => file.role === 'aux' && /(?:^|[-_.])(mtp|dflash)(?:[-_.]|$)/i.test(file.name)
+      )
     const newer = m.newer ?? m.supersededBy
     const otherUploads = m.variants?.length ?? 0
     const facts: Array<{ label: string; title: string; tone: 'good' | 'muted' | 'warn' }> = [
@@ -1429,9 +1461,23 @@ export function ModelsScreen({
             }
           ]
         : []),
-      ...(newer ? [{ label: `Newer: ${newer}`, title: `${newer} does this job better`, tone: 'warn' as const }] : []),
+      ...(newer
+        ? [
+            {
+              label: `Newer: ${newer}`,
+              title: `${newer} does this job better`,
+              tone: 'warn' as const
+            }
+          ]
+        : []),
       ...(m.nonCommercial
-        ? [{ label: 'Research licence', title: 'Its licence does not allow commercial use', tone: 'warn' as const }]
+        ? [
+            {
+              label: 'Research licence',
+              title: 'Its licence does not allow commercial use',
+              tone: 'warn' as const
+            }
+          ]
         : []),
       ...(otherUploads > 0
         ? [
@@ -1445,8 +1491,7 @@ export function ModelsScreen({
     ]
     const comingSoon = m.availability === 'coming_soon'
     // The image pick for this machine's RAM, when the picks row is not already saying so.
-    const recommended =
-      !isHf && !showPicks && !!recommendedImageId && m.id === recommendedImageId
+    const recommended = !isHf && !showPicks && !!recommendedImageId && m.id === recommendedImageId
     const partsMissing = [
       ...(projectorMissing ? ['vision'] : []),
       ...(dflashMissing || mtpMissing ? ['faster replies'] : [])
@@ -1472,7 +1517,9 @@ export function ModelsScreen({
         </button>
         {pickLabel && pickChip(pickLabel)}
         {/* What the model can do, as icons with tooltips: the shared capability rule. */}
-        <span className="flex shrink-0 items-center gap-1"><ModelCapabilityIcons model={m} /></span>
+        <span className="flex shrink-0 items-center gap-1">
+          <ModelCapabilityIcons model={m} />
+        </span>
       </div>
     )
     const metaLine = (
@@ -1480,9 +1527,7 @@ export function ModelsScreen({
         {/* Wraps rather than cuts: the size line says what the download costs in full. */}
         {meta && <div className="model-secondary-text mt-1 text-[14px] leading-5">{meta}</div>}
         {m.description && (
-          <p className="mt-1.5 text-[15px] leading-6 text-foreground">
-            {m.description}
-          </p>
+          <p className="mt-1.5 text-[15px] leading-6 text-foreground">{m.description}</p>
         )}
       </>
     )
@@ -1494,9 +1539,11 @@ export function ModelsScreen({
           variant="ghost"
           aria-label="Details"
           onClick={() => openDetail(m)}
-          className={view === 'list'
-            ? 'shrink-0 text-neutral-300 hover:text-foreground'
-            : 'shrink-0 text-neutral-500 opacity-0 transition-opacity duration-150 hover:text-neutral-300 focus-visible:opacity-100 group-hover:opacity-100'}
+          className={
+            view === 'list'
+              ? 'shrink-0 text-neutral-300 hover:text-foreground'
+              : 'shrink-0 text-neutral-500 opacity-0 transition-opacity duration-150 hover:text-neutral-300 focus-visible:opacity-100 group-hover:opacity-100'
+          }
         >
           <IconInfoCircle className="h-3.5 w-3.5" />
         </Button>
@@ -1550,8 +1597,8 @@ export function ModelsScreen({
                   gpuPick
                     ? 'The selected GPUs have room for this model. System RAM is limited.'
                     : tier === 'tight'
-                    ? `Runs, with less room for long chats on this ${deviceNoun()}`
-                    : `Larger than this ${deviceNoun()} can run well. You can still load it.`
+                      ? `Runs, with less room for long chats on this ${deviceNoun()}`
+                      : `Larger than this ${deviceNoun()} can run well. You can still load it.`
                 }
               >
                 {gpuPick ? 'GPU recommended' : fitLabel(tier)}
@@ -1898,23 +1945,45 @@ export function ModelsScreen({
       {activeKind === 'embedding' && (
         <div className="flex-1 overflow-y-auto py-4">
           <p className="mb-4 text-xs text-neutral-500">
-            The embedding model powers semantic search and project knowledge. Changing it rebuilds saved indexes now. This can take time.
+            The embedding model powers semantic search and project knowledge. Changing it rebuilds
+            saved indexes now. This can take time.
           </p>
           <div className="mb-4 flex max-w-md items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/60 px-3 py-2 focus-within:border-neutral-600">
             <IconSearch className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search Hugging Face embedding models" aria-label="Search embedding models"
-              className="min-w-0 flex-1 bg-transparent text-xs text-neutral-200 placeholder-neutral-600 outline-none" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search Hugging Face embedding models"
+              aria-label="Search embedding models"
+              className="min-w-0 flex-1 bg-transparent text-xs text-neutral-200 placeholder-neutral-600 outline-none"
+            />
             {searching && <IconLoader2 className="h-3.5 w-3.5 animate-spin text-neutral-500" />}
           </div>
-          {switchError && <div role="alert" className="mb-3 text-xs text-neutral-300">{switchError}</div>}
-          <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-500">Recommended models</div>
+          {switchError && (
+            <div role="alert" className="mb-3 text-xs text-neutral-300">
+              {switchError}
+            </div>
+          )}
+          <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-500">
+            Recommended models
+          </div>
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
             {embeddingChoices?.models.map((model) => (
-              <div key={model.id} className="rounded-md border border-neutral-800 bg-neutral-900/40 p-4">
+              <div
+                key={model.id}
+                className="rounded-md border border-neutral-800 bg-neutral-900/40 p-4"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-sm text-neutral-200">{model.name}{model.badge && <span className="rounded border border-neutral-700 px-1.5 py-0.5 text-[9px] text-neutral-400">{model.badge}</span>}</div>
+                    <div className="flex items-center gap-2 text-sm text-neutral-200">
+                      {model.name}
+                      {model.badge && (
+                        <span className="rounded border border-neutral-700 px-1.5 py-0.5 text-[9px] text-neutral-400">
+                          {model.badge}
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-1 text-[11px] text-neutral-500">{model.detail}</div>
                   </div>
                   {embeddingChoices.active === model.id ? (
@@ -1930,7 +1999,12 @@ export function ModelsScreen({
                                 {job.status === 'queued' ? 'Queued' : `${Math.round(job.percent)}%`}
                               </span>
                               <IconTip label="Cancel">
-                                <Button size="icon-xs" variant="ghost" aria-label="Cancel" onClick={() => cancelDownload(model.id)}>
+                                <Button
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  aria-label="Cancel"
+                                  onClick={() => cancelDownload(model.id)}
+                                >
                                   <IconX className="h-3 w-3" />
                                 </Button>
                               </IconTip>
@@ -1938,23 +2012,41 @@ export function ModelsScreen({
                           )
                         return embeddingInstalled.has(model.id) ? (
                           <IconTip label="Delete">
-                            <Button size="icon-xs" variant="ghost" aria-label={`Delete ${model.name}`}
-                              disabled={deleting === model.id} onClick={() => void removeModel(model.id, model.name)}
-                              className="text-neutral-500 hover:text-red-400">
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={`Delete ${model.name}`}
+                              disabled={deleting === model.id}
+                              onClick={() => void removeModel(model.id, model.name)}
+                              className="text-neutral-500 hover:text-red-400"
+                            >
                               <IconTrash className="h-3 w-3" />
                             </Button>
                           </IconTip>
                         ) : (
                           <IconTip label={job?.status === 'failed' ? 'Retry download' : 'Download'}>
-                            <Button size="icon-xs" variant="ghost" aria-label={`Download ${model.name}`}
-                              onClick={() => downloadEmbedding(model.id)} className="text-neutral-500 hover:text-white">
-                              {job?.status === 'failed' ? <IconRefresh className="h-3 w-3" /> : <IconDownload className="h-3 w-3" />}
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={`Download ${model.name}`}
+                              onClick={() => downloadEmbedding(model.id)}
+                              className="text-neutral-500 hover:text-white"
+                            >
+                              {job?.status === 'failed' ? (
+                                <IconRefresh className="h-3 w-3" />
+                              ) : (
+                                <IconDownload className="h-3 w-3" />
+                              )}
                             </Button>
                           </IconTip>
                         )
                       })()}
-                      <button type="button" onClick={() => void chooseEmbedding(model.id)} disabled={switching !== null}
-                        className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500">
+                      <button
+                        type="button"
+                        onClick={() => void chooseEmbedding(model.id)}
+                        disabled={switching !== null}
+                        className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500"
+                      >
                         {switching === model.id ? 'Changing...' : 'Use'}
                       </button>
                     </div>
@@ -1965,22 +2057,52 @@ export function ModelsScreen({
           </div>
           {query.trim().length >= 2 && (
             <div className="mt-5">
-              <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-500">Hugging Face results</div>
-              {!searching && hfResults.length === 0 && <p className="text-xs text-neutral-500">No compatible text embedding models found.</p>}
-              <div role="list" aria-label="Embedding model search results" className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-                {hfResults.map((model) => <div role="listitem" key={model.id} className="rounded-md border border-neutral-800 bg-neutral-900/40 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm text-neutral-200" title={model.id}>{model.name}</div>
-                      <div className="mt-1 truncate text-[11px] text-neutral-500" title={model.id}>{model.id}</div>
+              <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-500">
+                Hugging Face results
+              </div>
+              {!searching && hfResults.length === 0 && (
+                <p className="text-xs text-neutral-500">
+                  No compatible text embedding models found.
+                </p>
+              )}
+              <div
+                role="list"
+                aria-label="Embedding model search results"
+                className="grid grid-cols-1 gap-2 lg:grid-cols-2"
+              >
+                {hfResults.map((model) => (
+                  <div
+                    role="listitem"
+                    key={model.id}
+                    className="rounded-md border border-neutral-800 bg-neutral-900/40 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm text-neutral-200" title={model.id}>
+                          {model.name}
+                        </div>
+                        <div
+                          className="mt-1 truncate text-[11px] text-neutral-500"
+                          title={model.id}
+                        >
+                          {model.id}
+                        </div>
+                      </div>
+                      {embeddingChoices?.active === model.id ? (
+                        <span className="text-[10px] text-green-500">Active</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void chooseEmbedding(model.id)}
+                          disabled={switching !== null}
+                          className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500 disabled:opacity-50"
+                        >
+                          {switching === model.id ? 'Checking...' : 'Use'}
+                        </button>
+                      )}
                     </div>
-                    {embeddingChoices?.active === model.id ? <span className="text-[10px] text-green-500">Active</span> :
-                      <button type="button" onClick={() => void chooseEmbedding(model.id)} disabled={switching !== null}
-                        className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500 disabled:opacity-50">
-                        {switching === model.id ? 'Checking...' : 'Use'}
-                      </button>}
                   </div>
-                </div>)}
+                ))}
               </div>
             </div>
           )}
@@ -1996,470 +2118,477 @@ export function ModelsScreen({
       )}
 
       {/* Catalog tab */}
-      {activeKind !== 'storage' && activeKind !== 'embedding' && (activeKind !== 'video' || isPro) && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Filter bar */}
-          <div className="model-filter-bar flex shrink-0 flex-wrap items-center gap-2">
-            {searchEnabled && (
-              <InputGroup data-focus-surface="models-search" className="w-52 rounded-lg">
-                <InputGroupAddon>
-                  <IconSearch className="h-3 w-3 shrink-0 text-neutral-600" aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search models…"
-                  className="text-sm"
-                />
-                {searching && (
-                  <InputGroupAddon align="inline-end">
-                    <IconLoader2 className="h-3 w-3 animate-spin text-neutral-600" />
+      {activeKind !== 'storage' &&
+        activeKind !== 'embedding' &&
+        (activeKind !== 'video' || isPro) && (
+          <div className="flex min-h-0 flex-1 flex-col">
+            {/* Filter bar */}
+            <div className="model-filter-bar flex shrink-0 flex-wrap items-center gap-2">
+              {searchEnabled && (
+                <InputGroup data-focus-surface="models-search" className="w-52 rounded-lg">
+                  <InputGroupAddon>
+                    <IconSearch className="h-3 w-3 shrink-0 text-neutral-600" aria-hidden="true" />
                   </InputGroupAddon>
-                )}
-              </InputGroup>
-            )}
-            <Sel
-              value={filterState.source}
-              onChange={(v) =>
-                setFilterState((s) => ({ ...s, source: v as FilterState['source'] }))
-              }
-              allLabel="All sources"
-              options={CREDIBILITY_OPTIONS}
-            />
-            <Sel
-              value={filterState.sort}
-              onChange={(v) => setFilterState((s) => ({ ...s, sort: v as FilterState['sort'] }))}
-              options={SORT_OPTIONS}
-              prefix="Sort: "
-            />
-            <Segmented
-              label="Fits in memory"
-              size="sm"
-              tone="quiet"
-              value={sizeBucket === null ? 'any' : String(sizeBucket)}
-              onValueChange={(id) => setSizeBucket(id === 'any' ? null : Number(id))}
-              options={[
-                { id: 'any', label: 'Any' },
-                ...(SIZE_BUCKETS as readonly number[]).map((b) => ({
-                  id: String(b),
-                  label: `≤${b}GB`
-                }))
-              ]}
-            />
-            {(activeKind === 'text' || activeKind === 'vision') && (
-              <span title="Uploads with their safety training removed (abliterated, uncensored, heretic). Off Grid never picks or recommends them.">
-                <Segmented
-                  label="Safety"
-                  size="sm"
-                  tone="quiet"
-                  value={uncensoredOnly ? 'uncensored' : 'any'}
-                  onValueChange={(id) => selectUncensored(id === 'uncensored')}
-                  options={[
-                    { id: 'any', label: 'Any' },
-                    { id: 'uncensored', label: 'Uncensored' }
-                  ]}
-                />
-              </span>
-            )}
-            {filtersNarrowing && (
-              <IconTip label="Clear filters">
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label="Clear filters"
-                  onClick={clearFilters}
-                  className="text-neutral-500 hover:text-emerald-500"
-                >
-                  <IconX className="h-3 w-3" />
-                </Button>
-              </IconTip>
-            )}
-            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-              <div className="model-secondary-text flex flex-wrap items-center gap-x-3 text-[13px]">
-                {gpuSummary && (
-                  <span title={`Total VRAM across this machine's GPUs:\n${gpuCardLines}`}>
-                    {gpuSummary}
-                  </span>
-                )}
-                <span>
-                  <AnimatedNumber
-                    value={searchingMode ? displayed.length : displayedCatalog.length}
-                  />{' '}
-                  models
-                </span>
-              </div>
+                  <InputGroupInput
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search models…"
+                    className="text-sm"
+                  />
+                  {searching && (
+                    <InputGroupAddon align="inline-end">
+                      <IconLoader2 className="h-3 w-3 animate-spin text-neutral-600" />
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+              )}
+              <Sel
+                value={filterState.source}
+                onChange={(v) =>
+                  setFilterState((s) => ({ ...s, source: v as FilterState['source'] }))
+                }
+                allLabel="All sources"
+                options={CREDIBILITY_OPTIONS}
+              />
+              <Sel
+                value={filterState.sort}
+                onChange={(v) => setFilterState((s) => ({ ...s, sort: v as FilterState['sort'] }))}
+                options={SORT_OPTIONS}
+                prefix="Sort: "
+              />
               <Segmented
-                label="Layout"
+                label="Fits in memory"
                 size="sm"
                 tone="quiet"
-                value={view}
-                onValueChange={setView}
+                value={sizeBucket === null ? 'any' : String(sizeBucket)}
+                onValueChange={(id) => setSizeBucket(id === 'any' ? null : Number(id))}
                 options={[
-                  { id: 'grid', label: 'Grid view', icon: <IconLayoutGrid className="h-3 w-3" /> },
-                  { id: 'list', label: 'List view', icon: <IconList className="h-3 w-3" /> }
+                  { id: 'any', label: 'Any' },
+                  ...(SIZE_BUCKETS as readonly number[]).map((b) => ({
+                    id: String(b),
+                    label: `≤${b}GB`
+                  }))
                 ]}
               />
-            </div>
-          </div>
-
-          {uncensoredActive && (
-            <p className="shrink-0 border-b border-amber-500/20 bg-amber-500/[0.04] px-2 py-1 text-[10px] leading-snug text-amber-200/80">
-              Uncensored uploads have had their safety training removed. Off Grid never picks or
-              recommends them, and their answers can be unsafe or explicit.
-            </p>
-          )}
-
-          {/* Use-case chips (text only, browse mode) */}
-          {activeKind === 'text' && !searchingMode && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-1.5">
-              <Segmented
-                label="Use case"
-                size="sm"
-                value={useCase}
-                onValueChange={setUseCase}
-                options={USE_CASES.map((u) => ({ id: u.id, label: u.label }))}
-              />
-              <AnimatePresence mode="wait" initial={false}>
-                {useCase !== 'all' && (
-                  <motion.span
-                    key={useCase}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                    className="ml-2 text-[9px] text-neutral-600"
-                  >
-                    {USE_CASES.find((u) => u.id === useCase)?.blurb}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-
-          {/* Capability-tag chips (all tabs, browse mode) — Light / Photoreal / Fast /
-              Anime … A chip narrows the list to models carrying every selected tag. */}
-          {!searchingMode && availableTags.length > 0 && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-1.5">
-              {/* One hover light glides from chip to chip (the collections chapter's rows). */}
-              <AnimatedBackground
-                enableHover={hoverMotion}
-                className="rounded-full bg-[rgb(var(--og-rgb-text)/0.06)]"
-                transition={{ type: 'spring', bounce: 0.1, duration: 0.35 }}
-              >
-                {availableTags.map((t) => (
-                  <button
-                    key={t}
-                    data-id={t}
-                    aria-pressed={selectedTags.includes(t)}
-                    onClick={() => setSelectedTags((cur) => toggleTag(cur, t))}
-                    className={`rounded-full border px-2 py-0.5 text-[9px] uppercase tracking-wide transition-[color,border-color,transform] duration-150 active:scale-95 ${
-                      selectedTags.includes(t)
-                        ? 'border-primary/60 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </AnimatedBackground>
-              {selectedTags.length > 0 && (
-                <IconTip label="clear">
+              {(activeKind === 'text' || activeKind === 'vision') && (
+                <span title="Uploads with their safety training removed (abliterated, uncensored, heretic). Off Grid never picks or recommends them.">
+                  <Segmented
+                    label="Safety"
+                    size="sm"
+                    tone="quiet"
+                    value={uncensoredOnly ? 'uncensored' : 'any'}
+                    onValueChange={(id) => selectUncensored(id === 'uncensored')}
+                    options={[
+                      { id: 'any', label: 'Any' },
+                      { id: 'uncensored', label: 'Uncensored' }
+                    ]}
+                  />
+                </span>
+              )}
+              {filtersNarrowing && (
+                <IconTip label="Clear filters">
                   <Button
                     size="icon-xs"
                     variant="ghost"
-                    aria-label="clear"
-                    onClick={() => setSelectedTags([])}
-                    className="ml-1 text-neutral-600 hover:text-neutral-400"
+                    aria-label="Clear filters"
+                    onClick={clearFilters}
+                    className="text-neutral-500 hover:text-emerald-500"
                   >
                     <IconX className="h-3 w-3" />
                   </Button>
                 </IconTip>
               )}
+              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+                <div className="model-secondary-text flex flex-wrap items-center gap-x-3 text-[13px]">
+                  {gpuSummary && (
+                    <span title={`Total VRAM across this machine's GPUs:\n${gpuCardLines}`}>
+                      {gpuSummary}
+                    </span>
+                  )}
+                  <span>
+                    <AnimatedNumber
+                      value={searchingMode ? displayed.length : displayedCatalog.length}
+                    />{' '}
+                    models
+                  </span>
+                </div>
+                <Segmented
+                  label="Layout"
+                  size="sm"
+                  tone="quiet"
+                  value={view}
+                  onValueChange={setView}
+                  options={[
+                    {
+                      id: 'grid',
+                      label: 'Grid view',
+                      icon: <IconLayoutGrid className="h-3 w-3" />
+                    },
+                    { id: 'list', label: 'List view', icon: <IconList className="h-3 w-3" /> }
+                  ]}
+                />
+              </div>
             </div>
-          )}
 
-          <AnimatePresence initial={false}>
-            {ready && (
-              <motion.div
-                key="ready"
-                {...RISE}
-                role="status"
-                className="flex shrink-0 items-center gap-2 border-b border-green-500/20 bg-green-500/10 px-3 py-1.5 text-[10px] text-green-300"
-              >
-                <IconCircleCheck className="h-3.5 w-3.5 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{ready.name} is ready.</span>
-                {ready.chat && (
-                  <Button size="xs" onClick={openChat}>
-                    Chat now
-                  </Button>
-                )}
-                <IconTip label="Dismiss">
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="Dismiss"
-                    onClick={() => setReady(null)}
-                    className="text-green-300/70 hover:text-green-200"
-                  >
-                    <IconX className="h-3 w-3" />
-                  </Button>
-                </IconTip>
-              </motion.div>
+            {uncensoredActive && (
+              <p className="shrink-0 border-b border-amber-500/20 bg-amber-500/[0.04] px-2 py-1 text-[10px] leading-snug text-amber-200/80">
+                Uncensored uploads have had their safety training removed. Off Grid never picks or
+                recommends them, and their answers can be unsafe or explicit.
+              </p>
             )}
-          </AnimatePresence>
-          {switchError && (
-            <div className="shrink-0 border-b border-red-500/20 bg-red-500/10 px-3 py-1.5 text-[10px] text-red-300">
-              {switchError}
-            </div>
-          )}
 
-          {/* Model grid */}
-          <div className="flex-1 overflow-y-auto">
-            {searchingMode ? (
-              <>
-                <AnimatePresence initial={false}>
-                  {displayed.length === 0 && !searching && (
-                    <motion.div key="no-results" {...RISE}>
-                      <Empty className="py-10 md:py-10">
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <IconSearch />
-                          </EmptyMedia>
-                          <EmptyTitle className="text-[15px] font-normal">No results</EmptyTitle>
-                          <EmptyDescription className="text-xs">
-                            No results for &quot;{query}&quot;.
-                          </EmptyDescription>
-                        </EmptyHeader>
-                        <EmptyContent>
-                          <Button size="sm" variant="outline" onClick={() => setQuery('')}>
-                            Clear search
-                          </Button>
-                        </EmptyContent>
-                      </Empty>
-                    </motion.div>
+            {/* Use-case chips (text only, browse mode) */}
+            {activeKind === 'text' && !searchingMode && (
+              <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-1.5">
+                <Segmented
+                  label="Use case"
+                  size="sm"
+                  value={useCase}
+                  onValueChange={setUseCase}
+                  options={USE_CASES.map((u) => ({ id: u.id, label: u.label }))}
+                />
+                <AnimatePresence mode="wait" initial={false}>
+                  {useCase !== 'all' && (
+                    <motion.span
+                      key={useCase}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                      className="ml-2 text-[9px] text-neutral-600"
+                    >
+                      {USE_CASES.find((u) => u.id === useCase)?.blurb}
+                    </motion.span>
                   )}
                 </AnimatePresence>
-                {renderCollection(
-                  'Matching models',
-                  displayed
-                    .filter((r) => list.some((model) => model.id === r.id))
-                    .map((r) => renderCard(list.find((model) => model.id === r.id)!)),
-                  GRID,
-                  'py-3'
-                )}
-                {displayed.some((r) => !list.some((model) => model.id === r.id)) && (
-                  <Section label="More from Hugging Face" className="pt-4">
-                    {renderCollection(
-                      'More from Hugging Face',
-                      displayed
-                        .filter((r) => !list.some((model) => model.id === r.id))
-                        .map((r) =>
-                          renderCard(
-                            {
-                              id: r.id,
-                              name: r.name,
-                              kind: activeKind as ModelKind,
-                              org: r.org,
-                              files: [],
-                              params: r.params ?? undefined,
-                              credibility: r.credibility,
-                              activeParams: r.activeParams,
-                              variants: r.variants,
-                              hasMtp: r.hasMtp,
-                              newer: r.newer
-                            },
-                            true
-                          )
-                        ),
-                      SECTION_GRID
-                    )}
-                  </Section>
-                )}
-              </>
-            ) : (
-              (() => {
-                if (!catalogLoaded) {
-                  // The catalog draws its own shape while it arrives, never a false "no match".
-                  return (
-                    <div
-                      aria-busy="true"
-                      aria-label="Loading models"
-                      className="model-card-grid pt-6"
+              </div>
+            )}
+
+            {/* Capability-tag chips (all tabs, browse mode) — Light / Photoreal / Fast /
+              Anime … A chip narrows the list to models carrying every selected tag. */}
+            {!searchingMode && availableTags.length > 0 && (
+              <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-1.5">
+                {/* One hover light glides from chip to chip (the collections chapter's rows). */}
+                <AnimatedBackground
+                  enableHover={hoverMotion}
+                  className="rounded-full bg-[rgb(var(--og-rgb-text)/0.06)]"
+                  transition={{ type: 'spring', bounce: 0.1, duration: 0.35 }}
+                >
+                  {availableTags.map((t) => (
+                    <button
+                      key={t}
+                      data-id={t}
+                      aria-pressed={selectedTags.includes(t)}
+                      onClick={() => setSelectedTags((cur) => toggleTag(cur, t))}
+                      className={`rounded-full border px-2 py-0.5 text-[9px] uppercase tracking-wide transition-[color,border-color,transform] duration-150 active:scale-95 ${
+                        selectedTags.includes(t)
+                          ? 'border-primary/60 text-primary'
+                          : 'border-border text-muted-foreground hover:text-foreground'
+                      }`}
                     >
-                      {[0, 1, 2, 3, 4, 5].map((card) => (
-                        <div key={card} className="space-y-3 rounded-2xl p-3">
-                          <Skeleton className="h-3" style={{ width: `${62 - card * 5}%` }} />
-                          <Skeleton className="h-2.5 w-2/5" />
-                          <div className="flex items-center justify-between pt-3">
-                            <Skeleton className="h-6 w-20 rounded-md" />
-                            <Skeleton className="h-2.5 w-10" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                }
-                if (displayedCatalog.length === 0) {
-                  return (
-                    <motion.div key="no-match" {...RISE}>
-                      <Empty className="py-10 md:py-10">
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <IconSearch />
-                          </EmptyMedia>
-                          <EmptyTitle className="text-[15px] font-normal">
-                            No matching models
-                          </EmptyTitle>
-                          <EmptyDescription className="text-xs">
-                            No models match the current filters.
-                          </EmptyDescription>
-                        </EmptyHeader>
-                        {filtersNarrowing && (
+                      {t}
+                    </button>
+                  ))}
+                </AnimatedBackground>
+                {selectedTags.length > 0 && (
+                  <IconTip label="clear">
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label="clear"
+                      onClick={() => setSelectedTags([])}
+                      className="ml-1 text-neutral-600 hover:text-neutral-400"
+                    >
+                      <IconX className="h-3 w-3" />
+                    </Button>
+                  </IconTip>
+                )}
+              </div>
+            )}
+
+            <AnimatePresence initial={false}>
+              {ready && (
+                <motion.div
+                  key="ready"
+                  {...RISE}
+                  role="status"
+                  className="flex shrink-0 items-center gap-2 border-b border-green-500/20 bg-green-500/10 px-3 py-1.5 text-[10px] text-green-300"
+                >
+                  <IconCircleCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{ready.name} is ready.</span>
+                  {ready.chat && (
+                    <Button size="xs" onClick={openChat}>
+                      Chat now
+                    </Button>
+                  )}
+                  <IconTip label="Dismiss">
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label="Dismiss"
+                      onClick={() => setReady(null)}
+                      className="text-green-300/70 hover:text-green-200"
+                    >
+                      <IconX className="h-3 w-3" />
+                    </Button>
+                  </IconTip>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {switchError && (
+              <div className="shrink-0 border-b border-red-500/20 bg-red-500/10 px-3 py-1.5 text-[10px] text-red-300">
+                {switchError}
+              </div>
+            )}
+
+            {/* Model grid */}
+            <div className="flex-1 overflow-y-auto">
+              {searchingMode ? (
+                <>
+                  <AnimatePresence initial={false}>
+                    {displayed.length === 0 && !searching && (
+                      <motion.div key="no-results" {...RISE}>
+                        <Empty className="py-10 md:py-10">
+                          <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                              <IconSearch />
+                            </EmptyMedia>
+                            <EmptyTitle className="text-[15px] font-normal">No results</EmptyTitle>
+                            <EmptyDescription className="text-xs">
+                              No results for &quot;{query}&quot;.
+                            </EmptyDescription>
+                          </EmptyHeader>
                           <EmptyContent>
-                            <Button size="sm" variant="outline" onClick={clearFilters}>
-                              Clear filters
+                            <Button size="sm" variant="outline" onClick={() => setQuery('')}>
+                              Clear search
                             </Button>
                           </EmptyContent>
-                        )}
-                      </Empty>
-                    </motion.div>
-                  )
-                }
-                // One group of cards, the same rows on every tab: on this device, remote (a saved
-                // server's models), available to download, coming soon. `group` names the lists
-                // when a tab shows more than one group.
-                const cardRows = (all: ModelEntry[], group?: string): React.ReactNode => {
-                  // A pick shows once, in the picks row.
-                  const models = showPicks ? all.filter((m) => !isPick(m)) : all
-                  const installedModels = models.filter(
-                    (m) => installed.includes(m.id) && m.availability !== 'coming_soon'
-                  )
-                  const localModels = installedModels.filter((m) => !m.remoteServerId)
-                  const remoteModels = installedModels.filter((m) => m.remoteServerId)
-                  // A model a newer one replaces stays usable once installed, but is no longer offered.
-                  const downloadable = models.filter(
-                    (m) =>
-                      !installed.includes(m.id) &&
-                      m.availability !== 'coming_soon' &&
-                      !m.supersededBy
-                  )
-                  const tooBig = downloadable.filter((m) => ramTier(m) === 'wontFit')
-                  const availableModels = showTooBig
-                    ? downloadable
-                    : downloadable.filter((m) => ramTier(m) !== 'wontFit')
-                  const comingSoonModels = models.filter((m) => m.availability === 'coming_soon')
-                  const rows: Array<[string, string, ModelEntry[]]> = [
-                    [
-                      'On this device',
-                      group ? `${group} on this device` : 'Models on this device',
-                      localModels
-                    ],
-                    [
-                      'Remote',
-                      group ? `Remote ${group.toLowerCase()}` : 'Remote models',
-                      remoteModels
-                    ],
-                    [
-                      'Available to download',
-                      group ? `${group} available to download` : 'Models available to download',
-                      availableModels
-                    ],
-                    [
-                      'Coming soon',
-                      group ? `${group} coming soon` : 'Computer Use models coming soon',
-                      comingSoonModels
-                    ]
-                  ]
-                  const sections = rows.map(([heading, label, list]) => {
-                    if (list.length === 0) return null
-                    const collection = renderCollection(
-                      label,
-                      list.map((m) => renderCard(m)),
-                      SECTION_GRID
-                    )
-                    return (
-                      <Section
-                        key={label}
-                        label={group ? label : heading}
-                        className="pt-6 first:pt-4"
-                      >
-                        {collection}
-                      </Section>
-                    )
-                  })
-                  return (
-                    <>
-                      {sections}
-                      {tooBig.length > 0 && (
-                        <div className="pt-4">
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => setShowTooBig((shown) => !shown)}
-                            className="text-[10px] text-neutral-500"
-                          >
-                            {showTooBig
-                              ? `Hide models too big for this ${deviceNoun()}`
-                              : `Show ${tooBig.length} more, too big for this ${deviceNoun()}`}
-                          </Button>
-                        </div>
-                      )}
-                    </>
-                  )
-                }
-                if (activeKind !== 'computer_use')
-                  return (
-                    <>
-                      {showPicks && (
-                        <Section
-                          label={`For this ${deviceNoun()}`}
-                          description={
-                            picksUseGpu && chatGpuGb
-                              ? `Based on ${chatGpuGb.toFixed(1)} GB of selected GPU memory.`
-                              : undefined
-                          }
-                          className={`ogad-model-recommendations mt-4 ${view === 'list' ? 'model-recommendations-list' : ''}`}
-                        >
-                          {renderCollection(
-                            `Picks for this ${deviceNoun()}`,
-                            picks.map(({ label, model }) =>
-                              renderCard(
-                                displayedModels.find((m) => (m.quantOf ?? m.id) === model.id) ?? model,
-                                false,
-                                label
-                              )
-                            ),
-                            'model-card-grid model-card-grid-picks'
-                          )}
-                        </Section>
-                      )}
-                      {cardRows(displayedModels)}
-                    </>
-                  )
-                // Tasks: grounding specialists and decision models are different jobs, run side by
-                // side, so they are listed apart.
-                const groups: Array<[string, ModelEntry[]]> = [
-                  ['Grounding specialists', displayedModels.filter((m) => !isDecisionModel(m))],
-                  ['Decision models', displayedModels.filter((m) => isDecisionModel(m))]
-                ]
-                return (
-                  <>
-                    {groups.map(([group, models]) =>
-                      models.length > 0 ? (
-                        // One heading per group: each row's label already names the job
-                        // ("Grounding specialists on this device"), so no title above it.
-                        <section key={group} aria-label={group}>
-                          {cardRows(models, group)}
-                        </section>
-                      ) : null
+                        </Empty>
+                      </motion.div>
                     )}
-                  </>
-                )
-              })()
-            )}
+                  </AnimatePresence>
+                  {renderCollection(
+                    'Matching models',
+                    displayed
+                      .filter((r) => list.some((model) => model.id === r.id))
+                      .map((r) => renderCard(list.find((model) => model.id === r.id)!)),
+                    GRID,
+                    'py-3'
+                  )}
+                  {displayed.some((r) => !list.some((model) => model.id === r.id)) && (
+                    <Section label="More from Hugging Face" className="pt-4">
+                      {renderCollection(
+                        'More from Hugging Face',
+                        displayed
+                          .filter((r) => !list.some((model) => model.id === r.id))
+                          .map((r) =>
+                            renderCard(
+                              {
+                                id: r.id,
+                                name: r.name,
+                                kind: activeKind as ModelKind,
+                                org: r.org,
+                                files: [],
+                                params: r.params ?? undefined,
+                                credibility: r.credibility,
+                                activeParams: r.activeParams,
+                                variants: r.variants,
+                                hasMtp: r.hasMtp,
+                                newer: r.newer
+                              },
+                              true
+                            )
+                          ),
+                        SECTION_GRID
+                      )}
+                    </Section>
+                  )}
+                </>
+              ) : (
+                (() => {
+                  if (!catalogLoaded) {
+                    // The catalog draws its own shape while it arrives, never a false "no match".
+                    return (
+                      <div
+                        aria-busy="true"
+                        aria-label="Loading models"
+                        className="model-card-grid pt-6"
+                      >
+                        {[0, 1, 2, 3, 4, 5].map((card) => (
+                          <div key={card} className="space-y-3 rounded-2xl p-3">
+                            <Skeleton className="h-3" style={{ width: `${62 - card * 5}%` }} />
+                            <Skeleton className="h-2.5 w-2/5" />
+                            <div className="flex items-center justify-between pt-3">
+                              <Skeleton className="h-6 w-20 rounded-md" />
+                              <Skeleton className="h-2.5 w-10" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  }
+                  if (displayedCatalog.length === 0) {
+                    return (
+                      <motion.div key="no-match" {...RISE}>
+                        <Empty className="py-10 md:py-10">
+                          <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                              <IconSearch />
+                            </EmptyMedia>
+                            <EmptyTitle className="text-[15px] font-normal">
+                              No matching models
+                            </EmptyTitle>
+                            <EmptyDescription className="text-xs">
+                              No models match the current filters.
+                            </EmptyDescription>
+                          </EmptyHeader>
+                          {filtersNarrowing && (
+                            <EmptyContent>
+                              <Button size="sm" variant="outline" onClick={clearFilters}>
+                                Clear filters
+                              </Button>
+                            </EmptyContent>
+                          )}
+                        </Empty>
+                      </motion.div>
+                    )
+                  }
+                  // One group of cards, the same rows on every tab: on this device, remote (a saved
+                  // server's models), available to download, coming soon. `group` names the lists
+                  // when a tab shows more than one group.
+                  const cardRows = (all: ModelEntry[], group?: string): React.ReactNode => {
+                    // A pick shows once, in the picks row.
+                    const models = showPicks ? all.filter((m) => !isPick(m)) : all
+                    const installedModels = models.filter(
+                      (m) => installed.includes(m.id) && m.availability !== 'coming_soon'
+                    )
+                    const localModels = installedModels.filter((m) => !m.remoteServerId)
+                    const remoteModels = installedModels.filter((m) => m.remoteServerId)
+                    // A model a newer one replaces stays usable once installed, but is no longer offered.
+                    const downloadable = models.filter(
+                      (m) =>
+                        !installed.includes(m.id) &&
+                        m.availability !== 'coming_soon' &&
+                        !m.supersededBy
+                    )
+                    const tooBig = downloadable.filter((m) => ramTier(m) === 'wontFit')
+                    const availableModels = showTooBig
+                      ? downloadable
+                      : downloadable.filter((m) => ramTier(m) !== 'wontFit')
+                    const comingSoonModels = models.filter((m) => m.availability === 'coming_soon')
+                    const rows: Array<[string, string, ModelEntry[]]> = [
+                      [
+                        'On this device',
+                        group ? `${group} on this device` : 'Models on this device',
+                        localModels
+                      ],
+                      [
+                        'Remote',
+                        group ? `Remote ${group.toLowerCase()}` : 'Remote models',
+                        remoteModels
+                      ],
+                      [
+                        'Available to download',
+                        group ? `${group} available to download` : 'Models available to download',
+                        availableModels
+                      ],
+                      [
+                        'Coming soon',
+                        group ? `${group} coming soon` : 'Computer Use models coming soon',
+                        comingSoonModels
+                      ]
+                    ]
+                    const sections = rows.map(([heading, label, list]) => {
+                      if (list.length === 0) return null
+                      const collection = renderCollection(
+                        label,
+                        list.map((m) => renderCard(m)),
+                        SECTION_GRID
+                      )
+                      return (
+                        <Section
+                          key={label}
+                          label={group ? label : heading}
+                          className="pt-6 first:pt-4"
+                        >
+                          {collection}
+                        </Section>
+                      )
+                    })
+                    return (
+                      <>
+                        {sections}
+                        {tooBig.length > 0 && (
+                          <div className="pt-4">
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() => setShowTooBig((shown) => !shown)}
+                              className="text-[10px] text-neutral-500"
+                            >
+                              {showTooBig
+                                ? `Hide models too big for this ${deviceNoun()}`
+                                : `Show ${tooBig.length} more, too big for this ${deviceNoun()}`}
+                            </Button>
+                          </div>
+                        )}
+                      </>
+                    )
+                  }
+                  if (activeKind !== 'computer_use')
+                    return (
+                      <>
+                        {showPicks && (
+                          <Section
+                            label={`For this ${deviceNoun()}`}
+                            description={
+                              picksUseGpu && chatGpuGb
+                                ? `Based on ${chatGpuGb.toFixed(1)} GB of selected GPU memory.`
+                                : undefined
+                            }
+                            className={`ogad-model-recommendations mt-4 ${view === 'list' ? 'model-recommendations-list' : ''}`}
+                          >
+                            {renderCollection(
+                              `Picks for this ${deviceNoun()}`,
+                              picks.map(({ label, model }) =>
+                                renderCard(
+                                  displayedModels.find((m) => (m.quantOf ?? m.id) === model.id) ??
+                                    model,
+                                  false,
+                                  label
+                                )
+                              ),
+                              'model-card-grid model-card-grid-picks'
+                            )}
+                          </Section>
+                        )}
+                        {cardRows(displayedModels)}
+                      </>
+                    )
+                  // Tasks: grounding specialists and decision models are different jobs, run side by
+                  // side, so they are listed apart.
+                  const groups: Array<[string, ModelEntry[]]> = [
+                    ['Grounding specialists', displayedModels.filter((m) => !isDecisionModel(m))],
+                    ['Decision models', displayedModels.filter((m) => isDecisionModel(m))]
+                  ]
+                  return (
+                    <>
+                      {groups.map(([group, models]) =>
+                        models.length > 0 ? (
+                          // One heading per group: each row's label already names the job
+                          // ("Grounding specialists on this device"), so no title above it.
+                          <section key={group} aria-label={group}>
+                            {cardRows(models, group)}
+                          </section>
+                        ) : null
+                      )}
+                    </>
+                  )
+                })()
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* Detail slide-over */}
       <AnimatePresence>
@@ -2484,7 +2613,10 @@ export function ModelsScreen({
               ['Source', m.org || (isLocal ? 'Imported' : '—')],
               ['Parameters', m.params ? formatParams(m.params) : null],
               ['Released', fmtReleaseDate(m.releaseDate) || null],
-              ['Runs', ramGb && bytes > 0 ? fitLabel(catalogFitTier(bytes / 1e9, ramGb, m.minRamGb)) : null],
+              [
+                'Runs',
+                ramGb && bytes > 0 ? fitLabel(catalogFitTier(bytes / 1e9, ramGb, m.minRamGb)) : null
+              ],
               ['Download', sizeLine(m)]
             ]
             return (
@@ -2508,7 +2640,9 @@ export function ModelsScreen({
                         {quantChoices ? quantChoices[0]!.name : m.name}
                       </h2>
                       {pickLabel && pickChip(pickLabel)}
-                      <span className="flex items-center gap-1"><ModelCapabilityIcons model={m} /></span>
+                      <span className="flex items-center gap-1">
+                        <ModelCapabilityIcons model={m} />
+                      </span>
                     </div>
                   </div>
                   <IconTip label="Close">
@@ -2530,9 +2664,7 @@ export function ModelsScreen({
                   )}
                   {comingSoon && (
                     <div className="mt-3 rounded border border-amber-400/30 bg-amber-400/5 px-3 py-2">
-                      <p className="text-xs font-medium text-amber-400">
-                        Coming soon
-                      </p>
+                      <p className="text-xs font-medium text-amber-400">Coming soon</p>
                       <p className="mt-1 text-[13px] leading-5 text-neutral-300">
                         {m.availabilityNote ?? 'Support is still being prepared and tested.'}
                       </p>
@@ -2541,102 +2673,102 @@ export function ModelsScreen({
                   {/* The one next step for this model, beside its facts rather than at the foot of an
                       empty panel. */}
                   <div className="mt-3 flex items-center gap-2">
-                  {comingSoon ? (
-                    <span className="text-xs text-neutral-500">
-                      Download and Use unlock after support is fully tested.
-                    </span>
-                  ) : active ? (
-                    <span className="flex items-center gap-1 text-xs text-green-500">
-                      <IconCircleCheck className="h-4 w-4" /> Active
-                    </span>
-                  ) : isInstalled ? (
-                    <>
+                    {comingSoon ? (
+                      <span className="text-xs text-neutral-500">
+                        Download and Use unlock after support is fully tested.
+                      </span>
+                    ) : active ? (
+                      <span className="flex items-center gap-1 text-xs text-green-500">
+                        <IconCircleCheck className="h-4 w-4" /> Active
+                      </span>
+                    ) : isInstalled ? (
+                      <>
+                        <button
+                          onClick={() => {
+                            void activateModel(m.id)
+                            closeDetail()
+                          }}
+                          disabled={!!switching}
+                          className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-50"
+                        >
+                          Use this model
+                        </button>
+                        {!m.id.startsWith('external:') && (
+                          <IconTip label="Delete">
+                            <Button
+                              size="icon-sm"
+                              variant="outline"
+                              aria-label="Delete"
+                              onClick={() => {
+                                void removeModel(m.id, m.name)
+                                closeDetail()
+                              }}
+                              className="border-neutral-800 text-neutral-500 hover:border-red-500/60 hover:text-red-400"
+                            >
+                              <IconTrash className="h-3.5 w-3.5" />
+                            </Button>
+                          </IconTip>
+                        )}
+                      </>
+                    ) : downloading ? (
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <div className="flex items-center gap-2">
+                          {downloadStatus}
+                          <IconTip label="Cancel">
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label="Cancel"
+                              onClick={() => cancelDownload(m.id)}
+                              className="text-neutral-400 hover:text-red-400"
+                            >
+                              <IconX className="h-3.5 w-3.5" />
+                            </Button>
+                          </IconTip>
+                        </div>
+                        {downloadBar}
+                      </div>
+                    ) : prog?.status === 'failed' ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        {downloadStatus}
+                        <button
+                          onClick={() => retryDownload(m.id)}
+                          className="flex shrink-0 items-center gap-1 rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
+                        >
+                          <IconRefresh className="h-3.5 w-3.5" /> Retry
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         onClick={() => {
-                          void activateModel(m.id)
+                          if (!models.some((catalogModel) => catalogModel.id === m.id)) {
+                            // A search result downloads its recommended size; the list above offers the rest.
+                            const recommended = detailFiles.find((file) =>
+                              detailFileGuidance.get(file.fileName)?.labels.includes('Recommended')
+                            )
+                            if (!recommended) return
+                            setChosenVariants((chosen) => ({
+                              ...chosen,
+                              [m.id]: recommended.fileName
+                            }))
+                            download(m.id, recommended.fileName)
+                          } else {
+                            download(m.id)
+                          }
                           closeDetail()
                         }}
-                        disabled={!!switching}
-                        className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-50"
-                      >
-                        Use this model
-                      </button>
-                      {!m.id.startsWith('external:') && (
-                        <IconTip label="Delete">
-                          <Button
-                            size="icon-sm"
-                            variant="outline"
-                            aria-label="Delete"
-                            onClick={() => {
-                              void removeModel(m.id, m.name)
-                              closeDetail()
-                            }}
-                            className="border-neutral-800 text-neutral-500 hover:border-red-500/60 hover:text-red-400"
-                          >
-                            <IconTrash className="h-3.5 w-3.5" />
-                          </Button>
-                        </IconTip>
-                      )}
-                    </>
-                  ) : downloading ? (
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="flex items-center gap-2">
-                        {downloadStatus}
-                        <IconTip label="Cancel">
-                          <Button
-                            size="icon-xs"
-                            variant="ghost"
-                            aria-label="Cancel"
-                            onClick={() => cancelDownload(m.id)}
-                            className="text-neutral-400 hover:text-red-400"
-                          >
-                            <IconX className="h-3.5 w-3.5" />
-                          </Button>
-                        </IconTip>
-                      </div>
-                      {downloadBar}
-                    </div>
-                  ) : prog?.status === 'failed' ? (
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      {downloadStatus}
-                      <button
-                        onClick={() => retryDownload(m.id)}
-                        className="flex shrink-0 items-center gap-1 rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
-                      >
-                        <IconRefresh className="h-3.5 w-3.5" /> Retry
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => {
-                        if (!models.some((catalogModel) => catalogModel.id === m.id)) {
-                          // A search result downloads its recommended size; the list above offers the rest.
-                          const recommended = detailFiles.find((file) =>
+                        disabled={
+                          !models.some((catalogModel) => catalogModel.id === m.id) &&
+                          !detailFiles.some((file) =>
                             detailFileGuidance.get(file.fileName)?.labels.includes('Recommended')
                           )
-                          if (!recommended) return
-                          setChosenVariants((chosen) => ({
-                            ...chosen,
-                            [m.id]: recommended.fileName
-                          }))
-                          download(m.id, recommended.fileName)
-                        } else {
-                          download(m.id)
                         }
-                        closeDetail()
-                      }}
-                      disabled={
-                        !models.some((catalogModel) => catalogModel.id === m.id) &&
-                        !detailFiles.some((file) =>
-                          detailFileGuidance.get(file.fileName)?.labels.includes('Recommended')
-                        )
-                      }
-                      className="flex items-center gap-1 rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
-                    >
-                      <IconDownload className="h-3.5 w-3.5" /> Download
-                    </button>
-                  )}
-                </div>
+                        className="flex items-center gap-1 rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
+                      >
+                        <IconDownload className="h-3.5 w-3.5" /> Download
+                      </button>
+                    )}
+                  </div>
                   {tags.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1">{tags.map(tagChip)}</div>
                   )}
@@ -2850,7 +2982,6 @@ export function ModelsScreen({
                       </section>
                     )}
                 </div>
-
               </SidePanel>
             )
           })()}

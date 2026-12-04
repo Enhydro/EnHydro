@@ -252,13 +252,14 @@ describe('fresh setup to first use', () => {
     installRuntimeBoundaries()
 
     vi.spyOn(os, 'totalmem').mockReturnValue(16e9)
-    const [{ llm }, setup, manager, { CATALOG, MODEL_KINDS }, { speechCapabilities }] = await Promise.all([
-      import('../llm'),
-      import('../setup'),
-      import('../models-manager'),
-      import('@offgrid/models'),
-      import('@offgrid/executorch-speech')
-    ])
+    const [{ llm }, setup, manager, { CATALOG, MODEL_KINDS }, { speechCapabilities }] =
+      await Promise.all([
+        import('../llm'),
+        import('../setup'),
+        import('../models-manager'),
+        import('@offgrid/models'),
+        import('@offgrid/executorch-speech')
+      ])
     const catalog = await manager.desktopCatalog()
 
     // This is the real settings owner. Fresh setup has no model to relaunch yet, so choosing a

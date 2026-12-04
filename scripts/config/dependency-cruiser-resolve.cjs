@@ -3,9 +3,7 @@
 module.exports = {
   resolve: {
     alias: {
-      'pdfjs-dist/build/pdf.worker.min.mjs$': require.resolve(
-        'pdfjs-dist/build/pdf.worker.min.mjs'
-      )
+      'pdfjs-dist/build/pdf.worker.min.mjs$': require.resolve('pdfjs-dist/build/pdf.worker.min.mjs')
     }
   }
 }

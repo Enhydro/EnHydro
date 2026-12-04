@@ -183,35 +183,84 @@ export default defineConfig(
   // Vite invalidates their consumers on helper changes; keep those API exports.
   {
     files: ['src/renderer/src/components/ArtifactCanvas.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['artifactSpeechModelName', 'parseArtifact'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        {
+          allowConstantExport: true,
+          allowExportNames: ['artifactSpeechModelName', 'parseArtifact']
+        }
+      ]
+    }
   },
   {
     files: ['src/renderer/src/components/MemoryChat/components/AssistantMessageActions.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['speechControlState'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        { allowConstantExport: true, allowExportNames: ['speechControlState'] }
+      ]
+    }
   },
   {
     files: ['src/renderer/src/components/MemoryChat/components/MessageContext.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['hasInlineMemorySources', 'openUnifiedContext'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        {
+          allowConstantExport: true,
+          allowExportNames: ['hasInlineMemorySources', 'openUnifiedContext']
+        }
+      ]
+    }
   },
   {
     files: ['src/renderer/src/components/MemoryChat/components/StylePresetPicker.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['ASK_EXAMPLES', 'ASK_EXAMPLES_PRO', 'IMAGE_EXAMPLES', 'STYLE_PRESETS'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        {
+          allowConstantExport: true,
+          allowExportNames: ['ASK_EXAMPLES', 'ASK_EXAMPLES_PRO', 'IMAGE_EXAMPLES', 'STYLE_PRESETS']
+        }
+      ]
+    }
   },
   {
     files: ['src/renderer/src/components/actions/ApprovalSetup.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['buildApprovalChatPrompt'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        { allowConstantExport: true, allowExportNames: ['buildApprovalChatPrompt'] }
+      ]
+    }
   },
   {
     files: ['src/renderer/src/components/ui/animated-modal.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['useModal', 'useOutsideClick'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        { allowConstantExport: true, allowExportNames: ['useModal', 'useOutsideClick'] }
+      ]
+    }
   },
   {
     files: ['src/renderer/src/components/ui/sidebar.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['useSidebar'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        { allowConstantExport: true, allowExportNames: ['useSidebar'] }
+      ]
+    }
   },
   {
     files: ['src/renderer/src/hooks/useReprocessing.tsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowConstantExport: true, allowExportNames: ['useReprocessing'] }] }
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        { allowConstantExport: true, allowExportNames: ['useReprocessing'] }
+      ]
+    }
   },
   eslintConfigPrettier
 )

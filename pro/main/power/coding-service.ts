@@ -9,8 +9,30 @@ import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
 const execFileAsync = promisify(execFile)
 
 const WORKSPACE_KEY = 'coding:workspace_root'
-const IGNORE_DIRS = new Set(['node_modules', '.git', 'dist', 'out', 'build', '.next', '.vite', 'coverage'])
-const CODE_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.rs', '.go', '.md', '.json', '.css'])
+const IGNORE_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'out',
+  'build',
+  '.next',
+  '.vite',
+  'coverage'
+])
+const CODE_EXTS = new Set([
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.py',
+  '.rs',
+  '.go',
+  '.md',
+  '.json',
+  '.css'
+])
 
 interface EditOperation {
   relPath: string
@@ -55,7 +77,8 @@ function walkWorkspaceFiles(root: string, maxFiles = 250): string[] {
 
 function extractSymbols(content: string): string[] {
   const symbols: string[] = []
-  const re = /^(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|const|def)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm
+  const re =
+    /^(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|const|def)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm
   for (const m of content.matchAll(re)) {
     if (m[1]) symbols.push(m[1])
     if (symbols.length >= 12) break
@@ -95,7 +118,10 @@ function makeSimpleDiff(relPath: string, before: string, after: string): string 
   return out.join('\n')
 }
 
-export function changePlan(plan: StoredEditPlan, apply: boolean): { ok: boolean; error?: string; appliedCount?: number; revertedCount?: number } {
+export function changePlan(
+  plan: StoredEditPlan,
+  apply: boolean
+): { ok: boolean; error?: string; appliedCount?: number; revertedCount?: number } {
   const completed: Array<{ file: string; existed: boolean; content: string }> = []
   try {
     for (const op of plan.operations) {
@@ -119,7 +145,9 @@ export function changePlan(plan: StoredEditPlan, apply: boolean): { ok: boolean;
       }
     }
     plan.applied = apply
-    return apply ? { ok: true, appliedCount: completed.length } : { ok: true, revertedCount: completed.length }
+    return apply
+      ? { ok: true, appliedCount: completed.length }
+      : { ok: true, revertedCount: completed.length }
   } catch (error) {
     const failures: string[] = []
     for (const previous of completed.reverse()) {
@@ -131,7 +159,10 @@ export function changePlan(plan: StoredEditPlan, apply: boolean): { ok: boolean;
       }
     }
     const reason = error instanceof Error ? error.message : 'Edit failed.'
-    return { ok: false, error: failures.length ? `${reason} Recovery failed for: ${failures.join(', ')}` : reason }
+    return {
+      ok: false,
+      error: failures.length ? `${reason} Recovery failed for: ${failures.join(', ')}` : reason
+    }
   }
 }
 
@@ -203,7 +234,10 @@ export function registerCodingService(api: ProMainApi): void {
       const target = m[2] ?? ''
       if (kind === 'git') {
         try {
-          const { stdout } = await execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 5000 })
+          const { stdout } = await execFileAsync('git', ['diff', '--stat'], {
+            cwd: root,
+            timeout: 5000
+          })
           mentions.push({ tag: m[0], kind: 'git', content: stdout.trim() || 'Clean working tree.' })
         } catch {
           mentions.push({ tag: m[0], kind: 'git', content: 'Git repository unavailable.' })
@@ -247,10 +281,7 @@ export function registerCodingService(api: ProMainApi): void {
         execFileAsync('git', ['status', '--short'], { cwd: root, timeout: 6000 }),
         execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 6000 })
       ])
-      const changedFiles = statusRes.stdout
-        .trim()
-        .split(/\r?\n/)
-        .filter(Boolean)
+      const changedFiles = statusRes.stdout.trim().split(/\r?\n/).filter(Boolean)
       const draftCommit =
         changedFiles.length === 0
           ? 'No uncommitted changes.'
@@ -273,7 +304,13 @@ export function registerCodingService(api: ProMainApi): void {
   api.registerIpcHandler('pro:coding:parse-errors', (_e, logText: unknown) => {
     const root = getWorkspace()
     const raw = String(logText ?? '')
-    const matches: Array<{ file: string; line: number; col: number; message: string; snippet: string }> = []
+    const matches: Array<{
+      file: string
+      line: number
+      col: number
+      message: string
+      snippet: string
+    }> = []
     const re = /([^\s(:]+\.[a-z]{1,4})[(:](\d+)[,:](\d+)\)?[:\s-]+(.+)/gi
     for (const m of raw.matchAll(re)) {
       const file = m[1]!
@@ -312,12 +349,17 @@ export function registerCodingService(api: ProMainApi): void {
       const ops: EditOperation[] = []
       const seen = new Set<string>()
       for (const ed of edits ?? []) {
-        if (typeof ed?.relPath !== 'string' || !ed.relPath.trim() || typeof ed.proposed !== 'string') {
+        if (
+          typeof ed?.relPath !== 'string' ||
+          !ed.relPath.trim() ||
+          typeof ed.proposed !== 'string'
+        ) {
           return { ok: false, error: 'Each edit needs a file path and proposed text.' }
         }
         const full = safeWorkspaceFile(root, ed.relPath)
         const key = process.platform === 'win32' ? full.toLowerCase() : full
-        if (seen.has(key)) return { ok: false, error: 'An edit plan cannot contain the same file twice.' }
+        if (seen.has(key))
+          return { ok: false, error: 'An edit plan cannot contain the same file twice.' }
         seen.add(key)
         const existed = fs.existsSync(full)
         const original = existed ? fs.readFileSync(full, 'utf8') : ''
@@ -358,7 +400,8 @@ export function registerCodingService(api: ProMainApi): void {
   // Repo architecture Mermaid diagrammer
   api.registerIpcHandler('pro:coding:diagram', () => {
     const root = getWorkspace()
-    if (!root || !fs.existsSync(root)) return { mermaid: 'flowchart LR\n  Workspace["Bind a folder to inspect architecture"]' }
+    if (!root || !fs.existsSync(root))
+      return { mermaid: 'flowchart LR\n  Workspace["Bind a folder to inspect architecture"]' }
     const files = walkWorkspaceFiles(root, 40)
     const edges: string[] = []
     const idOf = (p: string): string => `n_${p.replace(/[^a-zA-Z0-9]/g, '_')}`
@@ -384,7 +427,9 @@ export function registerCodingService(api: ProMainApi): void {
         // skip
       }
     }
-    const mermaid = ['flowchart LR', ...Array.from(nodes).slice(0, 25), ...edges.slice(0, 35)].join('\n')
+    const mermaid = ['flowchart LR', ...Array.from(nodes).slice(0, 25), ...edges.slice(0, 35)].join(
+      '\n'
+    )
     return { mermaid }
   })
 
@@ -411,7 +456,10 @@ export function registerCodingService(api: ProMainApi): void {
           const idx = lower.indexOf(terms[0]!)
           const snippet =
             idx >= 0
-              ? content.slice(Math.max(0, idx - 60), idx + 140).replace(/\s+/g, ' ').trim()
+              ? content
+                  .slice(Math.max(0, idx - 60), idx + 140)
+                  .replace(/\s+/g, ' ')
+                  .trim()
               : content.slice(0, 140).replace(/\s+/g, ' ').trim()
           hits.push({ path: rel, score, snippet })
         }

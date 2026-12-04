@@ -21,28 +21,31 @@ export function spokenText(text: string): string {
  * chars → 125 tokens, 317 → 310, 1050 → cut at 512). 300 leaves room for numbers and names that
  * phonemize long.
  */
-export const SPEECH_CHUNK_MAX_CHARS = 300;
+export const SPEECH_CHUNK_MAX_CHARS = 300
 
-const SENTENCE_END = /(?<=[.!?…]["'”’)\]]*)\s+|\n+/u;
-const CLAUSE_END = /(?<=[,;:—–])\s+/u;
+const SENTENCE_END = /(?<=[.!?…]["'”’)\]]*)\s+|\n+/u
+const CLAUSE_END = /(?<=[,;:—–])\s+/u
 
 /** Joins pieces with a space into runs of at most `max` characters; a longer piece stands alone. */
 function pack(max: number) {
   return (runs: string[], piece: string): string[] => {
-    const last = runs.at(-1);
-    if (last !== undefined && last.length + 1 + piece.length <= max) runs[runs.length - 1] = `${last} ${piece}`;
-    else runs.push(piece);
-    return runs;
-  };
+    const last = runs.at(-1)
+    if (last !== undefined && last.length + 1 + piece.length <= max)
+      runs[runs.length - 1] = `${last} ${piece}`
+    else runs.push(piece)
+    return runs
+  }
 }
 
 /** A sentence longer than `max`: cut at clause punctuation, then between words. */
 function splitLong(sentence: string, max: number): string[] {
-  if (sentence.length <= max) return [sentence];
+  if (sentence.length <= max) return [sentence]
   return sentence
     .split(CLAUSE_END)
-    .flatMap((clause) => (clause.length <= max ? [clause] : clause.split(/\s+/).reduce(pack(max), [])))
-    .reduce(pack(max), []);
+    .flatMap((clause) =>
+      clause.length <= max ? [clause] : clause.split(/\s+/).reduce(pack(max), [])
+    )
+    .reduce(pack(max), [])
 }
 
 /**
@@ -50,18 +53,18 @@ function splitLong(sentence: string, max: number): string[] {
  * first pass is what the listener waits for: measured 2026-10-15 in the live app, a 27-character
  * opening was ready in 0.64 s and a 130-character one in 2.7-3.0 s.
  */
-export const FIRST_SPEECH_PASS_MAX_CHARS = 100;
+export const FIRST_SPEECH_PASS_MAX_CHARS = 100
 
 /** The opening clauses of `sentence` up to `max` characters (at least one), and the rest. */
 function openingClauses(sentence: string, max: number): [string, string | undefined] {
-  const clauses = sentence.split(CLAUSE_END);
-  let opening = clauses[0]!;
-  let used = 1;
+  const clauses = sentence.split(CLAUSE_END)
+  let opening = clauses[0]!
+  let used = 1
   while (used < clauses.length && opening.length + 1 + clauses[used]!.length <= max) {
-    opening = `${opening} ${clauses[used]}`;
-    used++;
+    opening = `${opening} ${clauses[used]}`
+    used++
   }
-  return [opening, used < clauses.length ? clauses.slice(used).join(' ') : undefined];
+  return [opening, used < clauses.length ? clauses.slice(used).join(' ') : undefined]
 }
 
 /**
@@ -78,25 +81,26 @@ export function speechChunks(text: string, maxChars: number = SPEECH_CHUNK_MAX_C
   const [head, ...tail] = spokenText(text)
     .split(SENTENCE_END)
     .map((sentence) => sentence.trim())
-    .filter(Boolean);
-  if (head === undefined) return [];
+    .filter(Boolean)
+  if (head === undefined) return []
   const [opening, restOfHead] =
     head.length > FIRST_SPEECH_PASS_MAX_CHARS
       ? openingClauses(head, FIRST_SPEECH_PASS_MAX_CHARS)
-      : [head, undefined];
-  const passes = splitLong(opening, maxChars);
+      : [head, undefined]
+  const passes = splitLong(opening, maxChars)
   const pieces = [...(restOfHead ? [restOfHead] : []), ...tail].flatMap((piece) =>
     splitLong(piece, maxChars)
-  );
-  let open = false;
+  )
+  let open = false
   for (const piece of pieces) {
-    const last = passes.at(-1)!;
-    const limit = Math.min(maxChars, 2 * (passes.at(-2)?.length ?? last.length));
-    if (open && last.length + 1 + piece.length <= limit) passes[passes.length - 1] = `${last} ${piece}`;
+    const last = passes.at(-1)!
+    const limit = Math.min(maxChars, 2 * (passes.at(-2)?.length ?? last.length))
+    if (open && last.length + 1 + piece.length <= limit)
+      passes[passes.length - 1] = `${last} ${piece}`
     else {
-      passes.push(piece);
-      open = true;
+      passes.push(piece)
+      open = true
     }
   }
-  return passes;
+  return passes
 }

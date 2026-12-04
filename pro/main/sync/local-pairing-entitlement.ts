@@ -59,7 +59,10 @@ function signedBytes(grant: Grant): Buffer {
   )
 }
 
-function openInvitation(invitation: string, deviceId: string): {
+function openInvitation(
+  invitation: string,
+  deviceId: string
+): {
   entitlementId: string
   ownerId: string
   expiresAt: number
@@ -85,21 +88,30 @@ function openInvitation(invitation: string, deviceId: string): {
       !Number.isSafeInteger(grant.expiresAt) ||
       typeof grant.nonce !== 'string' ||
       !grant.nonce
-    ) throw new Error('Invalid invitation')
+    )
+      throw new Error('Invalid invitation')
     const key = createPublicKey(publicKey)
-    if (key.asymmetricKeyType !== 'ed25519' || !verify(
-      null,
-      signedBytes({
-        version: 1,
-        ownerId: grant.ownerId,
-        deviceId,
-        expiresAt: grant.expiresAt,
-        nonce: grant.nonce
-      }),
-      key,
-      Buffer.from(signature, 'base64url')
-    )) throw new Error('Invalid invitation signature')
-    return { entitlementId: createEntitlementId(publicKey), ownerId: grant.ownerId, expiresAt: grant.expiresAt }
+    if (
+      key.asymmetricKeyType !== 'ed25519' ||
+      !verify(
+        null,
+        signedBytes({
+          version: 1,
+          ownerId: grant.ownerId,
+          deviceId,
+          expiresAt: grant.expiresAt,
+          nonce: grant.nonce
+        }),
+        key,
+        Buffer.from(signature, 'base64url')
+      )
+    )
+      throw new Error('Invalid invitation signature')
+    return {
+      entitlementId: createEntitlementId(publicKey),
+      ownerId: grant.ownerId,
+      expiresAt: grant.expiresAt
+    }
   } catch {
     throw new PersonalMeshEntitlementError('registration_failed')
   }
@@ -120,7 +132,11 @@ export function createLocalPairingEntitlement(
   const pending = new Map<string, Transaction>()
 
   function ownerKey(owner: Owner): ReturnType<typeof createPrivateKey> {
-    if (!storage.canOwn()) throw new PersonalMeshEntitlementError('registration_failed', 'This installation cannot issue pairing invitations.')
+    if (!storage.canOwn())
+      throw new PersonalMeshEntitlementError(
+        'registration_failed',
+        'This installation cannot issue pairing invitations.'
+      )
     const key = createPrivateKey(storage.open(owner.sealedKey))
     if (key.asymmetricKeyType !== 'ed25519') {
       throw new PersonalMeshEntitlementError('secure_storage_unavailable')
@@ -131,7 +147,10 @@ export function createLocalPairingEntitlement(
   function ownerState(): Owner {
     const account = storage.read()
     if (account?.kind !== 'owner') {
-      throw new PersonalMeshEntitlementError('registration_failed', 'This installation cannot issue pairing invitations.')
+      throw new PersonalMeshEntitlementError(
+        'registration_failed',
+        'This installation cannot issue pairing invitations.'
+      )
     }
     return account
   }
@@ -146,8 +165,14 @@ export function createLocalPairingEntitlement(
         ownerKey(account)
         return
       }
-      if (!storage.canOwn()) throw new PersonalMeshEntitlementError('registration_failed', 'This installation cannot issue pairing invitations.')
-      const key = String(generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }))
+      if (!storage.canOwn())
+        throw new PersonalMeshEntitlementError(
+          'registration_failed',
+          'This installation cannot issue pairing invitations.'
+        )
+      const key = String(
+        generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' })
+      )
       storage.write({ kind: 'owner', sealedKey: storage.seal(key), members: [] })
     },
     allowsPeer(id) {
@@ -178,7 +203,9 @@ export function createLocalPairingEntitlement(
       if (!account) return { status: 'unlicensed' }
       const entitlementId =
         account.kind === 'owner'
-          ? createEntitlementId(String(createPublicKey(ownerKey(account)).export({ type: 'spki', format: 'pem' })))
+          ? createEntitlementId(
+              String(createPublicKey(ownerKey(account)).export({ type: 'spki', format: 'pem' }))
+            )
           : openInvitation(account.invitation, localDeviceId).entitlementId
       return { status: 'licensed', entitlementId }
     },
@@ -192,7 +219,10 @@ export function createLocalPairingEntitlement(
       }
       const members = new Set([...account.members, ...reserved, syncDeviceId])
       if (members.size >= PERSONAL_MESH_DEVICE_CAP) {
-        throw new PersonalMeshEntitlementError('replacement_failed', 'Remove a device before inviting another.')
+        throw new PersonalMeshEntitlementError(
+          'replacement_failed',
+          'Remove a device before inviting another.'
+        )
       }
       const key = ownerKey(account)
       const publicKey = String(createPublicKey(key).export({ type: 'spki', format: 'pem' }))
@@ -205,7 +235,9 @@ export function createLocalPairingEntitlement(
         nonce: randomUUID()
       }
       const signature = sign(null, signedBytes(grant), key).toString('base64url')
-      const secret = Buffer.from(JSON.stringify({ publicKey, grant, signature })).toString('base64url')
+      const secret = Buffer.from(JSON.stringify({ publicKey, grant, signature })).toString(
+        'base64url'
+      )
       const id = randomUUID()
       pending.set(id, { kind: 'export', deviceId: syncDeviceId, added: false })
       return {
@@ -229,7 +261,10 @@ export function createLocalPairingEntitlement(
       ownerKey(account)
       if (!account.members.includes(transaction.deviceId)) {
         if (account.members.length + 1 >= PERSONAL_MESH_DEVICE_CAP) {
-          throw new PersonalMeshEntitlementError('replacement_failed', 'Remove a device before inviting another.')
+          throw new PersonalMeshEntitlementError(
+            'replacement_failed',
+            'Remove a device before inviting another.'
+          )
         }
         storage.write({ ...account, members: [...account.members, transaction.deviceId] })
         transaction.added = true
@@ -239,7 +274,10 @@ export function createLocalPairingEntitlement(
       const transaction = pending.get(id)
       const account = storage.read()
       if (transaction?.kind === 'export' && transaction.added && account?.kind === 'owner') {
-        storage.write({ ...account, members: account.members.filter((member) => member !== transaction.deviceId) })
+        storage.write({
+          ...account,
+          members: account.members.filter((member) => member !== transaction.deviceId)
+        })
       }
       pending.delete(id)
     },
@@ -251,7 +289,8 @@ export function createLocalPairingEntitlement(
         syncDeviceId !== localDeviceId ||
         storage.read() ||
         [...pending.values()].some((transaction) => transaction.kind === 'import')
-      ) throw new PersonalMeshEntitlementError('license_conflict')
+      )
+        throw new PersonalMeshEntitlementError('license_conflict')
       const grant = openInvitation(credential.secret, localDeviceId)
       const now = Date.now()
       if (
@@ -260,7 +299,8 @@ export function createLocalPairingEntitlement(
         grant.expiresAt !== Date.parse(credential.expiresAt ?? '') ||
         grant.expiresAt <= now ||
         grant.expiresAt > now + INVITATION_MS + CLOCK_SKEW_MS
-      ) throw new PersonalMeshEntitlementError('registration_failed')
+      )
+        throw new PersonalMeshEntitlementError('registration_failed')
       const id = randomUUID()
       pending.set(id, { kind: 'import', invitation: credential.secret, committed: false })
       return { id }
@@ -271,7 +311,11 @@ export function createLocalPairingEntitlement(
         throw new PersonalMeshEntitlementError('registration_failed')
       }
       const account = storage.read()
-      if (transaction.committed && account?.kind === 'member' && account.invitation === transaction.invitation) {
+      if (
+        transaction.committed &&
+        account?.kind === 'member' &&
+        account.invitation === transaction.invitation
+      ) {
         return
       }
       if (account) throw new PersonalMeshEntitlementError('registration_failed')
@@ -289,7 +333,8 @@ export function createLocalPairingEntitlement(
         transaction.committed &&
         account?.kind === 'member' &&
         account.invitation === transaction.invitation
-      ) storage.write(null)
+      )
+        storage.write(null)
       pending.delete(id)
     },
     async finalizeImport(id) {

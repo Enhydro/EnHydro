@@ -902,10 +902,15 @@ function AppContent(): React.JSX.Element {
         return
       }
       const routeAtClick = routeIndex.current
-      void window.api.getRagConversation(target.conversationId).catch(() => null).then((chat) => {
-        if (routeAtClick !== routeIndex.current) return
-        navigateTo(chat?.surface === 'god' ? 'explore' : 'memory-chat', () => setChatTarget(target))
-      })
+      void window.api
+        .getRagConversation(target.conversationId)
+        .catch(() => null)
+        .then((chat) => {
+          if (routeAtClick !== routeIndex.current) return
+          navigateTo(chat?.surface === 'god' ? 'explore' : 'memory-chat', () =>
+            setChatTarget(target)
+          )
+        })
     },
     [GodScreen, navigateTo]
   )
@@ -1127,11 +1132,13 @@ function AppContent(): React.JSX.Element {
           icon: <IconMessageCircle className="h-5 w-5 shrink-0" />,
           view: 'memory-chat' as ViewMode
         },
-        SkillsScreen ? {
-          label: 'Skills',
-          icon: <IconSparkles className="h-5 w-5 shrink-0" />,
-          view: 'skills'
-        } : null,
+        SkillsScreen
+          ? {
+              label: 'Skills',
+              icon: <IconSparkles className="h-5 w-5 shrink-0" />,
+              view: 'skills'
+            }
+          : null,
         proItem('explore'),
         proItem('tasks'),
         proItem('voice'),
@@ -1615,7 +1622,9 @@ function AppContent(): React.JSX.Element {
                         <UpgradeScreen feature={getProFeature('explore')} />
                       )
                     ) : viewMode === 'skills' && SkillsScreen ? (
-                      <SkillsScreen onUseSkill={(name: string) => openChatTarget({ draftPrompt: `/${name} ` })} />
+                      <SkillsScreen
+                        onUseSkill={(name: string) => openChatTarget({ draftPrompt: `/${name} ` })}
+                      />
                     ) : viewMode === 'memory-chat' && chatPanes ? (
                       // Split chat is still the Chat page: the shell's header, panes on its gutters.
                       <PageShell fill title="Chat" className="bg-neutral-950">

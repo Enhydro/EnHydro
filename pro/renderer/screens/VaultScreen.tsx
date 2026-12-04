@@ -28,14 +28,66 @@ import type {
 } from '../../shared/vault-types'
 
 const PASSPHRASE_WORDS = [
-  'amber', 'anchor', 'atlas', 'birch', 'breeze', 'canyon', 'cedar', 'cinder',
-  'cobalt', 'comet', 'coral', 'crest', 'delta', 'ember', 'falcon', 'fjord',
-  'flint', 'forest', 'glacier', 'granite', 'harbor', 'horizon', 'ivory', 'jasper',
-  'juniper', 'kestrel', 'lagoon', 'lantern', 'linden', 'lotus', 'marble', 'meadow',
-  'mercury', 'monarch', 'nebula', 'obsidian', 'olive', 'onyx', 'orchid', 'osprey',
-  'pebble', 'phoenix', 'prism', 'quartz', 'raven', 'redwood', 'ridge', 'river',
-  'saffron', 'sierra', 'solstice', 'spruce', 'summit', 'timber', 'topaz', 'valley',
-  'velvet', 'verbena', 'willow', 'zephyr'
+  'amber',
+  'anchor',
+  'atlas',
+  'birch',
+  'breeze',
+  'canyon',
+  'cedar',
+  'cinder',
+  'cobalt',
+  'comet',
+  'coral',
+  'crest',
+  'delta',
+  'ember',
+  'falcon',
+  'fjord',
+  'flint',
+  'forest',
+  'glacier',
+  'granite',
+  'harbor',
+  'horizon',
+  'ivory',
+  'jasper',
+  'juniper',
+  'kestrel',
+  'lagoon',
+  'lantern',
+  'linden',
+  'lotus',
+  'marble',
+  'meadow',
+  'mercury',
+  'monarch',
+  'nebula',
+  'obsidian',
+  'olive',
+  'onyx',
+  'orchid',
+  'osprey',
+  'pebble',
+  'phoenix',
+  'prism',
+  'quartz',
+  'raven',
+  'redwood',
+  'ridge',
+  'river',
+  'saffron',
+  'sierra',
+  'solstice',
+  'spruce',
+  'summit',
+  'timber',
+  'topaz',
+  'valley',
+  'velvet',
+  'verbena',
+  'willow',
+  'zephyr'
 ]
 
 function randomIndex(max: number): number {
@@ -174,8 +226,7 @@ export function VaultScreen(): React.JSX.Element {
       if (s) setStatus(s)
       if (s?.unlocked) {
         const listRes = (await window.api.proInvoke?.('vault:entries:list')) as
-          | { ok: boolean; entries?: VaultEntryListItem[]; error?: string }
-          | undefined
+          { ok: boolean; entries?: VaultEntryListItem[]; error?: string } | undefined
         setEntries(listRes?.ok && Array.isArray(listRes.entries) ? listRes.entries : [])
       } else {
         setEntries([])
@@ -196,8 +247,7 @@ export function VaultScreen(): React.JSX.Element {
     setRevealed({})
     setTotpState(null)
     const res = (await window.api.proInvoke?.('vault:entries:get', uuid)) as
-      | { ok: boolean; entry?: VaultEntryDetail; error?: string }
-      | undefined
+      { ok: boolean; entry?: VaultEntryDetail; error?: string } | undefined
     if (res?.ok && res.entry) {
       setDetail(res.entry)
       setView({ kind: 'detail', uuid })
@@ -255,8 +305,7 @@ export function VaultScreen(): React.JSX.Element {
       return
     }
     const res = (await window.api.proInvoke?.('vault:init', masterPassword)) as
-      | VaultOperationResult
-      | undefined
+      VaultOperationResult | undefined
     if (!res?.ok) {
       setError(res?.error ?? 'Could not create vault.')
       return
@@ -277,8 +326,7 @@ export function VaultScreen(): React.JSX.Element {
     e.preventDefault()
     setError(null)
     const res = (await window.api.proInvoke?.('vault:unlock', masterPassword)) as
-      | VaultOperationResult
-      | undefined
+      VaultOperationResult | undefined
     if (!res?.ok) {
       setError(res?.error ?? 'Incorrect master password.')
       return
@@ -336,8 +384,7 @@ export function VaultScreen(): React.JSX.Element {
       return
     }
     const res = (await window.api.proInvoke?.('vault:change-password', curPw, newPw)) as
-      | VaultOperationResult
-      | undefined
+      VaultOperationResult | undefined
     if (!res?.ok) {
       setError(res?.error ?? 'Could not change password.')
       return
@@ -763,7 +810,9 @@ export function VaultScreen(): React.JSX.Element {
               min={8}
               max={128}
               value={genLength}
-              onChange={(e) => setGenLength(Math.max(8, Math.min(128, Number(e.target.value) || 20)))}
+              onChange={(e) =>
+                setGenLength(Math.max(8, Math.min(128, Number(e.target.value) || 20)))
+              }
               className="w-20 rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100"
             />
           </div>
@@ -816,11 +865,7 @@ export function VaultScreen(): React.JSX.Element {
             >
               Generate another
             </Button>
-            <Button
-              onClick={() =>
-                setView({ kind: 'form', prefillPassword: generatedPw })
-              }
-            >
+            <Button onClick={() => setView({ kind: 'form', prefillPassword: generatedPw })}>
               Save as new login
             </Button>
           </div>
@@ -919,7 +964,11 @@ export function VaultScreen(): React.JSX.Element {
                       {totpState.code}
                     </output>
                   </div>
-                  <Button variant="secondary" size="sm" onClick={() => void copyValue(totpState.code)}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void copyValue(totpState.code)}
+                  >
                     Copy
                   </Button>
                 </div>
@@ -1260,11 +1309,11 @@ function VaultEntryForm({
       country,
       company
     }
-    const res = (editing
-      ? await window.api.proInvoke?.('vault:entries:update', editing.uuid, payload)
-      : await window.api.proInvoke?.('vault:entries:add', payload)) as
-      | VaultOperationResult
-      | undefined
+    const res = (
+      editing
+        ? await window.api.proInvoke?.('vault:entries:update', editing.uuid, payload)
+        : await window.api.proInvoke?.('vault:entries:add', payload)
+    ) as VaultOperationResult | undefined
     if (!res?.ok) {
       setError(res?.error ?? 'Could not save entry.')
       return
@@ -1285,7 +1334,10 @@ function VaultEntryForm({
       </div>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-red-800/60 bg-red-950/30 p-3 text-xs text-red-200">
+        <div
+          role="alert"
+          className="rounded-lg border border-red-800/60 bg-red-950/30 p-3 text-xs text-red-200"
+        >
           {error}
         </div>
       ) : null}
@@ -1359,7 +1411,11 @@ function VaultEntryForm({
             />
             {showInlineGen ? (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-neutral-950 p-2.5">
-                <output role="status" aria-label="Generated password" className="font-mono text-xs text-emerald-300">
+                <output
+                  role="status"
+                  aria-label="Generated password"
+                  className="font-mono text-xs text-emerald-300"
+                >
                   {inlineGenerated}
                 </output>
                 <div className="flex gap-1.5">

@@ -20,7 +20,9 @@ function initializeUserData(): void {
   if (process.env.OFFGRID_USER_DATA) {
     fs.mkdirSync(process.env.OFFGRID_USER_DATA, { recursive: true })
     app.setPath('userData', process.env.OFFGRID_USER_DATA)
-    configureRuntime({ modelsDir: readModelStorageChoice(process.env.OFFGRID_USER_DATA) ?? undefined })
+    configureRuntime({
+      modelsDir: readModelStorageChoice(process.env.OFFGRID_USER_DATA) ?? undefined
+    })
     console.log('[userData] override path:', process.env.OFFGRID_USER_DATA)
     return
   }
@@ -60,7 +62,9 @@ function initializeUserData(): void {
     app.setPath('userData', dev)
     configureRuntime({
       modelsDir:
-        readModelStorageChoice(dev) ?? readModelStorageChoice(production) ?? join(production, 'models'),
+        readModelStorageChoice(dev) ??
+        readModelStorageChoice(production) ??
+        join(production, 'models')
     })
     console.log('[userData] dev path:', dev)
     return

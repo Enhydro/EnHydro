@@ -358,7 +358,11 @@ interface RendererAPIOverrides {
     context?: unknown
   ) => Promise<{ id: number; uuid: string } | null>
   /** Show the version `direction` steps from shown message `uuid`. */
-  selectRagMessageVersion: (conversationId: string, uuid: string, direction: number) => Promise<boolean>
+  selectRagMessageVersion: (
+    conversationId: string,
+    uuid: string,
+    direction: number
+  ) => Promise<boolean>
   updateRagConversationTitle: (id: string, title: string) => Promise<RagConversation>
   deleteRagConversation: (id: string) => Promise<void>
 
@@ -423,7 +427,9 @@ interface RendererAPIOverrides {
 
   // Skills
   listSkills: () => Promise<{ name: string; description: string }[]>
-  listSkillRevisions: (name: string) => Promise<import('../../shared/skill-revisions').SkillRevision[]>
+  listSkillRevisions: (
+    name: string
+  ) => Promise<import('../../shared/skill-revisions').SkillRevision[]>
   onSkillsChanged?: (callback: () => void) => () => void
   getSkill: (name: string) => Promise<{
     name: string
@@ -441,7 +447,9 @@ interface RendererAPIOverrides {
     description: string
     instructions: string
     originalName?: string
-    command?: { kind: 'create' } | { kind: 'update'; expected: { description: string; instructions: string } }
+    command?:
+      | { kind: 'create' }
+      | { kind: 'update'; expected: { description: string; instructions: string } }
     trigger?:
       | { kind: 'schedule'; at: string }
       | { kind: 'keyword'; keywords: string[] }

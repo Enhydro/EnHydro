@@ -71,11 +71,7 @@ export function segmentFramesIntoBlocks(frames: RawFrameRow[]): TimelineBlock[] 
     const isGapBreak = gap !== null && gap > 300
     const earned = next === undefined ? 30 : isGapBreak ? 0 : Math.min(90, Math.max(0, gap!))
 
-    if (
-      !current ||
-      current.surface !== f.surfaceName ||
-      current.label !== f.blockLabel
-    ) {
+    if (!current || current.surface !== f.surfaceName || current.label !== f.blockLabel) {
       current = {
         startSec: f.epochSec,
         endSec: f.epochSec + earned,
@@ -268,7 +264,9 @@ export function registerCrmService(api: ProMainApi): void {
     const now = Number(nowSec) || Math.floor(Date.now() / 1000)
     const dayStart = Math.floor(now / 86400) * 86400
     const openActions = db()
-      .prepare(`SELECT id, text, due, entity_name AS entityName FROM action_items WHERE status = 'open' LIMIT 10`)
+      .prepare(
+        `SELECT id, text, due, entity_name AS entityName FROM action_items WHERE status = 'open' LIMIT 10`
+      )
       .all()
     const plan = { dayStart, priorities: openActions, generatedAt: Date.now() }
     db()
@@ -292,13 +290,18 @@ export function registerCrmService(api: ProMainApi): void {
 
   api.registerIpcHandler('crm:propose-actions', () => {
     const suggested = db()
-      .prepare(`SELECT * FROM action_items WHERE status = 'suggested' ORDER BY created_at DESC LIMIT 20`)
+      .prepare(
+        `SELECT * FROM action_items WHERE status = 'suggested' ORDER BY created_at DESC LIMIT 20`
+      )
       .all()
     return { proposed: suggested }
   })
 
   api.registerIpcHandler('crm:day-journal', (_e, startSec: number, endSec: number) => {
-    const act = computeDayActivity(Number(startSec) || 0, Number(endSec) || Math.floor(Date.now() / 1000))
+    const act = computeDayActivity(
+      Number(startSec) || 0,
+      Number(endSec) || Math.floor(Date.now() / 1000)
+    )
     if (act.blocks.length === 0) return { text: '', empty: true }
     const text = act.blocks
       .map((b) => `${b.surface}: ${b.label} (${Math.max(1, Math.round(b.activeSec / 60))}m)`)
@@ -330,7 +333,10 @@ export function registerCrmService(api: ProMainApi): void {
   })
 
   api.registerIpcHandler('crm:day-journal-sentences', (_e, startSec: number, endSec: number) => {
-    const act = computeDayActivity(Number(startSec) || 0, Number(endSec) || Math.floor(Date.now() / 1000))
+    const act = computeDayActivity(
+      Number(startSec) || 0,
+      Number(endSec) || Math.floor(Date.now() / 1000)
+    )
     return act.blocks.map((b) => ({
       text: `${b.surface} — ${b.label}`,
       ts: b.startSec,
@@ -340,9 +346,8 @@ export function registerCrmService(api: ProMainApi): void {
 
   // --- Replay ---
   api.registerIpcHandler('crm:replay-default-day', () => {
-    const latest = db()
-      .prepare('SELECT ts FROM frames ORDER BY ts DESC LIMIT 1')
-      .get() as { ts?: string | number } | undefined
+    const latest = db().prepare('SELECT ts FROM frames ORDER BY ts DESC LIMIT 1').get() as
+      { ts?: string | number } | undefined
     if (latest?.ts) {
       const sec = toEpochSec(latest.ts)
       const d = new Date(sec * 1000)
@@ -444,7 +449,9 @@ export function registerCrmService(api: ProMainApi): void {
 
   api.registerIpcHandler('crm:replay-reprocess-frame', (_e, imagePath: string) => {
     db()
-      .prepare(`UPDATE frames SET processing_status = 'observed', processed_at = CURRENT_TIMESTAMP WHERE image_path = ?`)
+      .prepare(
+        `UPDATE frames SET processing_status = 'observed', processed_at = CURRENT_TIMESTAMP WHERE image_path = ?`
+      )
       .run(imagePath)
     notifyCrmChanged()
     return { ok: true }
@@ -483,7 +490,8 @@ export function registerCrmService(api: ProMainApi): void {
     return entities.map((e) => {
       const isPerson = e.type.toLowerCase() === 'person'
       // Bulk-mail-only unconfirmed people stay in Suggested until confirmed
-      const suggested = isPerson && e.confirmed === 0 && e.directCount === 0 && e.observationCount > 0
+      const suggested =
+        isPerson && e.confirmed === 0 && e.directCount === 0 && e.observationCount > 0
       return {
         ...e,
         hidden: Boolean(e.hidden),
@@ -658,8 +666,7 @@ export function registerCrmService(api: ProMainApi): void {
     if (!k || !m || k === m) return false
     const conn = db()
     const merged = conn.prepare('SELECT name FROM entities WHERE id = ?').get(m) as
-      | { name: string }
-      | undefined
+      { name: string } | undefined
     conn.transaction(() => {
       // Re-point observations
       conn
@@ -707,7 +714,9 @@ export function registerCrmService(api: ProMainApi): void {
       }
       for (const obsId of observationIds) {
         conn
-          .prepare('INSERT OR IGNORE INTO observation_entities (observation_id, entity_id) VALUES (?, ?)')
+          .prepare(
+            'INSERT OR IGNORE INTO observation_entities (observation_id, entity_id) VALUES (?, ?)'
+          )
           .run(Number(obsId), target.id)
       }
       notifyCrmChanged()
@@ -762,7 +771,9 @@ export function registerCrmService(api: ProMainApi): void {
         target = { id: Number(info.lastInsertRowid) }
       }
       conn
-        .prepare('INSERT OR IGNORE INTO observation_entities (observation_id, entity_id) VALUES (?, ?)')
+        .prepare(
+          'INSERT OR IGNORE INTO observation_entities (observation_id, entity_id) VALUES (?, ?)'
+        )
         .run(Number(obsId), target.id)
       notifyCrmChanged()
       return true
@@ -780,7 +791,9 @@ export function registerCrmService(api: ProMainApi): void {
 
   api.registerIpcHandler('crm:children', (_e, parentId: number) =>
     db()
-      .prepare('SELECT id, name, type, summary FROM entities WHERE parent_id = ? AND COALESCE(hidden, 0) = 0')
+      .prepare(
+        'SELECT id, name, type, summary FROM entities WHERE parent_id = ? AND COALESCE(hidden, 0) = 0'
+      )
       .all(Number(parentId))
   )
 
@@ -847,14 +860,24 @@ export function registerCrmService(api: ProMainApi): void {
 
   // --- Identity ---
   api.registerIpcHandler('id:get', () =>
-    getProKv(api, 'identity:profile', { name: '', email: '', emails: [] as string[], aliases: [] as string[] })
+    getProKv(api, 'identity:profile', {
+      name: '',
+      email: '',
+      emails: [] as string[],
+      aliases: [] as string[]
+    })
   )
   api.registerIpcHandler('id:set', (_e, profile: Record<string, unknown>) => {
     setProKv(api, 'identity:profile', profile)
     return profile
   })
   api.registerIpcHandler('id:detect', () =>
-    getProKv(api, 'identity:profile', { name: '', email: '', emails: [] as string[], aliases: [] as string[] })
+    getProKv(api, 'identity:profile', {
+      name: '',
+      email: '',
+      emails: [] as string[],
+      aliases: [] as string[]
+    })
   )
   api.registerIpcHandler('id:trail', () => [])
 

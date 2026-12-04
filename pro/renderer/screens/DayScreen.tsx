@@ -1,6 +1,13 @@
 import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowClockwise, CalendarBlank, CheckCircle, Play } from '@phosphor-icons/react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowClockwise,
+  CalendarBlank,
+  CheckCircle,
+  Play
+} from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
 import { Button } from '@renderer/components/ui/button'
 
@@ -47,7 +54,9 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
   })
   const [journal, setJournal] = useState<string>('')
   const [openTodos, setOpenTodos] = useState<Array<{ id: number; text: string; due?: string }>>([])
-  const [aheadEvents, setAheadEvents] = useState<Array<{ id: number; title: string; startTs: number; location?: string }>>([])
+  const [aheadEvents, setAheadEvents] = useState<
+    Array<{ id: number; title: string; startTs: number; location?: string }>
+  >([])
   const [dayTab, setDayTab] = useState<'behind' | 'ahead'>('behind')
   const [exportNote, setExportNote] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -59,10 +68,16 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
     setLoading(true)
     try {
       const [actRes, journalRes, actionsRes, aheadRes] = await Promise.all([
-        availableDesktopApi().crmDayActivity?.(dayStart, dayEnd).catch(() => null),
+        availableDesktopApi()
+          .crmDayActivity?.(dayStart, dayEnd)
+          .catch(() => null),
         window.api.proInvoke?.('crm:day-journal-result', dayStart).catch(() => null),
-        availableDesktopApi().crmListActions?.().catch(() => []),
-        availableDesktopApi().crmAhead?.().catch(() => null)
+        availableDesktopApi()
+          .crmListActions?.()
+          .catch(() => []),
+        availableDesktopApi()
+          .crmAhead?.()
+          .catch(() => null)
       ])
       if (aheadRes && typeof aheadRes === 'object' && 'events' in aheadRes) {
         const ev = (aheadRes as { events?: typeof aheadEvents }).events
@@ -154,7 +169,8 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
                 `Active: ${formatMinutes(activity.totalActiveSec)}`,
                 '',
                 ...activity.blocks.map(
-                  (b) => `- **${formatTime(b.startSec)}** · ${b.surface} — ${b.label} (${formatMinutes(b.activeSec)})`
+                  (b) =>
+                    `- **${formatTime(b.startSec)}** · ${b.surface} — ${b.label} (${formatMinutes(b.activeSec)})`
                 )
               ].join('\n')
               const res = (await window.api.proInvoke?.('pro:export:content', {
@@ -181,7 +197,10 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
       </header>
 
       {exportNote ? (
-        <div role="status" className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+        <div
+          role="status"
+          className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+        >
           {exportNote}
         </div>
       ) : null}
@@ -189,7 +208,9 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
       {dayTab === 'ahead' ? (
         <section className="mb-6 rounded-xl border border-neutral-800 bg-neutral-900/40 p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-neutral-100">Ahead · Upcoming & Deep-Work Protection</h2>
+            <h2 className="text-sm font-semibold text-neutral-100">
+              Ahead · Upcoming & Deep-Work Protection
+            </h2>
             <span className="text-xs text-emerald-400">
               {aheadEvents.length >= 4
                 ? 'Heavy meeting day — protect a 90m focus block'
@@ -197,11 +218,16 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
             </span>
           </div>
           {aheadEvents.length === 0 ? (
-            <p className="text-xs text-neutral-500">No upcoming scheduled meetings yet. Great window for protected deep work.</p>
+            <p className="text-xs text-neutral-500">
+              No upcoming scheduled meetings yet. Great window for protected deep work.
+            </p>
           ) : (
             <ul className="space-y-2">
               {aheadEvents.map((ev) => (
-                <li key={ev.id} className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-950/60 px-3 py-2 text-xs">
+                <li
+                  key={ev.id}
+                  className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-950/60 px-3 py-2 text-xs"
+                >
                   <span className="font-medium text-neutral-100">{ev.title}</span>
                   <span className="text-neutral-500">{formatTime(ev.startTs)}</span>
                 </li>
@@ -298,7 +324,9 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
                         >
                           <div
                             className="h-full rounded-full bg-emerald-500/80"
-                            style={{ width: `${Math.max(4, (s.activeSec / maxSurfaceSec) * 100)}%` }}
+                            style={{
+                              width: `${Math.max(4, (s.activeSec / maxSurfaceSec) * 100)}%`
+                            }}
                           />
                         </div>
                       </div>
@@ -328,7 +356,9 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
                       className="flex items-center justify-between gap-2 text-xs text-neutral-200"
                     >
                       <span className="truncate">{todo.text}</span>
-                      {todo.due ? <span className="shrink-0 text-neutral-500">{todo.due}</span> : null}
+                      {todo.due ? (
+                        <span className="shrink-0 text-neutral-500">{todo.due}</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

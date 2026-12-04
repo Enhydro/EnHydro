@@ -10,7 +10,19 @@ const SKILL_TRIGGERS_KEY = 'power:skill_triggers'
 const SOURCE_PRIORITY_KEY = 'power:capture_source_priority'
 const BRIEFING_SETTINGS_KEY = 'power:briefing_settings'
 
-const WATCHABLE_EXTS = new Set(['.md', '.txt', '.ts', '.tsx', '.js', '.jsx', '.py', '.json', '.csv', '.yml', '.yaml'])
+const WATCHABLE_EXTS = new Set([
+  '.md',
+  '.txt',
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.py',
+  '.json',
+  '.csv',
+  '.yml',
+  '.yaml'
+])
 
 export interface SkillPreset {
   id: string
@@ -28,7 +40,8 @@ const PRO_SKILL_PRESETS: SkillPreset[] = [
   {
     id: 'swarm-multi-perspective',
     name: 'Swarm Multi-Perspective Analyst',
-    description: 'Fans a complex prompt into 4 local angles (Memory, Notes/Docs, Critic, Synthesis) and merges into one structured brief.',
+    description:
+      'Fans a complex prompt into 4 local angles (Memory, Notes/Docs, Critic, Synthesis) and merges into one structured brief.',
     instructions:
       'Analyze the request from four perspectives: (1) Private Memory & Entities, (2) Local Notes & Docs, (3) Critic & Risks, (4) Executive Synthesis. Cite local evidence with [1], [2].',
     trigger: { kind: 'keyword', keywords: ['swarm', 'multi-perspective', 'deep brief'] }
@@ -44,7 +57,8 @@ const PRO_SKILL_PRESETS: SkillPreset[] = [
   {
     id: 'meeting-to-actions',
     name: 'Meeting to Action Items',
-    description: 'Extracts commitments, owners, and draft follow-ups from meeting transcripts into Approvals.',
+    description:
+      'Extracts commitments, owners, and draft follow-ups from meeting transcripts into Approvals.',
     instructions:
       'Read the meeting transcript, list every commitment with owner and due date, and queue consequential follow-ups for user approval.',
     trigger: { kind: 'keyword', keywords: ['meeting actions', 'extract commitments'] }
@@ -60,7 +74,8 @@ const PRO_SKILL_PRESETS: SkillPreset[] = [
   {
     id: 'dual-gpu-tuner',
     name: 'Dual-GPU Model Tuner',
-    description: 'Inspects active CUDA/Vulkan VRAM split and recommends optimal ctx-size and offload layers.',
+    description:
+      'Inspects active CUDA/Vulkan VRAM split and recommends optimal ctx-size and offload layers.',
     instructions:
       'Check system GPUs and active model size, compute KV-cache overhead, and recommend optimal tensor split and context window.',
     trigger: { kind: 'keyword', keywords: ['tune gpu', 'vram split', 'optimize model'] }
@@ -236,9 +251,13 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
     toNotes?: boolean
   ): Promise<{ ok: boolean; path?: string }> => {
     if (toNotes) {
-      const notesDir = getProKv<string>(api, 'notes:vault_dir', '') || path.join(app.getPath('userData'), 'notes')
+      const notesDir =
+        getProKv<string>(api, 'notes:vault_dir', '') || path.join(app.getPath('userData'), 'notes')
       fs.mkdirSync(notesDir, { recursive: true })
-      const dest = path.join(notesDir, defaultName.endsWith('.md') ? defaultName : `${defaultName}.md`)
+      const dest = path.join(
+        notesDir,
+        defaultName.endsWith('.md') ? defaultName : `${defaultName}.md`
+      )
       fs.writeFileSync(dest, content, 'utf8')
       return { ok: true, path: dest }
     }
@@ -253,10 +272,12 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'pro:export:content',
-    async (
-      _e,
-      input?: { filename?: string; content?: string; toNotes?: boolean } | null
-    ) => saveExportFile(String(input?.filename || 'export.md'), String(input?.content || ''), Boolean(input?.toNotes))
+    async (_e, input?: { filename?: string; content?: string; toNotes?: boolean } | null) =>
+      saveExportFile(
+        String(input?.filename || 'export.md'),
+        String(input?.content || ''),
+        Boolean(input?.toNotes)
+      )
   )
 
   // --- 2 & 3. One-Click Meeting -> Action Items + Intent -> MCP Approval Bridge ---
@@ -264,16 +285,17 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
     const row = db()
       .prepare('SELECT id, title, transcript, summary FROM meetings WHERE id = ?')
       .get(Number(meetingId)) as
-      | { id: number; title: string; transcript: string | null; summary: string | null }
-      | undefined
+      { id: number; title: string; transcript: string | null; summary: string | null } | undefined
     if (!row) return { ok: false, extracted: 0 }
 
     const sourceText = `${row.summary ?? ''}\n${row.transcript ?? ''}`
     const lines = sourceText
       .split(/[\r\n.]+/)
       .map((l) => l.trim())
-      .filter((l) =>
-        l.length >= 10 && /\b(will|need to|action|todo|follow up|send|schedule|review|prepare)\b/i.test(l)
+      .filter(
+        (l) =>
+          l.length >= 10 &&
+          /\b(will|need to|action|todo|follow up|send|schedule|review|prepare)\b/i.test(l)
       )
 
     const items = lines.length > 0 ? lines.slice(0, 8) : [`Follow up on ${row.title || 'meeting'}`]
@@ -299,7 +321,13 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
     'pro:actions:to-mcp-approval',
     (
       _e,
-      input?: { title?: string; connector?: string; tool?: string; detail?: string; args?: Record<string, unknown> } | null
+      input?: {
+        title?: string
+        connector?: string
+        tool?: string
+        detail?: string
+        args?: Record<string, unknown>
+      } | null
     ) => {
       const actionId = `mcp-bridge-${crypto.randomUUID()}`
       const now = Date.now()
@@ -328,7 +356,9 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   // --- 1. Screen-Aware Dictation & Voice-to-Code ---
   api.registerIpcHandler('pro:dictation:screen-context', () => {
     const latest = db()
-      .prepare('SELECT app, window_title AS windowTitle, url, text, ts FROM frames ORDER BY id DESC LIMIT 1')
+      .prepare(
+        'SELECT app, window_title AS windowTitle, url, text, ts FROM frames ORDER BY id DESC LIMIT 1'
+      )
       .get() as Record<string, unknown> | undefined
     return {
       activeFrame: latest ?? null,
@@ -343,10 +373,13 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
       enabled: true
     })
   )
-  api.registerIpcHandler('pro:capture:source-priority:set', (_e, config: Record<string, unknown>) => {
-    setProKv(api, SOURCE_PRIORITY_KEY, config)
-    return config
-  })
+  api.registerIpcHandler(
+    'pro:capture:source-priority:set',
+    (_e, config: Record<string, unknown>) => {
+      setProKv(api, SOURCE_PRIORITY_KEY, config)
+      return config
+    }
+  )
 
   // --- 8. Storage & Retention Manager ---
   api.registerIpcHandler('pro:storage:summary', () => {
@@ -375,21 +408,17 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   api.registerIpcHandler('pro:skills:presets', () => PRO_SKILL_PRESETS)
 
   api.registerIpcHandler('pro:skills:triggers:list', () =>
-    getProKv<Array<{ id: string; name: string; trigger: string; action: string; enabled: boolean }>>(
-      api,
-      SKILL_TRIGGERS_KEY,
-      []
-    )
+    getProKv<
+      Array<{ id: string; name: string; trigger: string; action: string; enabled: boolean }>
+    >(api, SKILL_TRIGGERS_KEY, [])
   )
 
   api.registerIpcHandler(
     'pro:skills:triggers:add',
     (_e, rule?: { name?: string; trigger?: string; action?: string } | null) => {
-      const list = getProKv<Array<{ id: string; name: string; trigger: string; action: string; enabled: boolean }>>(
-        api,
-        SKILL_TRIGGERS_KEY,
-        []
-      )
+      const list = getProKv<
+        Array<{ id: string; name: string; trigger: string; action: string; enabled: boolean }>
+      >(api, SKILL_TRIGGERS_KEY, [])
       const item = {
         id: crypto.randomUUID(),
         name: String(rule?.name || 'Trigger rule'),
@@ -430,11 +459,15 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   // --- 12. Proactive Delivery & Morning Briefing ---
   api.registerIpcHandler('pro:briefing:generate', (_e, notifyNative?: unknown) => {
     const openTodos = db()
-      .prepare(`SELECT id, text, due FROM action_items WHERE status = 'open' ORDER BY created_at DESC LIMIT 6`)
+      .prepare(
+        `SELECT id, text, due FROM action_items WHERE status = 'open' ORDER BY created_at DESC LIMIT 6`
+      )
       .all() as Array<{ id: number; text: string; due: string | null }>
     const nowSec = Math.floor(Date.now() / 1000)
     const upcoming = db()
-      .prepare(`SELECT id, title, start_ts AS startTs FROM calendar_events WHERE start_ts >= ? ORDER BY start_ts ASC LIMIT 5`)
+      .prepare(
+        `SELECT id, title, start_ts AS startTs FROM calendar_events WHERE start_ts >= ? ORDER BY start_ts ASC LIMIT 5`
+      )
       .all(nowSec) as Array<{ id: number; title: string; startTs: number }>
     const summary = [
       `Morning Briefing (${new Date().toLocaleDateString()})`,
@@ -458,14 +491,21 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   api.registerIpcHandler('pro:briefing:settings:get', () =>
     getProKv(api, BRIEFING_SETTINGS_KEY, { enabled: true, time: '08:30', preMeetingMinutes: 20 })
   )
-  api.registerIpcHandler('pro:briefing:settings:set', (_e, patch?: Record<string, unknown> | null) => {
-    const next = {
-      ...getProKv(api, BRIEFING_SETTINGS_KEY, { enabled: true, time: '08:30', preMeetingMinutes: 20 }),
-      ...(patch ?? {})
+  api.registerIpcHandler(
+    'pro:briefing:settings:set',
+    (_e, patch?: Record<string, unknown> | null) => {
+      const next = {
+        ...getProKv(api, BRIEFING_SETTINGS_KEY, {
+          enabled: true,
+          time: '08:30',
+          preMeetingMinutes: 20
+        }),
+        ...(patch ?? {})
+      }
+      setProKv(api, BRIEFING_SETTINGS_KEY, next)
+      return next
     }
-    setProKv(api, BRIEFING_SETTINGS_KEY, next)
-    return next
-  })
+  )
 
   // --- 17.4 Local Deep Research + 18.11 Inline Citations + Follow-ups ---
   api.registerIpcHandler('pro:research:run', (_e, query: unknown) => {
@@ -476,21 +516,32 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
     let idx = 1
 
     const obs = db()
-      .prepare('SELECT summary, surface FROM observations WHERE summary LIKE ? ORDER BY ts DESC LIMIT 4')
+      .prepare(
+        'SELECT summary, surface FROM observations WHERE summary LIKE ? ORDER BY ts DESC LIMIT 4'
+      )
       .all(like) as Array<{ summary: string; surface: string | null }>
     for (const o of obs) {
-      citations.push({ index: idx++, source: o.surface || 'Memory', title: 'Observation', excerpt: o.summary })
+      citations.push({
+        index: idx++,
+        source: o.surface || 'Memory',
+        title: 'Observation',
+        excerpt: o.summary
+      })
     }
 
     const docs = db()
-      .prepare('SELECT title, substr(content, 1, 200) AS excerpt FROM watched_files WHERE content LIKE ? OR title LIKE ? LIMIT 4')
+      .prepare(
+        'SELECT title, substr(content, 1, 200) AS excerpt FROM watched_files WHERE content LIKE ? OR title LIKE ? LIMIT 4'
+      )
       .all(like, like) as Array<{ title: string; excerpt: string }>
     for (const d of docs) {
       citations.push({ index: idx++, source: 'Watched Docs', title: d.title, excerpt: d.excerpt })
     }
 
     const mtgs = db()
-      .prepare('SELECT title, substr(COALESCE(summary, transcript), 1, 200) AS excerpt FROM meetings WHERE title LIKE ? OR transcript LIKE ? LIMIT 3')
+      .prepare(
+        'SELECT title, substr(COALESCE(summary, transcript), 1, 200) AS excerpt FROM meetings WHERE title LIKE ? OR transcript LIKE ? LIMIT 3'
+      )
       .all(like, like) as Array<{ title: string; excerpt: string }>
     for (const m of mtgs) {
       citations.push({ index: idx++, source: 'Meeting', title: m.title, excerpt: m.excerpt })
@@ -501,7 +552,10 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
         ? `Local Deep Research for "${q}": No matching local memory, watched docs, or meetings found yet.`
         : `### Local Deep Research: ${q}\n\n` +
           citations
-            .map((c) => `- **${c.title}** (${c.source}) [${c.index}]: ${c.excerpt.replace(/\s+/g, ' ').trim()}`)
+            .map(
+              (c) =>
+                `- **${c.title}** (${c.source}) [${c.index}]: ${c.excerpt.replace(/\s+/g, ' ').trim()}`
+            )
             .join('\n')
 
     const followUps = [
@@ -513,27 +567,44 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   })
 
   // --- 18.10 NotebookLM-style Audio Overview script ---
-  api.registerIpcHandler('pro:audio-overview:generate', (_e, input?: { title?: string; sourceText?: string } | null) => {
-    const title = String(input?.title || 'Overview')
-    const excerpt = String(input?.sourceText || '').replace(/\s+/g, ' ').trim().slice(0, 600)
-    const turns = [
-      { speaker: 'Host A', voice: 'af_heart', text: `Welcome to your local audio overview on ${title}.` },
-      {
-        speaker: 'Host B',
-        voice: 'am_adam',
-        text: excerpt
-          ? `Here is the key takeaway from your local notes and recordings: ${excerpt}`
-          : 'This overview summarizes your key local context and next steps.'
-      },
-      { speaker: 'Host A', voice: 'af_heart', text: 'Let us know in Chat if you want to drill into any specific item.' }
-    ]
-    return { title, turns, fullScript: turns.map((t) => `${t.speaker}: ${t.text}`).join('\n\n') }
-  })
+  api.registerIpcHandler(
+    'pro:audio-overview:generate',
+    (_e, input?: { title?: string; sourceText?: string } | null) => {
+      const title = String(input?.title || 'Overview')
+      const excerpt = String(input?.sourceText || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 600)
+      const turns = [
+        {
+          speaker: 'Host A',
+          voice: 'af_heart',
+          text: `Welcome to your local audio overview on ${title}.`
+        },
+        {
+          speaker: 'Host B',
+          voice: 'am_adam',
+          text: excerpt
+            ? `Here is the key takeaway from your local notes and recordings: ${excerpt}`
+            : 'This overview summarizes your key local context and next steps.'
+        },
+        {
+          speaker: 'Host A',
+          voice: 'af_heart',
+          text: 'Let us know in Chat if you want to drill into any specific item.'
+        }
+      ]
+      return { title, turns, fullScript: turns.map((t) => `${t.speaker}: ${t.text}`).join('\n\n') }
+    }
+  )
 
   // --- 13. Image-to-Image Pro Bridge ("Remix in Studio") ---
   api.registerIpcHandler(
     'pro:img2img:prepare',
-    (_e, input?: { imagePath?: string; dataUrl?: string; prompt?: string; strength?: number } | null) => ({
+    (
+      _e,
+      input?: { imagePath?: string; dataUrl?: string; prompt?: string; strength?: number } | null
+    ) => ({
       ok: true,
       imagePath: input?.imagePath ?? null,
       dataUrl: input?.dataUrl ?? null,

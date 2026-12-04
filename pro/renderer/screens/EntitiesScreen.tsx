@@ -33,7 +33,15 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
   const [mergeOpen, setMergeOpen] = useState(false)
   const [mergeQuery, setMergeQuery] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const validEntityTabs = ['all', 'people', 'projects', 'companies', 'topics', 'places', 'objects'] as const
+  const validEntityTabs = [
+    'all',
+    'people',
+    'projects',
+    'companies',
+    'topics',
+    'places',
+    'objects'
+  ] as const
   type EntityTab = (typeof validEntityTabs)[number]
   const normalizeEntityTab = (sub?: string | null): EntityTab =>
     validEntityTabs.includes(sub as EntityTab) ? (sub as EntityTab) : 'all'
@@ -52,7 +60,9 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
 
   const loadList = useCallback(async (): Promise<void> => {
     try {
-      const list = await availableDesktopApi().crmListEntities?.().catch(() => [])
+      const list = await availableDesktopApi()
+        .crmListEntities?.()
+        .catch(() => [])
       setEntities(Array.isArray(list) ? (list as EntitySummary[]) : [])
     } finally {
       setLoading(false)
@@ -60,7 +70,9 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
   }, [])
 
   const loadRecord = useCallback(async (id: number): Promise<void> => {
-    const rec = await availableDesktopApi().crmEntityRecord?.(id).catch(() => null)
+    const rec = await availableDesktopApi()
+      .crmEntityRecord?.(id)
+      .catch(() => null)
     setRecord((rec as EntityRecord | null) ?? null)
   }, [])
 
@@ -89,10 +101,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
     }
   }, [selectedId, loadRecord])
 
-  const suggestedList = useMemo(
-    () => entities.filter((e) => !e.hidden && e.suggested),
-    [entities]
-  )
+  const suggestedList = useMemo(() => entities.filter((e) => !e.hidden && e.suggested), [entities])
   const archivedList = useMemo(() => entities.filter((e) => e.hidden), [entities])
   const visiblePeople = useMemo(
     () =>
@@ -227,9 +236,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
               className="rounded-xl border border-neutral-700 bg-neutral-900 p-4 space-y-3"
             >
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-neutral-100">
-                  Merge {entity.name} into
-                </h2>
+                <h2 className="text-sm font-medium text-neutral-100">Merge {entity.name} into</h2>
                 <Button size="sm" variant="ghost" onClick={() => setMergeOpen(false)}>
                   Cancel
                 </Button>
@@ -311,11 +318,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
             Suggested ({suggestedList.length})
           </Button>
           {archivedList.length > 0 || showArchived ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowArchived((v) => !v)}
-            >
+            <Button variant="secondary" size="sm" onClick={() => setShowArchived((v) => !v)}>
               {showArchived ? 'Hide archived' : `Show archived (${archivedList.length})`}
             </Button>
           ) : null}
@@ -323,7 +326,10 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
       }
     >
       {exportStatus ? (
-        <div role="status" className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+        <div
+          role="status"
+          className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+        >
           {exportStatus}
         </div>
       ) : null}
@@ -433,7 +439,10 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
             <h2 className="text-xs font-medium uppercase tracking-wider text-neutral-500">
               People
             </h2>
-            <table aria-label="Person entities" className="w-full border-collapse text-left text-sm">
+            <table
+              aria-label="Person entities"
+              className="w-full border-collapse text-left text-sm"
+            >
               <thead>
                 <tr className="border-b border-neutral-800 text-xs text-neutral-500">
                   <th className="py-2 pr-4 font-medium">Name</th>

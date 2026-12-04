@@ -29,10 +29,14 @@ export function ProStudioPanel({
   const [gitSummary, setGitSummary] = useState('')
   const [mermaidGraph, setMermaidGraph] = useState('')
   const [errorLog, setErrorLog] = useState('')
-  const [parsedErrors, setParsedErrors] = useState<Array<{ file: string; line: number; message: string }>>([])
+  const [parsedErrors, setParsedErrors] = useState<
+    Array<{ file: string; line: number; message: string }>
+  >([])
 
   // Split Canvas state
-  const [canvasDoc, setCanvasDoc] = useState('# Draft Canvas\n\nSelect any section to shorten, polish, or refactor locally.')
+  const [canvasDoc, setCanvasDoc] = useState(
+    '# Draft Canvas\n\nSelect any section to shorten, polish, or refactor locally.'
+  )
   const [canvasHistory, setCanvasHistory] = useState<string[]>([])
   const [canvasSelection, setCanvasSelection] = useState('')
 
@@ -55,8 +59,12 @@ export function ProStudioPanel({
   const [repairedJson, setRepairedJson] = useState('')
 
   // Watched folders and learned preferences
-  const [watchedFolders, setWatchedFolders] = useState<Array<{ folder: string; indexedFiles: number }>>([])
-  const [traits, setTraits] = useState<Array<{ id: string; label: string; value: string; pinned: boolean }>>([])
+  const [watchedFolders, setWatchedFolders] = useState<
+    Array<{ folder: string; indexedFiles: number }>
+  >([])
+  const [traits, setTraits] = useState<
+    Array<{ id: string; label: string; value: string; pinned: boolean }>
+  >([])
   const [newTraitLabel, setNewTraitLabel] = useState('')
   const [newTraitValue, setNewTraitValue] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
@@ -72,7 +80,8 @@ export function ProStudioPanel({
   )
 
   const applyMeta = useCallback(([ws, wf, pers]: unknown[]): void => {
-    if (ws && typeof ws === 'object' && 'root' in ws) setWorkspace(String((ws as { root: string }).root))
+    if (ws && typeof ws === 'object' && 'root' in ws)
+      setWorkspace(String((ws as { root: string }).root))
     if (Array.isArray(wf)) setWatchedFolders(wf as typeof watchedFolders)
     if (pers && typeof pers === 'object' && 'traits' in pers) {
       setTraits((pers as { traits: typeof traits }).traits)
@@ -119,7 +128,10 @@ export function ProStudioPanel({
       </div>
 
       {notice ? (
-        <div role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+        >
           {notice}
         </div>
       ) : null}
@@ -128,14 +140,17 @@ export function ProStudioPanel({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-neutral-300">
-              Bound workspace: <span className="font-mono text-emerald-300">{workspace || 'None selected'}</span>
+              Bound workspace:{' '}
+              <span className="font-mono text-emerald-300">{workspace || 'None selected'}</span>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={async () => {
-                  const chosen = await availableDesktopApi().pickLocalFolder?.({ title: 'Bind Coding Workspace' })
+                  const chosen = await availableDesktopApi().pickLocalFolder?.({
+                    title: 'Bind Coding Workspace'
+                  })
                   if (typeof chosen === 'string' && chosen) {
                     await window.api.proInvoke?.('pro:coding:workspace:set', chosen)
                     setWorkspace(chosen)
@@ -203,7 +218,9 @@ export function ProStudioPanel({
 
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs text-neutral-400">Stack-trace / compiler error parser</label>
+              <label className="text-xs text-neutral-400">
+                Stack-trace / compiler error parser
+              </label>
               <textarea
                 rows={3}
                 placeholder="Paste TS/Vitest/Node error log to locate file:line…"
@@ -215,7 +232,10 @@ export function ProStudioPanel({
                 size="sm"
                 variant="secondary"
                 onClick={async () => {
-                  const res = (await window.api.proInvoke?.('pro:coding:parse-errors', errorLog)) as {
+                  const res = (await window.api.proInvoke?.(
+                    'pro:coding:parse-errors',
+                    errorLog
+                  )) as {
                     errors?: typeof parsedErrors
                   } | null
                   setParsedErrors(res?.errors ?? [])
@@ -236,9 +256,14 @@ export function ProStudioPanel({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs text-neutral-400">Output (Repo Map / Git Review / Mermaid)</label>
+              <label className="text-xs text-neutral-400">
+                Output (Repo Map / Git Review / Mermaid)
+              </label>
               <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border border-neutral-800 bg-neutral-950 p-2.5 font-mono text-[11px] text-neutral-300">
-                {gitSummary || mermaidGraph || [repoMap, repoRules].filter(Boolean).join('\n\n') || 'Bind a workspace and run Repo Map, Git Diff Review, or Architecture Diagram.'}
+                {gitSummary ||
+                  mermaidGraph ||
+                  [repoMap, repoRules].filter(Boolean).join('\n\n') ||
+                  'Bind a workspace and run Repo Map, Git Diff Review, or Architecture Diagram.'}
               </pre>
             </div>
           </div>
@@ -260,7 +285,9 @@ export function ProStudioPanel({
                     .split(/\s+/)
                     .slice(0, Math.max(8, Math.floor(target.split(/\s+/).length * 0.6)))
                     .join(' ')
-                  setCanvasDoc(canvasSelection ? canvasDoc.replace(canvasSelection, shortened) : shortened)
+                  setCanvasDoc(
+                    canvasSelection ? canvasDoc.replace(canvasSelection, shortened) : shortened
+                  )
                 }}
               >
                 Shorten selection
@@ -308,7 +335,9 @@ export function ProStudioPanel({
       ) : activeTab === 'research' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="space-y-2.5">
-            <div className="text-xs font-medium text-neutral-200">Local Deep Research (Memory + Docs + Meetings)</div>
+            <div className="text-xs font-medium text-neutral-200">
+              Local Deep Research (Memory + Docs + Meetings)
+            </div>
             <form
               className="flex gap-2"
               onSubmit={async (e) => {
@@ -352,7 +381,9 @@ export function ProStudioPanel({
           </div>
 
           <div className="space-y-2.5">
-            <div className="text-xs font-medium text-neutral-200">Structured Extractor & Audio Overview</div>
+            <div className="text-xs font-medium text-neutral-200">
+              Structured Extractor & Audio Overview
+            </div>
             <textarea
               rows={3}
               placeholder="Paste text, OCR, or meeting notes to extract JSON/CSV or generate a 2-speaker Audio Overview…"
@@ -406,7 +437,9 @@ export function ProStudioPanel({
       ) : activeTab === 'inference' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="space-y-2.5">
-            <div className="text-xs font-medium text-neutral-200">Pre-Flight Dual-GPU VRAM Fit Estimator</div>
+            <div className="text-xs font-medium text-neutral-200">
+              Pre-Flight Dual-GPU VRAM Fit Estimator
+            </div>
             <div className="flex gap-2">
               <input
                 type="number"
@@ -425,7 +458,9 @@ export function ProStudioPanel({
               <Button
                 size="sm"
                 onClick={async () => {
-                  const gpu = (await availableDesktopApi().gpuInfo?.().catch(() => null)) as {
+                  const gpu = (await availableDesktopApi()
+                    .gpuInfo?.()
+                    .catch(() => null)) as {
                     gpus?: Array<{ name: string; memoryMB: number }>
                   } | null
                   const res = (await window.api.proInvoke?.('pro:runtime:vram-estimate', {
@@ -447,7 +482,9 @@ export function ProStudioPanel({
           </div>
 
           <div className="space-y-2.5">
-            <div className="text-xs font-medium text-neutral-200">Tool-Call JSON Repair (4B–14B Resilience)</div>
+            <div className="text-xs font-medium text-neutral-200">
+              Tool-Call JSON Repair (4B–14B Resilience)
+            </div>
             <textarea
               rows={2}
               value={brokenJson}
@@ -462,7 +499,7 @@ export function ProStudioPanel({
                   fixedText?: string
                   ok?: boolean
                 } | null
-                setRepairedJson(res?.ok ? res.fixedText ?? '' : 'Repair failed')
+                setRepairedJson(res?.ok ? (res.fixedText ?? '') : 'Repair failed')
               }}
             >
               Repair JSON
@@ -486,7 +523,9 @@ export function ProStudioPanel({
                   size="sm"
                   variant="secondary"
                   onClick={async () => {
-                    const dir = await availableDesktopApi().pickLocalFolder?.({ title: 'Watch folder for local context' })
+                    const dir = await availableDesktopApi().pickLocalFolder?.({
+                      title: 'Watch folder for local context'
+                    })
                     if (typeof dir === 'string' && dir) {
                       await window.api.proInvoke?.('pro:watcher:folders:add', dir)
                       await loadMeta()
@@ -501,7 +540,9 @@ export function ProStudioPanel({
                   key={wf.folder}
                   className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-300"
                 >
-                  <span className="truncate">{wf.folder} ({wf.indexedFiles} docs)</span>
+                  <span className="truncate">
+                    {wf.folder} ({wf.indexedFiles} docs)
+                  </span>
                   <Button
                     size="sm"
                     variant="ghost"

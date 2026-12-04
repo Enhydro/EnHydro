@@ -45,14 +45,18 @@ export function ReplayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
     try {
       const [st, defaultDay] = await Promise.all([
         window.api.proInvoke?.('capture:status').catch(() => null),
-        availableDesktopApi().crmReplayDefaultDay?.().catch(() => null)
+        availableDesktopApi()
+          .crmReplayDefaultDay?.()
+          .catch(() => null)
       ])
       if (st && typeof st === 'object') setStatus(st as CaptureStatus)
       const dayStart =
         typeof defaultDay === 'number'
           ? defaultDay
           : Math.floor(new Date().setHours(0, 0, 0, 0) / 1000)
-      const list = await availableDesktopApi().crmReplayFrames?.(dayStart, dayStart + 86399).catch(() => [])
+      const list = await availableDesktopApi()
+        .crmReplayFrames?.(dayStart, dayStart + 86399)
+        .catch(() => [])
       const loaded = Array.isArray(list) ? (list as ReplayFrame[]) : []
       setFrames(loaded)
       if (ctx.replayTarget && loaded.length > 0) {
@@ -144,11 +148,7 @@ export function ReplayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
           >
             <span className="text-xs font-medium text-neutral-200">{captureStatusLabel}</span>
             {status.state === 'permission-required' ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => ctx.setView('settings')}
-              >
+              <Button size="sm" variant="secondary" onClick={() => ctx.setView('settings')}>
                 <ShieldWarning className="h-3.5 w-3.5" />
                 Review permissions
               </Button>
@@ -177,11 +177,7 @@ export function ReplayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
               </Button>
             )}
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setSettingsOpen((open) => !open)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => setSettingsOpen((open) => !open)}>
             <Gear className="h-4 w-4" />
             Capture settings
           </Button>

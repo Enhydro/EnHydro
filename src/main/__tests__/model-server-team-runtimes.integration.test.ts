@@ -131,7 +131,10 @@ function edit(picture: Buffer): Promise<{ status: number; body: string }> {
 
 function logLines(prefix: string): string[] {
   if (!fs.existsSync(runLog)) return []
-  return fs.readFileSync(runLog, 'utf8').split('\n').filter((line) => line.startsWith(prefix))
+  return fs
+    .readFileSync(runLog, 'utf8')
+    .split('\n')
+    .filter((line) => line.startsWith(prefix))
 }
 
 async function waitFor(check: () => boolean, what: string, ms = 5_000): Promise<void> {
@@ -157,13 +160,21 @@ beforeAll(async () => {
   fs.mkdirSync(models, { recursive: true })
   fs.writeFileSync(path.join(models, 'ggml-base.bin'), 'synthetic whisper model')
   fs.writeFileSync(path.join(models, IMAGE_MODEL), 'fixture checkpoint')
-  fs.copyFileSync(path.resolve('e2e/fixtures/hey-how-are-you-doing.wav'), path.join(root, 'e2e-voice.wav'))
+  fs.copyFileSync(
+    path.resolve('e2e/fixtures/hey-how-are-you-doing.wav'),
+    path.join(root, 'e2e-voice.wav')
+  )
   fs.mkdirSync(binDir, { recursive: true })
   writeExecutableFixture(
     path.join(binDir, 'ffmpeg'),
     `require('node:fs').copyFileSync(${JSON.stringify(path.join(root, 'e2e-voice.wav'))}, process.argv.at(-1))`
   )
-  installProcess('whisper-cpu/whisper-cli', 'stt', 400, `process.stdout.write('Book a table by the river\\n')`)
+  installProcess(
+    'whisper-cpu/whisper-cli',
+    'stt',
+    400,
+    `process.stdout.write('Book a table by the river\\n')`
+  )
   installProcess(
     'sd-cpu/sd-cli',
     'image',
@@ -177,7 +188,8 @@ beforeAll(async () => {
     req.on('end', () => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       res.write('data: {"choices":[{"delta":{"content":"thinking"}}]}\n\n')
-      holdChat = () => res.end('data: {"choices":[{"delta":{"content":" done"}}]}\n\ndata: [DONE]\n\n')
+      holdChat = () =>
+        res.end('data: {"choices":[{"delta":{"content":" done"}}]}\n\ndata: [DONE]\n\n')
     })
   })
   upstream = server
@@ -234,11 +246,18 @@ describe('single mode keeps every runtime as it is today', () => {
   it('hands each of two same-size image edits its own picture', async () => {
     await llm.setSettings({ gatewayMode: 'single' })
     const sharp = (await import('sharp')).default
-    const red = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ff0000' } }).png().toBuffer()
-    const blue = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#0000ff' } }).png().toBuffer()
+    const red = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ff0000' } })
+      .png()
+      .toBuffer()
+    const blue = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: '#0000ff' }
+    })
+      .png()
+      .toBuffer()
     // Same size on the wire: PNG readers ignore bytes after the image end.
     const size = Math.max(red.length, blue.length)
-    const pad = (picture: Buffer): Buffer => Buffer.concat([picture, Buffer.alloc(size - picture.length)])
+    const pad = (picture: Buffer): Buffer =>
+      Buffer.concat([picture, Buffer.alloc(size - picture.length)])
     const pictures = [pad(red), pad(blue)]
     const results = await Promise.all(pictures.map((picture) => edit(picture)))
     expect(results.map((r) => r.status)).toEqual([200, 200])
@@ -364,7 +383,10 @@ http.createServer((req, res) => {
     }
     expect(peak('lane')).toBe(workers)
     expect(runs('stt')).toBe(0)
-    const spawns = fs.readFileSync(runLog, 'utf8').split('\n').filter((line) => line.startsWith('spawn server'))
+    const spawns = fs
+      .readFileSync(runLog, 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('spawn server'))
     expect(spawns).toHaveLength(workers)
   })
 
@@ -402,6 +424,4 @@ http.createServer((req, res) => {
     await sttRuntime.evict()
     expect(sttRuntime.footprintMB!()).toBe(0)
   })
-
 })
-

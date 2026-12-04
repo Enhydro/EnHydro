@@ -93,19 +93,22 @@ describe.sequential('packaged helper artifact', () => {
       ]) {
         writeExecutableFixture(
           path.join(stagedBin, relative),
-          '// Native CLI boundary payload\n'.repeat(12) +
-            "console.log('native helper fixture')\n"
+          '// Native CLI boundary payload\n'.repeat(12) + "console.log('native helper fixture')\n"
         )
       }
     }
 
     await withElectronViteBuildLock(root, () =>
-      execFileAsync(process.execPath, [electronVite, 'build', '--outDir', bundleOut, '--logLevel', 'error'], {
-        cwd: root,
-        env: { ...process.env, OFFGRID_FORCE_CORE: '1' },
-        maxBuffer: 10 * 1024 * 1024,
-        timeout: PACKAGE_TIMEOUT_MS
-      }).then(() => undefined)
+      execFileAsync(
+        process.execPath,
+        [electronVite, 'build', '--outDir', bundleOut, '--logLevel', 'error'],
+        {
+          cwd: root,
+          env: { ...process.env, OFFGRID_FORCE_CORE: '1' },
+          maxBuffer: 10 * 1024 * 1024,
+          timeout: PACKAGE_TIMEOUT_MS
+        }
+      ).then(() => undefined)
     )
 
     // Inherit the same runtime-resource contract as production. Only redirect the

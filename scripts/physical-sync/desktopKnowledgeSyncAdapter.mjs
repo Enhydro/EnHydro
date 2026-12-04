@@ -16,13 +16,15 @@ const previousName = 'Off Grid AI Desktop'
 const appPath =
   process.env.DESKTOP_SYNC_APP_PATH ?? path.join(repoRoot, 'dist/mac-arm64', `${appName}.app`)
 const expectedExecutable = path.join(appPath, 'Contents/MacOS', appName)
-const executablePath = process.env.DESKTOP_SYNC_APP_PATH && !fs.existsSync(expectedExecutable)
-  ? path.join(appPath, 'Contents/MacOS', previousName)
-  : expectedExecutable
+const executablePath =
+  process.env.DESKTOP_SYNC_APP_PATH && !fs.existsSync(expectedExecutable)
+    ? path.join(appPath, 'Contents/MacOS', previousName)
+    : expectedExecutable
 const appSupport = path.join(os.homedir(), 'Library/Application Support')
 const profile = path.join(appSupport, appName)
 const previousProfile = path.join(appSupport, previousName)
-const profilePath = process.env.DESKTOP_SYNC_PROFILE ??
+const profilePath =
+  process.env.DESKTOP_SYNC_PROFILE ??
   (!fs.existsSync(profile) && fs.existsSync(previousProfile) ? previousProfile : profile)
 const artifactDir =
   process.env.DESKTOP_SYNC_ARTIFACT_DIR ??

@@ -4,14 +4,14 @@
 // and network stack. Only what the recursive and markdown splitters touch is provided.
 
 export class Document<Metadata extends Record<string, unknown> = Record<string, unknown>> {
-  pageContent: string;
-  metadata: Metadata;
-  id?: string;
+  pageContent: string
+  metadata: Metadata
+  id?: string
 
   constructor(fields: { pageContent: string; metadata?: Metadata; id?: string }) {
-    this.pageContent = fields.pageContent;
-    this.metadata = fields.metadata ?? ({} as Metadata);
-    if (fields.id !== undefined) this.id = fields.id;
+    this.pageContent = fields.pageContent
+    this.metadata = fields.metadata ?? ({} as Metadata)
+    if (fields.id !== undefined) this.id = fields.id
   }
 }
 
@@ -19,5 +19,5 @@ export abstract class BaseDocumentTransformer {}
 
 /** Used only by TokenTextSplitter, which this package never constructs. */
 export async function getEncoding(): Promise<never> {
-  throw new Error('Token-based splitting is not bundled.');
+  throw new Error('Token-based splitting is not bundled.')
 }

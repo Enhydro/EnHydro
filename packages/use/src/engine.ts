@@ -47,8 +47,7 @@ export interface EngineHost {
 }
 
 export type ProposeOutcome =
-  | { accepted: true; id: string; deduped: boolean }
-  | { accepted: false; reason: string }
+  { accepted: true; id: string; deduped: boolean } | { accepted: false; reason: string }
 
 export type TickOutcome =
   | { id: string; outcome: 'done' | 'rejected' | 'needs_help'; record: ActionRecord }
@@ -76,9 +75,7 @@ export class UseEngine {
 
   constructor(private readonly host: EngineHost) {
     this.now = host.now ?? Date.now
-    this.newId =
-      host.newId ??
-      (() => globalThis.crypto?.randomUUID?.() ?? fallbackId(this.now()))
+    this.newId = host.newId ?? (() => globalThis.crypto?.randomUUID?.() ?? fallbackId(this.now()))
     this.attemptTimeoutMs = host.attemptTimeoutMs ?? 60_000
     this.queue = new DurableQueue(host.driver, {
       visibilityMs: host.visibilityMs,
@@ -201,8 +198,15 @@ export class UseEngine {
     let lastExecOk: boolean | undefined
 
     const checkpoint = async (): Promise<void> => {
-      record = { ...record, state: actor.getSnapshot().value as ActionRecord['state'], updatedAt: this.now() }
-      await this.queue.update(message.id, JSON.stringify({ record, snapshot: actor.getPersistedSnapshot() }))
+      record = {
+        ...record,
+        state: actor.getSnapshot().value as ActionRecord['state'],
+        updatedAt: this.now()
+      }
+      await this.queue.update(
+        message.id,
+        JSON.stringify({ record, snapshot: actor.getPersistedSnapshot() })
+      )
     }
     const finish = async (outcome: 'done' | 'rejected' | 'needs_help'): Promise<TickOutcome> => {
       record = { ...record, state: outcome, updatedAt: this.now() }
@@ -261,7 +265,10 @@ export class UseEngine {
         // Write-ahead: journal the attempt BEFORE the rail fires.
         record = {
           ...record,
-          attemptLog: [...record.attemptLog, { rail, at: this.now(), outcome: 'started' } as AttemptLogEntry]
+          attemptLog: [
+            ...record.attemptLog,
+            { rail, at: this.now(), outcome: 'started' } as AttemptLogEntry
+          ]
         }
         await checkpoint()
         const attemptTimeoutMs = handler.attemptTimeoutMs ?? this.attemptTimeoutMs
@@ -280,10 +287,15 @@ export class UseEngine {
           record = closeLastAttempt(
             record,
             attempt.kind,
-            attempt.kind === 'error' ? String(attempt.error) : `no result within ${attemptTimeoutMs}ms`
+            attempt.kind === 'error'
+              ? String(attempt.error)
+              : `no result within ${attemptTimeoutMs}ms`
           )
         }
-        record = { ...record, attempts: record.attemptLog.filter((e) => e.outcome !== 'started').length }
+        record = {
+          ...record,
+          attempts: record.attemptLog.filter((e) => e.outcome !== 'started').length
+        }
         send('EXECUTED')
         await checkpoint()
       } else if (state === 'verifying') {

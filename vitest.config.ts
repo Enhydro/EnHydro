@@ -49,12 +49,24 @@ export default defineConfig({
       { find: '@renderer', replacement: resolve(__dirname, 'src/renderer/src') },
       { find: '@offgrid/core', replacement: resolve(__dirname, 'src') },
       { find: '@offgrid/pro/main', replacement: resolve(__dirname, 'src/bootstrap/proStub.ts') },
-      { find: '@offgrid/pro/renderer', replacement: resolve(__dirname, 'src/bootstrap/proStub.ts') },
+      {
+        find: '@offgrid/pro/renderer',
+        replacement: resolve(__dirname, 'src/bootstrap/proStub.ts')
+      },
       { find: '@offgrid/pro', replacement: resolve(__dirname, 'src/bootstrap/proStub.ts') },
       { find: '@', replacement: resolve(__dirname, 'src/renderer/src') },
-      { find: /^@noble\/hashes\/sha256$/, replacement: resolve(__dirname, 'node_modules/@noble/hashes/sha2.js') },
-      { find: /^@noble\/hashes\/sha512$/, replacement: resolve(__dirname, 'node_modules/@noble/hashes/sha2.js') },
-      { find: /^@noble\/hashes\/([a-z0-9_-]+)$/, replacement: `${resolve(__dirname, 'node_modules/@noble/hashes')}/$1.js` }
+      {
+        find: /^@noble\/hashes\/sha256$/,
+        replacement: resolve(__dirname, 'node_modules/@noble/hashes/sha2.js')
+      },
+      {
+        find: /^@noble\/hashes\/sha512$/,
+        replacement: resolve(__dirname, 'node_modules/@noble/hashes/sha2.js')
+      },
+      {
+        find: /^@noble\/hashes\/([a-z0-9_-]+)$/,
+        replacement: `${resolve(__dirname, 'node_modules/@noble/hashes')}/$1.js`
+      }
     ]
   },
   test: {

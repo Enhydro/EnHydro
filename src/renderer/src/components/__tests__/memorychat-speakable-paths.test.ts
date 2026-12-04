@@ -40,6 +40,10 @@ describe('<MemoryChat/> speakable message integration', () => {
 
     await user.click(screen.getByRole('button', { name: 'Speak' }))
     await waitFor(() => expect(boundary.speechTurns).toHaveLength(1))
-    expect(boundary.api.speak).toHaveBeenCalledWith('Release ready.', undefined, expect.any(Function))
+    expect(boundary.api.speak).toHaveBeenCalledWith(
+      'Release ready.',
+      undefined,
+      expect.any(Function)
+    )
   })
 })

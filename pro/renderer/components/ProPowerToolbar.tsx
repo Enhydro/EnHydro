@@ -54,7 +54,9 @@ export function ProPowerToolbar({
       const g = gpu as GpuInfo
       const cards = g.gpus ?? []
       if (cards.length > 0) {
-        const gb = ((g.totalMemoryMB ?? cards.reduce((s, c) => s + (c.memoryMB ?? 0), 0)) / 1024).toFixed(1)
+        const gb = (
+          (g.totalMemoryMB ?? cards.reduce((s, c) => s + (c.memoryMB ?? 0), 0)) / 1024
+        ).toFixed(1)
         setGpuSummary(`${cards.length} GPU${cards.length > 1 ? 's' : ''} · ${gb} GB VRAM`)
       }
     }
@@ -66,7 +68,9 @@ export function ProPowerToolbar({
       window.api.proInvoke?.('pro:intelligence:get').catch(() => null),
       window.api.proInvoke?.('pro:chat:incognito:get').catch(() => null),
       window.api.proInvoke?.('pro:personality:get', conversationId).catch(() => null),
-      availableDesktopApi().gpuInfo?.().catch(() => null)
+      availableDesktopApi()
+        .gpuInfo?.()
+        .catch(() => null)
     ]).then((results) => {
       if (current) apply(results)
     })
@@ -101,7 +105,11 @@ export function ProPowerToolbar({
           </span>
 
           {/* Intelligence / Creativity Dial */}
-          <div role="radiogroup" aria-label="Intelligence profile" className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-950 p-0.5">
+          <div
+            role="radiogroup"
+            aria-label="Intelligence profile"
+            className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-950 p-0.5"
+          >
             {(['precise', 'balanced', 'creative', 'deep'] as const).map((p) => (
               <button
                 key={p}
@@ -154,7 +162,9 @@ export function ProPowerToolbar({
             className="rounded-lg border border-neutral-800 bg-neutral-950 px-2 py-1 text-[11px] text-neutral-300"
           >
             <option value="global">Learned preferences: Global</option>
-            <option value="chat-only" disabled={!conversationId}>Learned preferences: This chat</option>
+            <option value="chat-only" disabled={!conversationId}>
+              Learned preferences: This chat
+            </option>
             <option value="off">Learned preferences: Off</option>
           </select>
         </div>
@@ -181,7 +191,10 @@ export function ProPowerToolbar({
       </div>
 
       {statusMsg ? (
-        <div role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300">
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300"
+        >
           {statusMsg}
         </div>
       ) : null}

@@ -184,7 +184,11 @@ export function ConversationTitleActions({
           </MenuPopup>
         </Menu>
       </div>
-      {deleteError && <p role="alert" className="mt-1 text-xs text-destructive">Could not delete this chat. Try again.</p>}
+      {deleteError && (
+        <p role="alert" className="mt-1 text-xs text-destructive">
+          Could not delete this chat. Try again.
+        </p>
+      )}
     </div>
   )
 }

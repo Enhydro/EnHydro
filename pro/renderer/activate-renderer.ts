@@ -57,7 +57,10 @@ import {
 function ConnectorSetupSlot(): React.JSX.Element {
   return createElement(
     'div',
-    { className: 'rounded-lg border border-neutral-800 bg-neutral-900/40 p-3 text-xs text-neutral-300' },
+    {
+      className:
+        'rounded-lg border border-neutral-800 bg-neutral-900/40 p-3 text-xs text-neutral-300'
+    },
     'Configure connector credentials locally in this device.'
   )
 }
@@ -66,13 +69,20 @@ function GodSettingsSlot(): React.JSX.Element {
   return createElement(
     'div',
     { className: 'flex flex-wrap items-center gap-3' },
-    createElement(Button, {
-      size: 'sm',
-      variant: 'outline',
-      onClick: () => window.dispatchEvent(new CustomEvent('og:navigate', { detail: 'god' }))
-    }, 'Open God Mode'),
-    createElement('p', { className: 'text-sm text-muted-foreground' },
-      'Use God Mode settings to edit companion guidance or manage routines.')
+    createElement(
+      Button,
+      {
+        size: 'sm',
+        variant: 'outline',
+        onClick: () => window.dispatchEvent(new CustomEvent('og:navigate', { detail: 'god' }))
+      },
+      'Open God Mode'
+    ),
+    createElement(
+      'p',
+      { className: 'text-sm text-muted-foreground' },
+      'Use God Mode settings to edit companion guidance or manage routines.'
+    )
   )
 }
 
@@ -151,7 +161,11 @@ export function activateRenderer(api: ProRendererApi): void {
   // Register all Pro settings sections matching PRO_SETTINGS_SLOTS
   api.registerSettingsSection({ id: 'features', component: FeaturesSettingsSection, order: 100 })
   api.registerSettingsSection({ id: 'capture', component: CaptureSettingsSection, order: 110 })
-  api.registerSettingsSection({ id: 'computer-use', component: ComputerUseSettingsSection, order: 120 })
+  api.registerSettingsSection({
+    id: 'computer-use',
+    component: ComputerUseSettingsSection,
+    order: 120
+  })
   api.registerSettingsSection({ id: 'sync', component: SyncSettingsSection, order: 130 })
   api.registerSettingsSection({ id: 'identity', component: IdentitySettingsSection, order: 140 })
   api.registerSettingsSection({ id: 'proactive', component: ProactiveSettingsSection, order: 150 })

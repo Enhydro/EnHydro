@@ -101,9 +101,7 @@ export function VoiceScreen(): React.JSX.Element {
             Mode
             <select
               value={settings.mode}
-              onChange={(e) =>
-                void updateSettings({ mode: e.target.value as 'hold' | 'toggle' })
-              }
+              onChange={(e) => void updateSettings({ mode: e.target.value as 'hold' | 'toggle' })}
               className="rounded-md border border-neutral-700 bg-neutral-950 px-2 py-1 text-neutral-100"
             >
               <option value="hold">Push-to-talk (hold)</option>
@@ -191,7 +189,9 @@ export function VoiceScreen(): React.JSX.Element {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => void availableDesktopApi().writeClipboardText?.(rec.transcript)}
+                        onClick={() =>
+                          void availableDesktopApi().writeClipboardText?.(rec.transcript)
+                        }
                       >
                         <Copy className="h-3.5 w-3.5" />
                         Copy

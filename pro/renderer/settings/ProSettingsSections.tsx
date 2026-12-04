@@ -12,8 +12,13 @@ interface CaptureStatus {
 
 export function FeaturesSettingsSection(): React.JSX.Element {
   return (
-    <SettingsCard title="Vault and Scribe" summary="Encrypted KDBX4 password vault and on-device Scribe writing checker are active.">
-      <p className="text-sm text-neutral-400">Encrypted KDBX4 password vault and on-device Scribe writing checker are active.</p>
+    <SettingsCard
+      title="Vault and Scribe"
+      summary="Encrypted KDBX4 password vault and on-device Scribe writing checker are active."
+    >
+      <p className="text-sm text-neutral-400">
+        Encrypted KDBX4 password vault and on-device Scribe writing checker are active.
+      </p>
     </SettingsCard>
   )
 }
@@ -43,7 +48,8 @@ export function CaptureSettingsSection(): React.JSX.Element {
         <div>
           <h2 className="text-sm font-semibold text-neutral-100">Capture & processing</h2>
           <p className="mt-0.5 text-xs text-neutral-400">
-            Status: {status.state} · Last frame {lastAt ? new Date(lastAt).toLocaleString() : 'none yet'}
+            Status: {status.state} · Last frame{' '}
+            {lastAt ? new Date(lastAt).toLocaleString() : 'none yet'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -116,16 +122,26 @@ export function CaptureSettingsSection(): React.JSX.Element {
 
 export function ComputerUseSettingsSection(): React.JSX.Element {
   return (
-    <SettingsCard title="Computer use" summary="Supervised browser and desktop automation runs locally with explicit approvals.">
-      <p className="text-sm text-neutral-400">Supervised browser and desktop automation runs locally with explicit approvals.</p>
+    <SettingsCard
+      title="Computer use"
+      summary="Supervised browser and desktop automation runs locally with explicit approvals."
+    >
+      <p className="text-sm text-neutral-400">
+        Supervised browser and desktop automation runs locally with explicit approvals.
+      </p>
     </SettingsCard>
   )
 }
 
 export function SyncSettingsSection(): React.JSX.Element {
   return (
-    <SettingsCard title="Device sync" summary="Direct encrypted LAN sync across your desktop and mobile devices. Manage peers in Devices.">
-      <p className="text-sm text-neutral-400">Direct encrypted LAN sync across your desktop and mobile devices. Manage peers in Devices.</p>
+    <SettingsCard
+      title="Device sync"
+      summary="Direct encrypted LAN sync across your desktop and mobile devices. Manage peers in Devices."
+    >
+      <p className="text-sm text-neutral-400">
+        Direct encrypted LAN sync across your desktop and mobile devices. Manage peers in Devices.
+      </p>
     </SettingsCard>
   )
 }
@@ -151,38 +167,38 @@ export function IdentitySettingsSection(): React.JSX.Element {
   return (
     <SettingsCard title="You" summary="Manage your name and email on this device.">
       <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <input
-          type="text"
-          placeholder="Your name"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value)
-            setSaved(false)
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <input
+            type="text"
+            placeholder="Your name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setSaved(false)
+            }}
+            className="rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-100"
+          />
+          <input
+            type="email"
+            placeholder="Your email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              setSaved(false)
+            }}
+            className="rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-100"
+          />
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={async () => {
+            await availableDesktopApi().idSet?.({ name, email })
+            setSaved(true)
           }}
-          className="rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-100"
-        />
-        <input
-          type="email"
-          placeholder="Your email"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value)
-            setSaved(false)
-          }}
-          className="rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-100"
-        />
-      </div>
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={async () => {
-          await availableDesktopApi().idSet?.({ name, email })
-          setSaved(true)
-        }}
-      >
-        {saved ? 'Saved' : 'Save identity'}
-      </Button>
+        >
+          {saved ? 'Saved' : 'Save identity'}
+        </Button>
       </div>
     </SettingsCard>
   )
@@ -212,34 +228,38 @@ export function SecretarySettingsSection(): React.JSX.Element {
   }, [])
 
   return (
-    <SettingsCard title="What EnHydro has learned" summary="Review and edit your standing preferences.">
+    <SettingsCard
+      title="What EnHydro has learned"
+      summary="Review and edit your standing preferences."
+    >
       <div className="space-y-3">
-      <textarea
-        rows={3}
-        value={doc}
-        onChange={(e) => setDoc(e.target.value)}
-        placeholder="Standing preferences distilled from your approvals and feedback…"
-        className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2.5 text-xs text-neutral-100"
-      />
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => void availableDesktopApi().secretaryPrefsSet?.(doc)}
-        >
-          Save preferences
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={async () => {
-            const res = (await availableDesktopApi().secretaryPrefsDistill?.()) as { doc?: string } | undefined
-            if (typeof res?.doc === 'string') setDoc(res.doc)
-          }}
-        >
-          Distill from history
-        </Button>
-      </div>
+        <textarea
+          rows={3}
+          value={doc}
+          onChange={(e) => setDoc(e.target.value)}
+          placeholder="Standing preferences distilled from your approvals and feedback…"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 p-2.5 text-xs text-neutral-100"
+        />
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void availableDesktopApi().secretaryPrefsSet?.(doc)}
+          >
+            Save preferences
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={async () => {
+              const res = (await availableDesktopApi().secretaryPrefsDistill?.()) as
+                { doc?: string } | undefined
+              if (typeof res?.doc === 'string') setDoc(res.doc)
+            }}
+          >
+            Distill from history
+          </Button>
+        </div>
       </div>
     </SettingsCard>
   )
@@ -248,13 +268,17 @@ export function SecretarySettingsSection(): React.JSX.Element {
 export function ProPlanSettingsSection(): React.JSX.Element {
   return (
     <SettingsCard title="EnHydro" summary="All features are local and unlocked on this device.">
-      <p className="text-sm text-neutral-400">All features are local and unlocked on this device.</p>
+      <p className="text-sm text-neutral-400">
+        All features are local and unlocked on this device.
+      </p>
     </SettingsCard>
   )
 }
 
 export function TaskWorkspaceSlot(): React.JSX.Element {
-  const [tasks, setTasks] = useState<Array<{ id?: string; taskId?: string; title?: string; status?: string }>>([])
+  const [tasks, setTasks] = useState<
+    Array<{ id?: string; taskId?: string; title?: string; status?: string }>
+  >([])
   const [widthPct, setWidthPct] = useState(40)
 
   useEffect(() => {

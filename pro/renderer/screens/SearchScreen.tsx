@@ -22,10 +22,14 @@ export function SearchScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
             sort: ctx.searchSort
           })
           .catch(() => []),
-        availableDesktopApi().searchSources?.().catch(() => [])
+        availableDesktopApi()
+          .searchSources?.()
+          .catch(() => [])
       ])
       setHits(Array.isArray(results) ? (results as SearchHit[]) : [])
-      setSources(Array.isArray(srcList) ? (srcList as Array<{ source: string; count: number }>) : [])
+      setSources(
+        Array.isArray(srcList) ? (srcList as Array<{ source: string; count: number }>) : []
+      )
     } finally {
       setLoading(false)
     }
@@ -45,7 +49,10 @@ export function SearchScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
   }
 
   return (
-    <PageShell title="Search" description="Unified semantic and keyword search across everything on this device.">
+    <PageShell
+      title="Search"
+      description="Unified semantic and keyword search across everything on this device."
+    >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[240px]">

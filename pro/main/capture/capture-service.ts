@@ -78,10 +78,8 @@ export function registerCaptureService(api: ProMainApi): void {
 
   // Seed lastCapturedAt from DB if frames already exist
   try {
-    const row = api
-      .getDB()
-      .prepare('SELECT ts FROM frames ORDER BY id DESC LIMIT 1')
-      .get() as { ts?: string } | undefined
+    const row = api.getDB().prepare('SELECT ts FROM frames ORDER BY id DESC LIMIT 1').get() as
+      { ts?: string } | undefined
     if (row?.ts) lastCapturedAt = String(row.ts)
   } catch {
     // ignore
@@ -114,7 +112,12 @@ export function registerCaptureService(api: ProMainApi): void {
         const active: unknown = await getWindows.activeWindow()
         if (active && typeof active === 'object') {
           const owner = 'owner' in active ? active.owner : null
-          if (owner && typeof owner === 'object' && 'name' in owner && typeof owner.name === 'string') {
+          if (
+            owner &&
+            typeof owner === 'object' &&
+            'name' in owner &&
+            typeof owner.name === 'string'
+          ) {
             appName = owner.name || appName
           }
           if ('title' in active && typeof active.title === 'string') {
@@ -135,10 +138,7 @@ export function registerCaptureService(api: ProMainApi): void {
       }
 
       // Skip self memory-mirror views to prevent feedback loops
-      if (
-        /off grid ai/i.test(appName) &&
-        SELF_SKIP_VIEWS.has(currentSelfView.toLowerCase())
-      ) {
+      if (/off grid ai/i.test(appName) && SELF_SKIP_VIEWS.has(currentSelfView.toLowerCase())) {
         return
       }
 
@@ -263,7 +263,9 @@ export function registerCaptureService(api: ProMainApi): void {
   })
 
   api.registerIpcHandler('capture:excluded-apps:remove', (_event, appName: unknown) => {
-    const clean = String(appName ?? '').trim().toLowerCase()
+    const clean = String(appName ?? '')
+      .trim()
+      .toLowerCase()
     const next = getExcludedApps().filter((item) => item.toLowerCase() !== clean)
     setExcludedApps(next)
     broadcastCaptureStatus(getSnapshot())

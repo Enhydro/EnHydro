@@ -175,9 +175,18 @@ export default defineConfig({
       alias: [
         { find: '@offgrid/core', replacement: resolve('src') },
         { find: '@offgrid/pro/main', replacement: proMain },
-        { find: /^@noble\/hashes\/sha256$/, replacement: resolve('node_modules/@noble/hashes/sha2.js') },
-        { find: /^@noble\/hashes\/sha512$/, replacement: resolve('node_modules/@noble/hashes/sha2.js') },
-        { find: /^@noble\/hashes\/([a-z0-9_-]+)$/, replacement: `${resolve('node_modules/@noble/hashes')}/$1.js` }
+        {
+          find: /^@noble\/hashes\/sha256$/,
+          replacement: resolve('node_modules/@noble/hashes/sha2.js')
+        },
+        {
+          find: /^@noble\/hashes\/sha512$/,
+          replacement: resolve('node_modules/@noble/hashes/sha2.js')
+        },
+        {
+          find: /^@noble\/hashes\/([a-z0-9_-]+)$/,
+          replacement: `${resolve('node_modules/@noble/hashes')}/$1.js`
+        }
       ]
     }
   },
@@ -209,9 +218,18 @@ export default defineConfig({
         { find: '@', replacement: resolve('src/renderer/src') },
         { find: '@offgrid/core', replacement: resolve('src') },
         { find: '@offgrid/pro/renderer', replacement: proRenderer },
-        { find: /^@noble\/hashes\/sha256$/, replacement: resolve('node_modules/@noble/hashes/sha2.js') },
-        { find: /^@noble\/hashes\/sha512$/, replacement: resolve('node_modules/@noble/hashes/sha2.js') },
-        { find: /^@noble\/hashes\/([a-z0-9_-]+)$/, replacement: `${resolve('node_modules/@noble/hashes')}/$1.js` },
+        {
+          find: /^@noble\/hashes\/sha256$/,
+          replacement: resolve('node_modules/@noble/hashes/sha2.js')
+        },
+        {
+          find: /^@noble\/hashes\/sha512$/,
+          replacement: resolve('node_modules/@noble/hashes/sha2.js')
+        },
+        {
+          find: /^@noble\/hashes\/([a-z0-9_-]+)$/,
+          replacement: `${resolve('node_modules/@noble/hashes')}/$1.js`
+        },
         ...operatorUiAliases()
       ],
       // One copy each of the editor cores in every build: CodeMirror rejects extensions made by a

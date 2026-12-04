@@ -19,7 +19,10 @@ import {
   type SyncedTaskRun
 } from '@offgrid/sync'
 import { NodeTcpTransport } from '@offgrid/sync/node'
-import { createLocalPairingEntitlement, type LocalPairingMembership } from '../sync/local-pairing-entitlement'
+import {
+  createLocalPairingEntitlement,
+  type LocalPairingMembership
+} from '../sync/local-pairing-entitlement'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-task-sync-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
@@ -45,7 +48,8 @@ const taskHistory = await import('../../../src/main/tasks/task-history')
 const { VisionGuard } = await import('../../../src/main/vision/vision-guard')
 const { registerVisionSession } = await import('../../../src/main/vision/vision-controller')
 const { registerSyncService } = await import('../sync/sync-service')
-const { registerBundledProEntitlement } = await import('../../../src/main/licensing/license-service')
+const { registerBundledProEntitlement } =
+  await import('../../../src/main/licensing/license-service')
 const unregisterEntitlement = registerBundledProEntitlement()
 
 const shutdown: Array<() => void | Promise<void>> = []
@@ -97,10 +101,16 @@ function peer(): {
   let membership: LocalPairingMembership | null = null
   const entitlement = createLocalPairingEntitlement('peer-phone', {
     read: () => membership,
-    write: (value) => { membership = value },
+    write: (value) => {
+      membership = value
+    },
     canOwn: () => false,
-    seal: () => { throw new Error('A joining phone must not create an owner key') },
-    open: () => { throw new Error('A joining phone has no owner key') }
+    seal: () => {
+      throw new Error('A joining phone must not create an owner key')
+    },
+    open: () => {
+      throw new Error('A joining phone has no owner key')
+    }
   })
   const engine: SyncEngine = new SyncEngine({
     localDevice: {
@@ -236,7 +246,9 @@ describe('a paired phone and a task running on this desktop', () => {
     )
     phone.engine.disconnect(desktop.id)
     const desktopConnected = async (): Promise<boolean> => {
-      const status = await invoke<{ savedDevices: Array<{ connected: boolean }> }>('pro:sync:status')
+      const status = await invoke<{ savedDevices: Array<{ connected: boolean }> }>(
+        'pro:sync:status'
+      )
       return status.savedDevices[0]?.connected ?? false
     }
     await vi.waitFor(async () => expect(await desktopConnected()).toBe(false))
@@ -265,8 +277,12 @@ describe('a paired phone and a task running on this desktop', () => {
     expect(guard.isPaused).toBe(true)
     release()
     await invoke('pro:sync:evict', 'peer-phone')
-    await vi.waitFor(() => expect(phone.revocation()).toEqual({ membershipId: paired.membershipId }))
+    await vi.waitFor(() =>
+      expect(phone.revocation()).toEqual({ membershipId: paired.membershipId })
+    )
     await vi.waitFor(() => expect(phone.engine.isPaired(desktop.id)).toBe(false))
-    await expect(phone.engine.reconnect(target, paired.sharedSecret, paired.membershipId)).rejects.toThrow()
+    await expect(
+      phone.engine.reconnect(target, paired.sharedSecret, paired.membershipId)
+    ).rejects.toThrow()
   }, 30_000)
 })

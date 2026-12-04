@@ -1,7 +1,10 @@
 import { createElement, useEffect, useRef, useState } from 'react'
 import { translate } from '@offgrid/i18n'
 import { Button } from './ui/button'
-import { openModelSettingsPanel, type ModelSettingsPanelTab } from '@renderer/lib/model-settings-panel'
+import {
+  openModelSettingsPanel,
+  type ModelSettingsPanelTab
+} from '@renderer/lib/model-settings-panel'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { motion } from 'motion/react'
 import { ProgressiveBlur } from './ui/progressive-blur'
@@ -252,7 +255,12 @@ export function Settings({
             >
               <div className="flex flex-wrap gap-2">
                 {MODEL_SETTINGS_TABS.map(([tab, label]) => (
-                  <Button key={tab} variant="outline" size="sm" onClick={() => openModelSettingsPanel(tab)}>
+                  <Button
+                    key={tab}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openModelSettingsPanel(tab)}
+                  >
                     {label}
                   </Button>
                 ))}

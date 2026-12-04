@@ -205,10 +205,7 @@ export function WatchedBrowserPane({
   )
 
   const selectedTask = useMemo(
-    () =>
-      selectedTaskId
-        ? (tasks.find((item) => item.taskId === selectedTaskId) ?? null)
-        : null,
+    () => (selectedTaskId ? (tasks.find((item) => item.taskId === selectedTaskId) ?? null) : null),
     [selectedTaskId, tasks]
   )
 
@@ -234,9 +231,9 @@ export function WatchedBrowserPane({
 
   const hasLiveBrowserSession = Boolean(
     visible &&
-      activeSession &&
-      (selectedTask ? selectedTask.kind === 'web_use' : true) &&
-      activeSession.status !== 'stopped'
+    activeSession &&
+    (selectedTask ? selectedTask.kind === 'web_use' : true) &&
+    activeSession.status !== 'stopped'
   )
 
   // Claim and release the native browser region only when a live browser session is painting.
@@ -370,7 +367,9 @@ export function WatchedBrowserPane({
                   <button
                     type="button"
                     disabled={!activeSession.canGoBack}
-                    onClick={() => void availableDesktopApi().browser?.control?.('back', activeSession.sessionId)}
+                    onClick={() =>
+                      void availableDesktopApi().browser?.control?.('back', activeSession.sessionId)
+                    }
                     className="rounded border border-neutral-800 px-1.5 py-0.5 text-[11px] text-neutral-300 disabled:opacity-40"
                   >
                     Back
@@ -379,7 +378,10 @@ export function WatchedBrowserPane({
                     type="button"
                     disabled={!activeSession.canGoForward}
                     onClick={() =>
-                      void availableDesktopApi().browser?.control?.('forward', activeSession.sessionId)
+                      void availableDesktopApi().browser?.control?.(
+                        'forward',
+                        activeSession.sessionId
+                      )
                     }
                     className="rounded border border-neutral-800 px-1.5 py-0.5 text-[11px] text-neutral-300 disabled:opacity-40"
                   >
@@ -388,7 +390,10 @@ export function WatchedBrowserPane({
                   <button
                     type="button"
                     onClick={() =>
-                      void availableDesktopApi().browser?.control?.('reload', activeSession.sessionId)
+                      void availableDesktopApi().browser?.control?.(
+                        'reload',
+                        activeSession.sessionId
+                      )
                     }
                     className="rounded border border-neutral-800 px-1.5 py-0.5 text-[11px] text-neutral-300"
                   >
@@ -459,7 +464,9 @@ export function WatchedBrowserPane({
                     <li key={item.historyId}>
                       <button
                         type="button"
-                        onClick={() => void availableDesktopApi().browser?.reopenManual?.(item.historyId)}
+                        onClick={() =>
+                          void availableDesktopApi().browser?.reopenManual?.(item.historyId)
+                        }
                         className="flex w-full items-center justify-between gap-2 rounded-md border border-neutral-800/80 bg-neutral-900/30 px-2.5 py-1.5 text-left text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
                       >
                         <span className="truncate">{item.title || item.url}</span>

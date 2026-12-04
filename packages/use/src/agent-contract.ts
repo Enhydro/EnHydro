@@ -58,7 +58,9 @@ const ACTIONABLE =
 
 /** Drop wrapper and URL lines. Refs and indentation of everything else stay as they are. */
 export function compactSnapshot(snapshot: string): string {
-  return labelRepeats(snapshot.split('\n').filter((line) => !WRAPPER.test(line) && !LINK_URL.test(line))).join('\n')
+  return labelRepeats(
+    snapshot.split('\n').filter((line) => !WRAPPER.test(line) && !LINK_URL.test(line))
+  ).join('\n')
 }
 
 const REPEAT_ROLE = /^(\s*)- (link|button) "([^"]+)"/
@@ -74,7 +76,8 @@ export function labelRepeats(lines: string[]): string[] {
   const count = new Map<string, number>()
   for (const line of lines) {
     const m = REPEAT_ROLE.exec(line)
-    if (m && line.includes('[ref=')) count.set(`${m[2]}|${m[3]}`, (count.get(`${m[2]}|${m[3]}`) ?? 0) + 1)
+    if (m && line.includes('[ref='))
+      count.set(`${m[2]}|${m[3]}`, (count.get(`${m[2]}|${m[3]}`) ?? 0) + 1)
   }
   return lines.map((line, i) => {
     const m = REPEAT_ROLE.exec(line)
@@ -99,7 +102,14 @@ export function labelRepeats(lines: string[]): string[] {
       }
       if (other) return line
       const own = (m[3] ?? '').toLowerCase()
-      const context = (h[3] ?? '').replace(new RegExp(`\\s*\\b${own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b\\s*`, 'i'), ' ').replace(/\s+/g, ' ').trim().slice(0, 70)
+      const context = (h[3] ?? '')
+        .replace(
+          new RegExp(`\\s*\\b${own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b\\s*`, 'i'),
+          ' '
+        )
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 70)
       return context ? line.replace(`"${m[3]}"`, `"${m[3]} · ${context}"`) : line
     }
     return line
@@ -176,12 +186,20 @@ export function parseCheck(check: string | null | undefined): AgentCheck | null 
   if (!check) return null
   let m = check.match(/^(textbox|combobox|searchbox|spinbutton) "(.+?)"(?: in (.+?))? = (.+)$/)
   if (m) {
-    return { kind: 'field', role: m[1] ?? '', name: m[2] ?? '', section: m[3] ?? null, value: m[4] ?? '' }
+    return {
+      kind: 'field',
+      role: m[1] ?? '',
+      name: m[2] ?? '',
+      section: m[3] ?? null,
+      value: m[4] ?? ''
+    }
   }
   m = check.match(/^checkbox "(.+?)"(?: in (.+?))? (checked|not checked)$/)
-  if (m) return { kind: 'checked', name: m[1] ?? '', section: m[2] ?? null, checked: m[3] === 'checked' }
+  if (m)
+    return { kind: 'checked', name: m[1] ?? '', section: m[2] ?? null, checked: m[3] === 'checked' }
   m = check.match(/^(?:textbox "(.+?)"(?: in (.+?))? is empty)$/)
-  if (m) return { kind: 'field', role: 'textbox', name: m[1] ?? '', section: m[2] ?? null, value: '' }
+  if (m)
+    return { kind: 'field', role: 'textbox', name: m[1] ?? '', section: m[2] ?? null, value: '' }
   m = check.match(/^text "(.+)"$/)
   if (m) return { kind: 'text', text: m[1] ?? '' }
   m = check.match(/^url contains (.+)$/)
@@ -224,7 +242,10 @@ export function parsedLines(snapshot: string): SnapshotLine[] {
 }
 
 /** Lines inside the region or group named `section`, or all lines. */
-export function scope(lines: readonly SnapshotLine[], section: string | null): readonly SnapshotLine[] {
+export function scope(
+  lines: readonly SnapshotLine[],
+  section: string | null
+): readonly SnapshotLine[] {
   if (!section) return lines
   const head = lines.find(
     (l) => (l.role === 'region' || l.role === 'group' || l.role === 'heading') && l.name === section
@@ -259,10 +280,24 @@ export function fieldValue(line: SnapshotLine): string {
 export function groundCheck(check: string | null | undefined, snapshot: string): string | null {
   if (!check || parseCheck(check)) return null
   const text = check.toLowerCase()
-  const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+  const NUMBER_WORDS = [
+    'zero',
+    'one',
+    'two',
+    'three',
+    'four',
+    'five',
+    'six',
+    'seven',
+    'eight',
+    'nine'
+  ]
   const has = (word: string): boolean =>
     (/^\d$/.test(word) && new RegExp(`\\b${NUMBER_WORDS[Number(word)]}\\b`).test(text)) ||
-    ((word.length >= 2 || /^\d$/.test(word)) && new RegExp(`(^|[^a-z0-9])${word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(text))
+    ((word.length >= 2 || /^\d$/.test(word)) &&
+      new RegExp(
+        `(^|[^a-z0-9])${word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`
+      ).test(text))
   const lines = parsedLines(snapshot)
   const facts: string[] = []
   // First: a "Label: value" fact the page states ("Seat: 11C · Checked bags: 1"), named with its value by
@@ -274,11 +309,15 @@ export function groundCheck(check: string | null | undefined, snapshot: string):
     const stem = (w: string): string => w.toLowerCase().slice(0, 3)
     const words = new Set((text.match(/[a-z]{3,}/g) ?? []).map(stem))
     for (const line of lines) {
-      for (const part of line.text.replace(/^[^:]*?\[ref=[^\]]+\][^:]*:\s*/, '').replace(/^"|"$/g, '').split(/\s+·\s+/)) {
+      for (const part of line.text
+        .replace(/^[^:]*?\[ref=[^\]]+\][^:]*:\s*/, '')
+        .replace(/^"|"$/g, '')
+        .split(/\s+·\s+/)) {
         const m = /^([A-Z][A-Za-z ]{1,30}):\s*([^"]{1,40}?)\s*$/.exec(part.trim())
         if (!m?.[1] || !m[2]) continue
         const labelWords = (m[1].match(/[A-Za-z]{3,}/g) ?? []).map(stem)
-        if (labelWords.length && labelWords.every((w) => words.has(w)) && has(m[2])) facts.push(`text "${m[1]}: ${m[2]}"`)
+        if (labelWords.length && labelWords.every((w) => words.has(w)) && has(m[2]))
+          facts.push(`text "${m[1]}: ${m[2]}"`)
       }
     }
   }
@@ -296,7 +335,11 @@ export function groundCheck(check: string | null | undefined, snapshot: string):
       // The option the check names: its full text, or its text before a bracket ("Amsterdam").
       const named = options.filter((o) => has(o) || has(o.replace(/\s*\(.*\)\s*$/, '')))
       if (named.length === 1) found.push(`combobox "${line.name}" = ${named[0]}`)
-    } else if ((line.role === 'radio' || line.role === 'checkbox') && has(line.name) && /\b(selected|chosen|picked|checked|ticked)\b/.test(text)) {
+    } else if (
+      (line.role === 'radio' || line.role === 'checkbox') &&
+      has(line.name) &&
+      /\b(selected|chosen|picked|checked|ticked)\b/.test(text)
+    ) {
       found.push(`checkbox "${line.name}" checked`)
     }
   })
@@ -304,7 +347,10 @@ export function groundCheck(check: string | null | undefined, snapshot: string):
 }
 
 /** The check as the page can test it: typed as written, or grounded on the page (groundCheck). */
-export function typedCheck(check: string | null | undefined, snapshot: string): string | null | undefined {
+export function typedCheck(
+  check: string | null | undefined,
+  snapshot: string
+): string | null | undefined {
   return groundCheck(check, snapshot) ?? check
 }
 
@@ -354,7 +400,11 @@ export function evaluateCheck(check: string | null | undefined, snapshot: string
  * done: steps the harness's ledger recorded as done. A done step stays ✓ on later pages, where its
  * text, address or heading is gone; only a field or checkbox seen with the wrong value shows ✗.
  */
-export function checkLines(plan: readonly AgentPlanStep[], snapshot: string, done?: ReadonlySet<number>): string {
+export function checkLines(
+  plan: readonly AgentPlanStep[],
+  snapshot: string,
+  done?: ReadonlySet<number>
+): string {
   return plan
     .map((step, i) => {
       const r = evaluateCheck(step.check, snapshot)
@@ -418,14 +468,28 @@ export function obviousAction(step: AgentPlanStep | undefined, snapshot: string)
  * site's link in the "Your sites" bar. The 2B actor on the airline's trip page pressed "Add one
  * checked bag" five times for "Send the booking reference to travel@" (25 Nov, run 7).
  */
-export function mailSiteLink(step: AgentPlanStep | undefined, snapshot: string, url = ''): string | null {
+export function mailSiteLink(
+  step: AgentPlanStep | undefined,
+  snapshot: string,
+  url = ''
+): string | null {
   // "Email Marco the totals" is mail without an address in it; "send the form" is not (26 Nov,
   // ads_weekly_report: the actor stayed on the ads page for "Email Marco …" and paused two more campaigns).
   // "Tell Priya the new flight" is mail to a person too: the run stayed on the calendar for it, paging
   // weeks (26 Nov, flight_cancelled run g).
   // "Reply to Northwind with the payment reference" too: the run stayed on the bank (27 Nov,
   // pay_supplier_invoice run e).
-  if (!step || !((/@/.test(step.title) && /^(send|email|e-mail|mail|tell|notify|forward|reply|respond)\b/i.test(step.title)) || /^(email|e-mail|mail)\s+[A-Z]/i.test(step.title) || /^(tell|notify|let)\s+[A-Z]/.test(step.title.replace(/^./, (c) => c.toLowerCase())) || /^(?:reply|respond|write back)\s+to\s+[A-Z]/i.test(step.title))) return null
+  if (
+    !step ||
+    !(
+      (/@/.test(step.title) &&
+        /^(send|email|e-mail|mail|tell|notify|forward|reply|respond)\b/i.test(step.title)) ||
+      /^(email|e-mail|mail)\s+[A-Z]/i.test(step.title) ||
+      /^(tell|notify|let)\s+[A-Z]/.test(step.title.replace(/^./, (c) => c.toLowerCase())) ||
+      /^(?:reply|respond|write back)\s+to\s+[A-Z]/i.test(step.title)
+    )
+  )
+    return null
   const lines = snapshot.split('\n')
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l))
   if (bar < 0) return null
@@ -439,13 +503,21 @@ export function mailSiteLink(step: AgentPlanStep | undefined, snapshot: string, 
     const target = /- \/url: (\S+)/.exec(lines[i + 1] ?? '')?.[1] ?? ''
     if (/\bmail\b/i.test(m[1] ?? '') || /\bmail\b/i.test(target)) {
       let host = ''
-      try { host = new URL(target).host } catch { host = '' }
+      try {
+        host = new URL(target).host
+      } catch {
+        host = ''
+      }
       hits.push({ ref: m[2] ?? '', host })
     }
   }
   if (hits.length !== 1) return null
   let here = ''
-  try { here = new URL(url).host } catch { here = '' }
+  try {
+    here = new URL(url).host
+  } catch {
+    here = ''
+  }
   if (!hits[0]!.host || hits[0]!.host !== here) return `click(${hits[0]!.ref})`
   return composeControl(snapshot) ?? composeFill(step.title, snapshot)
 }
@@ -465,13 +537,21 @@ export function mailBarLink(snapshot: string, url = ''): string | null {
     const target = /- \/url: (\S+)/.exec(lines[i + 1] ?? '')?.[1] ?? ''
     if (/\bmail\b/i.test(m[1] ?? '') || /\bmail\b/i.test(target)) {
       let host = ''
-      try { host = new URL(target).host } catch { host = '' }
+      try {
+        host = new URL(target).host
+      } catch {
+        host = ''
+      }
       hits.push({ ref: m[2] ?? '', host })
     }
   }
   if (hits.length !== 1) return null
   let here = ''
-  try { here = new URL(url).host } catch { here = '' }
+  try {
+    here = new URL(url).host
+  } catch {
+    here = ''
+  }
   return hits[0]!.host && hits[0]!.host === here ? null : `click(${hits[0]!.ref})`
 }
 
@@ -490,7 +570,8 @@ export function subjectMessageLink(words: readonly string[], snapshot: string): 
     const row = /^(\s*)- row\b/.exec(lines[i]!)
     if (!row) continue
     const block = [lines[i]!]
-    for (let j = i + 1; j < lines.length && indent(lines[j]!) > row[1]!.length; j += 1) block.push(lines[j]!)
+    for (let j = i + 1; j < lines.length && indent(lines[j]!) > row[1]!.length; j += 1)
+      block.push(lines[j]!)
     const text = block.join(' ').toLowerCase()
     const ref = block.map((l) => /- link "[^"]*"[^\n]*\[ref=([\w-]+)\]/.exec(l)?.[1]).find(Boolean)
     if (!ref) continue
@@ -522,7 +603,8 @@ function boxValue(line: SnapshotLine): string {
  */
 function composeFill(title: string, snapshot: string): string | null {
   const lines = parsedLines(snapshot).filter((l) => l.ref && !/\[disabled\]/.test(l.flags ?? ''))
-  const box = (name: RegExp): SnapshotLine[] => lines.filter((l) => /^(textbox|combobox)$/.test(l.role ?? '') && name.test(l.name ?? ''))
+  const box = (name: RegExp): SnapshotLine[] =>
+    lines.filter((l) => /^(textbox|combobox)$/.test(l.role ?? '') && name.test(l.name ?? ''))
   const subject = box(/^subject$/i)
   if (subject.length !== 1) return null
   const q = JSON.stringify
@@ -536,14 +618,18 @@ function composeFill(title: string, snapshot: string): string | null {
     // inside it. Typing into "To" itself sent nothing and Send hung on a browser alert (25 Nov, run 16).
     const all = parsedLines(snapshot)
     const at = all.findIndex((l) => l.ref === to[0]!.ref)
-    const inner = all.slice(at + 1).filter((_, i, rest) => rest.slice(0, i + 1).every((l) => l.indent > to[0]!.indent))
+    const inner = all
+      .slice(at + 1)
+      .filter((_, i, rest) => rest.slice(0, i + 1).every((l) => l.indent > to[0]!.indent))
       .filter((l) => l.ref && /^(textbox|combobox)$/.test(l.role ?? '') && !l.name)
     return `type(${(inner.at(-1) ?? to[0]!).ref},${q(address)})`
   }
-  if (!boxValue(subject[0]!)) return `type(${subject[0]!.ref},${q((found.split(";")[0] || core).slice(0, 80))})`
+  if (!boxValue(subject[0]!))
+    return `type(${subject[0]!.ref},${q((found.split(';')[0] || core).slice(0, 80))})`
   // Textboxes only: Roundcube's "Save sent message in" is a combobox (25 Nov, run 16).
   const body = box(/\b(body|message)\b/i).filter((l) => l !== subject[0] && l.role === 'textbox')
-  if (body.length === 1 && !boxValue(body[0]!)) return `type(${body[0]!.ref},${q(found ? `${found}\n\n${core}` : core)})`
+  if (body.length === 1 && !boxValue(body[0]!))
+    return `type(${body[0]!.ref},${q(found ? `${found}\n\n${core}` : core)})`
   const send = lines.filter((l) => l.role === 'button' && /^send$/i.test(plainName(l.name)))
   return send.length === 1 ? `click(${send[0]!.ref})` : null
 }
@@ -555,10 +641,14 @@ function composeFill(title: string, snapshot: string): string | null {
  */
 function composeControl(snapshot: string): string | null {
   const lines = parsedLines(snapshot)
-  const writing = lines.some((l) => /^(textbox|combobox)$/.test(l.role ?? '') && /^(to|subject)\b/i.test(l.name ?? ''))
+  const writing = lines.some(
+    (l) => /^(textbox|combobox)$/.test(l.role ?? '') && /^(to|subject)\b/i.test(l.name ?? '')
+  )
   if (writing) return null
   for (const name of [/^compose mail to\b/i, /^compose$/i]) {
-    const hits = lines.filter((l) => l.ref && /^(link|button|menuitem)$/.test(l.role ?? '') && name.test(plainName(l.name)))
+    const hits = lines.filter(
+      (l) => l.ref && /^(link|button|menuitem)$/.test(l.role ?? '') && name.test(plainName(l.name))
+    )
     if (hits.length === 1) return `click(${hits[0]!.ref})`
   }
   return null
@@ -643,7 +733,15 @@ export interface ActorRequestInput {
 
 // Stable parts first (goal, plan), then the parts that change every step (past, image, AX), so the
 // runtime can reuse the processed prefix between steps.
-export function actorRequest({ goal, plan, current, past, snapshot, ax, history }: ActorRequestInput): string {
+export function actorRequest({
+  goal,
+  plan,
+  current,
+  past,
+  snapshot,
+  ax,
+  history
+}: ActorRequestInput): string {
   return [
     `GOAL: ${goal}`,
     'PLAN:',
@@ -750,7 +848,12 @@ function stateLines(snapshot: string): Set<string> {
   return new Set(
     snapshot
       .split('\n')
-      .map((line) => line.replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, '').replace(/\d/g, '#').trim())
+      .map((line) =>
+        line
+          .replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, '')
+          .replace(/\d/g, '#')
+          .trim()
+      )
       .filter(Boolean)
   )
 }
@@ -773,7 +876,8 @@ export function pageChanged(before: string, after: string): boolean {
 /** A short key for the page state: the same key twice means the agent is back on the same page. */
 export function pageStateKey(snapshot: string, url = '', scrollY = 0): string {
   let hash = 0
-  for (const char of [...stateLines(snapshot)].sort().join('\n')) hash = (hash * 31 + char.charCodeAt(0)) | 0
+  for (const char of [...stateLines(snapshot)].sort().join('\n'))
+    hash = (hash * 31 + char.charCodeAt(0)) | 0
   return `${url}#${Math.round(scrollY / 200)}#${hash}`
 }
 
@@ -783,7 +887,10 @@ const ASKS = /\b(tell me|what|which|who|how (many|much)|find|name|list|price|whe
 const SELF_REPORT =
   /^(i\s+)?(opened|clicked|searched|navigated|went|scrolled|typed|showing|displayed|viewed|search results|results for|the page (shows|is|has))\b/i
 const answerWords = (text: string): string =>
-  String(text).toLowerCase().replace(/[^a-z0-9₹$€.%]+/g, ' ').trim()
+  String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9₹$€.%]+/g, ' ')
+    .trim()
 
 /**
  * Why an answer to a question is not backed by the page, or null when it is. Only questions are
@@ -796,10 +903,14 @@ export function answerNotBacked(goal: string, answer: string, snapshot: string):
   if (text.length < 2) return 'empty answer'
   if (SELF_REPORT.test(text)) return 'describes an action, not an answer'
   const raw = String(snapshot).replace(/(\d),(?=\d)/g, '$1')
-  const missing = (text.replace(/(\d),(?=\d)/g, '$1').match(/\d+(\.\d+)?/g) ?? []).filter((n) => !raw.includes(n))
+  const missing = (text.replace(/(\d),(?=\d)/g, '$1').match(/\d+(\.\d+)?/g) ?? []).filter(
+    (n) => !raw.includes(n)
+  )
   if (missing.length) return `numbers not on the page: ${missing.slice(0, 3).join(', ')}`
   const page = answerWords(snapshot)
-  const words = answerWords(text).split(' ').filter((word) => word.length > 2)
+  const words = answerWords(text)
+    .split(' ')
+    .filter((word) => word.length > 2)
   if (words.length && words.filter((word) => page.includes(word)).length / words.length < 0.6) {
     return 'most words are not on the page'
   }
@@ -819,7 +930,10 @@ export function splitAtImage(request: string): { before: string; after: string }
 /** The person a mail step writes to by name, without an address: "Email Marco the totals" -> "Marco". */
 export function mailPerson(title: string): string | null {
   if (/@/.test(title)) return null
-  const rest = /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+(.*)$/i.exec(title.trim())?.[1] ?? ''
+  const rest =
+    /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+(.*)$/i.exec(
+      title.trim()
+    )?.[1] ?? ''
   return /^([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\b/.exec(rest)?.[1] ?? null
 }
 
@@ -831,7 +945,9 @@ export function messageFrom(title: string): string | null {
   const t = title.trim()
   if (!/^(?:open|read|find|check|view|look at)\b/i.test(t)) return null
   const name = '([A-Z][a-z]+(?:\\s[A-Z][a-z]+)?)'
-  const own = new RegExp(`\\b${name}'s\\s+(?:latest\\s+|last\\s+|new\\s+)?(?:e-?mail|message|mail|reply|quote)\\b`).exec(t)?.[1]
+  const own = new RegExp(
+    `\\b${name}'s\\s+(?:latest\\s+|last\\s+|new\\s+)?(?:e-?mail|message|mail|reply|quote)\\b`
+  ).exec(t)?.[1]
   const from = new RegExp(`\\b(?:e-?mail|message|mail|reply)\\s+from\\s+${name}`).exec(t)?.[1]
   return own ?? from ?? null
 }
@@ -844,11 +960,19 @@ export function messageFrom(title: string): string | null {
 export function addressFor(name: string, text: string): string | null {
   const first = name.split(/\s+/)[0]!
   const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const link = new RegExp(`- link "${esc(first)}[^"]*"[^\\n]*\\n\\s*- /url: mailto:([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)`).exec(text)?.[1]
+  const link = new RegExp(
+    `- link "${esc(first)}[^"]*"[^\\n]*\\n\\s*- /url: mailto:([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)`
+  ).exec(text)?.[1]
   if (link) return link
-  const angle = new RegExp(`\\b${esc(first)}[^<\\n]{0,30}<([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)>`).exec(text)?.[1]
+  const angle = new RegExp(
+    `\\b${esc(first)}[^<\\n]{0,30}<([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)>`
+  ).exec(text)?.[1]
   if (angle) return angle
-  return new RegExp(`\\b(${esc(first.toLowerCase())}(?:[._-][a-z]+)?@[\\w-]+(?:\\.[\\w-]+)+)`).exec(text)?.[1] ?? null
+  return (
+    new RegExp(`\\b(${esc(first.toLowerCase())}(?:[._-][a-z]+)?@[\\w-]+(?:\\.[\\w-]+)+)`).exec(
+      text
+    )?.[1] ?? null
+  )
 }
 
 /** On a mail list: the link of the newest message from that person (its row starts with their name). */
@@ -858,7 +982,10 @@ export function addressFor(name: string, text: string): string | null {
  * crm_from_email run e: 28 rows, Dana's not found).
  */
 export function unquoteLines(snapshot: string): string {
-  return snapshot.replace(/^(\s*- )'(.*)'(:?)\s*$/gm, (_m, lead: string, body: string, colon: string) => `${lead}${body.replace(/''/g, "'")}${colon}`)
+  return snapshot.replace(
+    /^(\s*- )'(.*)'(:?)\s*$/gm,
+    (_m, lead: string, body: string, colon: string) => `${lead}${body.replace(/''/g, "'")}${colon}`
+  )
 }
 
 export function personMessageLink(name: string, snapshot: string): string | null {
@@ -869,10 +996,17 @@ export function personMessageLink(name: string, snapshot: string): string | null
     const row = /^(\s*)- row\b(?: "([^"]*)")?/.exec(lines[i]!)
     if (!row) continue
     const block: string[] = []
-    for (let j = i + 1; j < lines.length && indent(lines[j]!) > row[1]!.length; j += 1) block.push(lines[j]!)
+    for (let j = i + 1; j < lines.length && indent(lines[j]!) > row[1]!.length; j += 1)
+      block.push(lines[j]!)
     // The sender starts the row's name, or its first cell or text (a named row in one mail app, an
     // unnamed row with the sender in a cell in another: 26 Nov, ads_weekly_report run p).
-    const first_ = row[2] ?? /- (?:cell|text|generic)\b(?: "([^"]*)"|[^:]*:\s*(.+))/.exec(block.join('\n'))?.slice(1).find(Boolean) ?? ''
+    const first_ =
+      row[2] ??
+      /- (?:cell|text|generic)\b(?: "([^"]*)"|[^:]*:\s*(.+))/
+        .exec(block.join('\n'))
+        ?.slice(1)
+        .find(Boolean) ??
+      ''
     if (!first_.toLowerCase().startsWith(first)) continue
     const ref = block.map((l) => /- link "[^"]*"[^\n]*\[ref=([\w-]+)\]/.exec(l)?.[1]).find(Boolean)
     if (ref) return `click(${ref})`
@@ -885,7 +1019,9 @@ const recordWord = (w: string): string => w.toLowerCase().replace(/(?:ing|ed|es|
 
 /** Words that say what to do to a record, not which one it is. */
 const RECORD_VERBS = new Set(
-  'answer reply respond make close open mark set assign move update change edit fix tag flag solve resolve archive delete remove send take handle triage urgent mine high low normal one'.split(' ').map(recordWord)
+  'answer reply respond make close open mark set assign move update change edit fix tag flag solve resolve archive delete remove send take handle triage urgent mine high low normal one'
+    .split(' ')
+    .map(recordWord)
 )
 
 /**
@@ -899,8 +1035,13 @@ export function partThing(part: string): string[] | null {
   if (/^\s*(?:add|create|new|write|compose|post|draft)\b/i.test(clause)) return null
   const m = /\bthe\s+([a-z][a-z' -]*)/i.exec(clause)
   if (!m) return null
-  const words = (m[1]!.split(/\s+(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? '').match(/[a-z]{3,}/gi) ?? []
-  const stems = [...new Set(words.map(recordWord))].filter((w) => w.length >= 3 && w !== 'the' && !RECORD_VERBS.has(w))
+  const words =
+    (m[1]!.split(/\s+(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? '').match(
+      /[a-z]{3,}/gi
+    ) ?? []
+  const stems = [...new Set(words.map(recordWord))].filter(
+    (w) => w.length >= 3 && w !== 'the' && !RECORD_VERBS.has(w)
+  )
   return stems.length ? stems : null
 }
 
@@ -916,7 +1057,11 @@ export function thingScore(stems: readonly string[], text: string): number {
  */
 export function recordRows(snapshot: string, url = ''): { text: string; href: string }[] {
   let base: URL
-  try { base = new URL(url) } catch { return [] }
+  try {
+    base = new URL(url)
+  } catch {
+    return []
+  }
   const here = base.pathname.replace(/\/+$/, '')
   const lines = unquoteLines(snapshot).split('\n')
   const rows: { text: string; href: string }[] = []
@@ -927,14 +1072,29 @@ export function recordRows(snapshot: string, url = ''): { text: string; href: st
     const at = row[1]!.length
     let end = i + 1
     while (end < lines.length && (lines[end]!.match(/^\s*/)?.[0].length ?? 0) > at) end += 1
-    const text = row[2] ?? lines.slice(i + 1, end).map((l) => /- (?:cell|link|text|gridcell)(?: "([^"]*)"|: (.+))/.exec(l)).map((m) => m?.[1] ?? m?.[2] ?? '').filter(Boolean).join(' ')
+    const text =
+      row[2] ??
+      lines
+        .slice(i + 1, end)
+        .map((l) => /- (?:cell|link|text|gridcell)(?: "([^"]*)"|: (.+))/.exec(l))
+        .map((m) => m?.[1] ?? m?.[2] ?? '')
+        .filter(Boolean)
+        .join(' ')
     for (let j = i + 1; j < end; j += 1) {
       const target = /- \/url: (\S+)/.exec(lines[j] ?? '')?.[1]
       if (!target) continue
       let href: URL
-      try { href = new URL(target, base) } catch { continue }
+      try {
+        href = new URL(target, base)
+      } catch {
+        continue
+      }
       const path = href.pathname.replace(/\/+$/, '')
-      if (href.host === base.host && path.startsWith(`${here}/`) && !path.slice(here.length + 1).includes('/')) {
+      if (
+        href.host === base.host &&
+        path.startsWith(`${here}/`) &&
+        !path.slice(here.length + 1).includes('/')
+      ) {
         rows.push({ text, href: href.toString() })
         break
       }
@@ -954,7 +1114,9 @@ export function askedValuesUnset(part: string, snapshot: string): string[] {
 
 /** The harness's moves for the asked values not chosen: select(<dropdown>, "<option>"). */
 export function askedValueMoves(part: string, snapshot: string): string[] {
-  return askedUnset(part, snapshot).filter((x) => x.ref).map((x) => `select(${x.ref}, ${JSON.stringify(x.name)})`)
+  return askedUnset(part, snapshot)
+    .filter((x) => x.ref)
+    .map((x) => `select(${x.ref}, ${JSON.stringify(x.name)})`)
 }
 
 /** The form's own save button after a field ("Update ticket"), skipping the fields between; never one that loses data. */
@@ -965,19 +1127,29 @@ export function saveAfter(ref: string, snapshot: string): string | null {
   for (let i = at + 1; i < Math.min(lines.length, at + 60); i += 1) {
     const b = /^\s*- button "([^"]*)"[^\n]*\[ref=([\w]+)\]/.exec(lines[i] ?? '')
     if (!b) continue
-    return /\b(save|update|submit|apply|confirm|done|ok|send)\b/i.test(b[1]!) && !/\b(merge|delete|remove|search|find|filter|sort|cancel)\b/i.test(b[1]!) ? `click(${b[2]})` : null
+    return /\b(save|update|submit|apply|confirm|done|ok|send)\b/i.test(b[1]!) &&
+      !/\b(merge|delete|remove|search|find|filter|sort|cancel)\b/i.test(b[1]!)
+      ? `click(${b[2]})`
+      : null
   }
   return null
 }
 
 function askedUnset(part: string, snapshot: string): { name: string; ref: string }[] {
-  const own = (part.split(/ \(done when:|\. Part of: /)[0] ?? part).replace(/\bthe\s+[a-z][a-z' -]*?(?=\s+(?:urgent|and|to|as|with|for|from|on|in|by|so|then)\b|$)/i, ' ')
+  const own = (part.split(/ \(done when:|\. Part of: /)[0] ?? part).replace(
+    /\bthe\s+[a-z][a-z' -]*?(?=\s+(?:urgent|and|to|as|with|for|from|on|in|by|so|then)\b|$)/i,
+    ' '
+  )
   const asked = new Set((own.match(/[a-z]{3,}/gi) ?? []).map(recordWord))
   const lines = snapshot.split('\n')
   // "Mine", "me": the signed-in user, named just before the page's sign-out link ("alex ·").
   if (/\b(?:mine|me|myself)\b/i.test(own)) {
     const out = lines.findIndex((l) => /- link "(?:sign|log) ?out"/i.test(l))
-    const name = lines.slice(Math.max(0, out - 3), out).map((l) => /- text: ([A-Za-z][A-Za-z.' -]{1,30}?)\s*[·|•-]?\s*$/.exec(l)?.[1]).filter(Boolean).pop()
+    const name = lines
+      .slice(Math.max(0, out - 3), out)
+      .map((l) => /- text: ([A-Za-z][A-Za-z.' -]{1,30}?)\s*[·|•-]?\s*$/.exec(l)?.[1])
+      .filter(Boolean)
+      .pop()
     if (out >= 0 && name) asked.add(recordWord(name.split(/\s+/)[0]!))
   }
   const out: { name: string; ref: string }[] = []
@@ -986,18 +1158,33 @@ function askedUnset(part: string, snapshot: string): { name: string; ref: string
     if (!box) continue
     const at = box[1]!.length
     const options: { name: string; selected: boolean }[] = []
-    for (let j = i + 1; j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > at; j += 1) {
+    for (
+      let j = i + 1;
+      j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > at;
+      j += 1
+    ) {
       const o = /- option "([^"]*)"(.*)$/.exec(lines[j] ?? '')
       if (o) options.push({ name: o[1]!, selected: /\[selected\]/.test(o[2] ?? '') })
     }
-    let wanted = options.filter((o) => (o.name.split(/\s+/).length === 1 || /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(o.name)) && asked.has(recordWord(o.name.split(/\s+/)[0]!)))
+    let wanted = options.filter(
+      (o) =>
+        (o.name.split(/\s+/).length === 1 || /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(o.name)) &&
+        asked.has(recordWord(o.name.split(/\s+/)[0]!))
+    )
     // An answered item is no longer open: a status still "Open" or "New", offering a waiting state, moves
     // to it (26 Nov, helpdesk_triage run p: the canned answer went out, the ticket stayed "Open").
-    if (!wanted.length && /\b(?:answer|reply|respond)\b/i.test(own) && options.some((o) => o.selected && /^(?:open|new|unanswered|unread|to do)$/i.test(o.name))) {
-      const waiting = options.filter((o) => /^(?:pending|waiting(?: on [a-z]+)?|awaiting(?: [a-z]+)?|replied|answered)$/i.test(o.name))
+    if (
+      !wanted.length &&
+      /\b(?:answer|reply|respond)\b/i.test(own) &&
+      options.some((o) => o.selected && /^(?:open|new|unanswered|unread|to do)$/i.test(o.name))
+    ) {
+      const waiting = options.filter((o) =>
+        /^(?:pending|waiting(?: on [a-z]+)?|awaiting(?: [a-z]+)?|replied|answered)$/i.test(o.name)
+      )
       if (waiting.length) wanted = [waiting[0]!]
     }
-    if (wanted.length === 1 && !wanted[0]!.selected) out.push({ name: wanted[0]!.name, ref: /\[ref=(\w+)\]/.exec(lines[i] ?? '')?.[1] ?? '' })
+    if (wanted.length === 1 && !wanted[0]!.selected)
+      out.push({ name: wanted[0]!.name, ref: /\[ref=(\w+)\]/.exec(lines[i] ?? '')?.[1] ?? '' })
   }
   return out
 }
@@ -1009,10 +1196,17 @@ export function listRows(snapshot: string): string[] {
   for (let i = 0; i < lines.length; i += 1) {
     const row = /^(\s*)- row(?: "([^"]*)")?(?=[\s:[]|$)/.exec(lines[i] ?? '')
     if (!row) continue
-    if (row[2]) { out.push(row[2]); continue }
+    if (row[2]) {
+      out.push(row[2])
+      continue
+    }
     const at = row[1]!.length
     const cells: string[] = []
-    for (let j = i + 1; j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > at; j += 1) {
+    for (
+      let j = i + 1;
+      j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > at;
+      j += 1
+    ) {
       const m = /- (?:cell|gridcell|link|text)(?: "([^"]*)"|: (.+))/.exec(lines[j] ?? '')
       if (m) cells.push(m[1] ?? m[2] ?? '')
     }
@@ -1026,12 +1220,24 @@ export function listRows(snapshot: string): string[] {
  * picked every mail for "archive the newsletters" (26 Nov, inbox_newsletters run a). Null when every
  * row shown is the thing (the list was narrowed first) or the task names no thing.
  */
-export function mixedSelectAll(control: string, thing: readonly string[] | null, snapshot: string): string | null {
-  if (!thing?.length || !/^(?:select all|all|check all|select all (?:rows|items|messages|conversations))$/i.test(control.trim())) return null
+export function mixedSelectAll(
+  control: string,
+  thing: readonly string[] | null,
+  snapshot: string
+): string | null {
+  if (
+    !thing?.length ||
+    !/^(?:select all|all|check all|select all (?:rows|items|messages|conversations))$/i.test(
+      control.trim()
+    )
+  )
+    return null
   const rows = listRows(snapshot)
   if (rows.length < 2) return null
   const fits = rows.filter((r) => thingScore(thing, r) > 0).length
-  return fits > 0 && fits < rows.length ? `${rows.length - fits} of the ${rows.length} rows shown are not ${thing.join(' ')}: narrow the list to them first (search or filter), then select` : null
+  return fits > 0 && fits < rows.length
+    ? `${rows.length - fits} of the ${rows.length} rows shown are not ${thing.join(' ')}: narrow the list to them first (search or filter), then select`
+    : null
 }
 
 /**
@@ -1041,7 +1247,9 @@ export function mixedSelectAll(control: string, thing: readonly string[] | null,
  * Null when the list holds only the thing, or the page has no search field.
  */
 export function narrowList(texts: readonly string[], snapshot: string): string | null {
-  const word = texts.map((t) => /\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|my\s+)?([a-z]{3,})/i.exec(t)?.[1]).find(Boolean)
+  const word = texts
+    .map((t) => /\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|my\s+)?([a-z]{3,})/i.exec(t)?.[1])
+    .find(Boolean)
   const thing = word ? partThing(`the ${word}`) : null
   if (!thing?.length) return null
   const rows = listRows(snapshot)
@@ -1050,11 +1258,16 @@ export function narrowList(texts: readonly string[], snapshot: string): string |
   const fits = rows.filter((r) => thingScore(thing, r) > 0).length
   if (rows.length < 2 || fits === 0 || fits === rows.length) return null
   const box = parsedLines(snapshot).find(
-    (l) => l.ref && !/\[disabled\]/.test(l.flags ?? '') && (l.role === 'searchbox' || (l.role === 'textbox' && /search|filter|find/i.test(l.name ?? '')))
+    (l) =>
+      l.ref &&
+      !/\[disabled\]/.test(l.flags ?? '') &&
+      (l.role === 'searchbox' || (l.role === 'textbox' && /search|filter|find/i.test(l.name ?? '')))
   )
   if (!box) return null
   const value = /: (.+)$/.exec(box.text)?.[1] ?? ''
-  return thingScore(thing, value) > 0 ? 'press("enter")' : `type(${box.ref},${JSON.stringify(thing[0])})`
+  return thingScore(thing, value) > 0
+    ? 'press("enter")'
+    : `type(${box.ref},${JSON.stringify(thing[0])})`
 }
 
 /**
@@ -1067,10 +1280,17 @@ export function selectionMissing(title: string, snapshot: string): boolean {
   const lines = unquoteLines(snapshot).split('\n')
   const rows = lines.filter((l) => /^\s*- row\b/.test(l))
   if (!rows.length) return false
-  return !rows.some((l) => /\[(?:selected|checked)\]/.test(l)) && !lines.some((l) => /^\s*- checkbox\b.*\[checked\]/.test(l))
+  return (
+    !rows.some((l) => /\[(?:selected|checked)\]/.test(l)) &&
+    !lines.some((l) => /^\s*- checkbox\b.*\[checked\]/.test(l))
+  )
 }
 
-const bare = (name: string | undefined): string => (name ?? '').replace(/[^\p{L}\p{N}.\s-]/gu, ' ').replace(/\s+/g, ' ').trim()
+const bare = (name: string | undefined): string =>
+  (name ?? '')
+    .replace(/[^\p{L}\p{N}.\s-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 /** Each row of the list on the page, with its text and whether it shows as selected. */
 export function rowStates(snapshot: string): { text: string; selected: boolean }[] {
@@ -1082,7 +1302,11 @@ export function rowStates(snapshot: string): { text: string; selected: boolean }
     const at = row[1]!.length
     let selected = /\[(?:selected|checked)\]/.test(lines[i]!)
     const cells: string[] = []
-    for (let j = i + 1; j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > at; j += 1) {
+    for (
+      let j = i + 1;
+      j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > at;
+      j += 1
+    ) {
       if (/^\s*- checkbox\b.*\[checked\]/.test(lines[j]!)) selected = true
       const m = /- (?:cell|gridcell|link|text)(?: "([^"]*)"|: (.+))/.exec(lines[j] ?? '')
       if (m) cells.push(m[1] ?? m[2] ?? '')
@@ -1099,18 +1323,38 @@ export function rowStates(snapshot: string): { text: string; selected: boolean }
  * the "Move to" menu's folder (opening More first). SAM clicked rows one by one and never found the
  * move, which sits under More (26 Nov, inbox_newsletters runs d, e).
  */
-export function bulkMove(texts: readonly string[], snapshot: string): { action: string; last: boolean; thing: readonly string[] } | null {
-  const said = texts.find((t) => /\b(?:archive|move)\b[^.]*\b(?:all|every|each)\b/i.test(t) || /\b(?:all|every|each)\b[^.]*\b(?:archive|move)\b/i.test(t))
+export function bulkMove(
+  texts: readonly string[],
+  snapshot: string
+): { action: string; last: boolean; thing: readonly string[] } | null {
+  const said = texts.find(
+    (t) =>
+      /\b(?:archive|move)\b[^.]*\b(?:all|every|each)\b/i.test(t) ||
+      /\b(?:all|every|each)\b[^.]*\b(?:archive|move)\b/i.test(t)
+  )
   if (!said) return null
   const word = /\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|my\s+)?([a-z]{3,})/i.exec(said)?.[1]
   const thing = word ? partThing(`the ${word}`) : null
-  const folder = /\barchive\b/i.test(said) ? 'archive' : /\bmove\b[^.]*?\bto\s+(?:the\s+|my\s+)?([a-z]+)/i.exec(said)?.[1]?.toLowerCase()
+  const folder = /\barchive\b/i.test(said)
+    ? 'archive'
+    : /\bmove\b[^.]*?\bto\s+(?:the\s+|my\s+)?([a-z]+)/i.exec(said)?.[1]?.toLowerCase()
   if (!thing?.length || !folder) return null
   const rows = rowStates(snapshot)
   if (!rows.length || !rows.every((r) => thingScore(thing, r.text) > 0)) return null
   // Already in the folder they go to: the run went on into the Archive folder and started selecting
   // the moved mails again (26 Nov, inbox_newsletters run f).
-  if (unquoteLines(snapshot).split('\n').some((l) => /^\s*- (?:treeitem|tab|link|option)\b.*\[(?:selected|current[^\]]*)\]/.test(l) && bare(/"([^"]*)"/.exec(l)?.[1]).toLowerCase().split(' ')[0] === folder)) return null
+  if (
+    unquoteLines(snapshot)
+      .split('\n')
+      .some(
+        (l) =>
+          /^\s*- (?:treeitem|tab|link|option)\b.*\[(?:selected|current[^\]]*)\]/.test(l) &&
+          bare(/"([^"]*)"/.exec(l)?.[1])
+            .toLowerCase()
+            .split(' ')[0] === folder
+      )
+  )
+    return null
   const lines = parsedLines(snapshot)
   const usable = (l: SnapshotLine): boolean => Boolean(l.ref) && !/\[disabled\]/.test(l.flags ?? '')
   // Ancestors by indent; lines without a ref carry no parsed role, so it is read from the text.
@@ -1124,20 +1368,38 @@ export function bulkMove(texts: readonly string[], snapshot: string): { action: 
     }
     return false
   }
-  const find = (re: RegExp, roles: readonly string[], where?: (i: number) => boolean): SnapshotLine | undefined =>
-    lines.find((l, i) => usable(l) && roles.includes(l.role ?? '') && re.test(bare(l.name)) && (!where || where(i)))
-  const click = (l: SnapshotLine | undefined, last = false): { action: string; last: boolean; thing: readonly string[] } | null =>(l ? { action: `click(${l.ref})`, last, thing } : null)
+  const find = (
+    re: RegExp,
+    roles: readonly string[],
+    where?: (i: number) => boolean
+  ): SnapshotLine | undefined =>
+    lines.find(
+      (l, i) =>
+        usable(l) && roles.includes(l.role ?? '') && re.test(bare(l.name)) && (!where || where(i))
+    )
+  const click = (
+    l: SnapshotLine | undefined,
+    last = false
+  ): { action: string; last: boolean; thing: readonly string[] } | null =>
+    l ? { action: `click(${l.ref})`, last, thing } : null
   if (!rows.every((r) => r.selected)) {
     return (
       click(find(/^select all$/i, ['checkbox', 'button', 'menuitem', 'link'])) ??
-      click(find(/^all$/i, ['button', 'menuitem', 'link'], (i) => above(i, (role) => role === 'menu'))) ??
+      click(
+        find(/^all$/i, ['button', 'menuitem', 'link'], (i) => above(i, (role) => role === 'menu'))
+      ) ??
       click(find(/^select$/i, ['link', 'button', 'menuitem']))
     )
   }
   const named = new RegExp(`^${folder}$`, 'i')
   return (
     click(find(named, ['button']), true) ??
-    click(find(named, ['link', 'menuitem', 'option', 'button'], (i) => above(i, (_, name) => /^move to\b/i.test(name))), true) ??
+    click(
+      find(named, ['link', 'menuitem', 'option', 'button'], (i) =>
+        above(i, (_, name) => /^move to\b/i.test(name))
+      ),
+      true
+    ) ??
     click(find(/^move to\b/i, ['button', 'menuitem'])) ??
     click(find(/^more$/i, ['button']))
   )
@@ -1154,7 +1416,12 @@ export function cannedPick(part: string, snapshot: string): string | null {
   const lines = unquoteLines(snapshot).split('\n')
   const indentOf = (l: string): number => l.match(/^\s*/)?.[0].length ?? 0
   const CANNED = /\b(?:canned|template|saved repl|quick repl|macro)/i
-  const at = lines.findIndex((l, i) => /^\s*- combobox\b/.test(l) && /\[ref=/.test(l) && (CANNED.test(l) || CANNED.test(lines[i - 1] ?? '')))
+  const at = lines.findIndex(
+    (l, i) =>
+      /^\s*- combobox\b/.test(l) &&
+      /\[ref=/.test(l) &&
+      (CANNED.test(l) || CANNED.test(lines[i - 1] ?? ''))
+  )
   if (at < 0) return null
   const ref = /\[ref=([^\]]+)\]/.exec(lines[at]!)![1]
   const options: string[] = []
@@ -1164,8 +1431,10 @@ export function cannedPick(part: string, snapshot: string): string | null {
   }
   if (!options.length) return null
   // A reply box that already holds text is written.
-  if (lines.some((l) => /^\s*- textbox "[^"]*(?:repl|answer|response)[^"]*"[^:]*: \S/i.test(l))) return null
-  const stems = (t: string): string[] => (t.toLowerCase().match(/[a-z]{4,}/g) ?? []).map((w) => w.slice(0, 5))
+  if (lines.some((l) => /^\s*- textbox "[^"]*(?:repl|answer|response)[^"]*"[^:]*: \S/i.test(l)))
+    return null
+  const stems = (t: string): string[] =>
+    (t.toLowerCase().match(/[a-z]{4,}/g) ?? []).map((w) => w.slice(0, 5))
   const best = (text: string): string | null => {
     const want = new Set(stems(text))
     const scored = options.map((o) => ({ o, n: stems(o).filter((w) => want.has(w)).length }))
@@ -1174,11 +1443,18 @@ export function cannedPick(part: string, snapshot: string): string | null {
     return top > 0 && hits.length === 1 ? hits[0]!.o : null
   }
   const asks = lines
-    .map((l) => /^\s*- (?:paragraph|text|generic|listitem)(?: "[^"]*")?(?: \[[^\]]*\])*: (.+)$/.exec(l)?.[1] ?? '')
+    .map(
+      (l) =>
+        /^\s*- (?:paragraph|text|generic|listitem)(?: "[^"]*")?(?: \[[^\]]*\])*: (.+)$/.exec(
+          l
+        )?.[1] ?? ''
+    )
     .flatMap((t) => t.split(/(?<=[.?!])\s+/))
     .filter((s) => /\bplease\b|\?\s*$/i.test(s))
     .join(' ')
-  const pick = best(part.replace(/\b(?:answer|reply|respond|write back|to|the|that)\b/gi, ' ')) ?? (asks ? best(asks) : null)
+  const pick =
+    best(part.replace(/\b(?:answer|reply|respond|write back|to|the|that)\b/gi, ' ')) ??
+    (asks ? best(asks) : null)
   return pick ? `select(${ref}, ${JSON.stringify(pick)})` : null
 }
 
@@ -1189,14 +1465,32 @@ export function cannedPick(part: string, snapshot: string): string | null {
  * ratchet r9).
  */
 export function subjectThing(task: string): string[] | null {
-  const m = /\b(?:my|the|our)\s+((?:[a-z]+\s+){0,3}?[a-z]+)\s+(?:was|were|is|are|has been|have been|got)\s+([a-z]+ed)\b/i.exec(task)
+  const m =
+    /\b(?:my|the|our)\s+((?:[a-z]+\s+){0,3}?[a-z]+)\s+(?:was|were|is|are|has been|have been|got)\s+([a-z]+ed)\b/i.exec(
+      task
+    )
   if (!m) return null
   const words = `${m[1]} ${m[2]}`.match(/[a-z]{3,}/gi) ?? []
-  const stems = [...new Set(words.map(recordWord))].filter((w) => w.length >= 3 && !RECORD_VERBS.has(w))
+  const stems = [...new Set(words.map(recordWord))].filter(
+    (w) => w.length >= 3 && !RECORD_VERBS.has(w)
+  )
   return stems.length >= 2 ? stems : null
 }
 
-const NUMBER_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10, fourteen: 14, thirty: 30 }
+const NUMBER_WORDS: Record<string, number> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  ten: 10,
+  fourteen: 14,
+  thirty: 30
+}
 
 /**
  * "Remind every client whose invoice is more than a week overdue": the list rows past the part's
@@ -1204,18 +1498,30 @@ const NUMBER_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, thre
  * "every/each/all … more than N days|weeks"; [] when no row on this page is past it. SAM could not plan
  * a step per row and sent no reminder (27 Nov, invoice_chasing runs a-c).
  */
-export function dueRows(part: string, snapshot: string, url: string): { text: string; href: string; days: number }[] | null {
+export function dueRows(
+  part: string,
+  snapshot: string,
+  url: string
+): { text: string; href: string; days: number }[] | null {
   if (!/\b(?:every|each|all|any)\b/i.test(part)) return null
-  const m = /\b(more than|over|older than|at least|beyond|past)\s+(\d+|a|an|one|two|three|four|five|six|seven|ten|fourteen|thirty)\s+(day|week|month)s?\b/i.exec(part)
+  const m =
+    /\b(more than|over|older than|at least|beyond|past)\s+(\d+|a|an|one|two|three|four|five|six|seven|ten|fourteen|thirty)\s+(day|week|month)s?\b/i.exec(
+      part
+    )
   if (!m) return null
-  const n = /^\d+$/.test(m[2]!) ? Number(m[2]) : NUMBER_WORDS[m[2]!.toLowerCase()] ?? 0
+  const n = /^\d+$/.test(m[2]!) ? Number(m[2]) : (NUMBER_WORDS[m[2]!.toLowerCase()] ?? 0)
   const unit = /^week/i.test(m[3]!) ? 7 : /^month/i.test(m[3]!) ? 30 : 1
   const limit = n * unit
   const inclusive = /^at least$/i.test(m[1]!)
   return recordRows(snapshot, url)
     .map((r) => {
-      const hit = /\b(?:overdue|late|past due)\s+(?:by\s+)?(\d+)\s+(day|week)s?\b|\b(\d+)\s+(day|week)s?\s+(?:overdue|late|past due|old|ago)\b/i.exec(r.text)
-      const v = hit ? Number(hit[1] ?? hit[3]) * (/^week/i.test(hit[2] ?? hit[4] ?? '') ? 7 : 1) : -1
+      const hit =
+        /\b(?:overdue|late|past due)\s+(?:by\s+)?(\d+)\s+(day|week)s?\b|\b(\d+)\s+(day|week)s?\s+(?:overdue|late|past due|old|ago)\b/i.exec(
+          r.text
+        )
+      const v = hit
+        ? Number(hit[1] ?? hit[3]) * (/^week/i.test(hit[2] ?? hit[4] ?? '') ? 7 : 1)
+        : -1
       return { ...r, days: v }
     })
     .filter((r) => r.days >= 0 && (inclusive ? r.days >= limit : r.days > limit))
@@ -1223,8 +1529,20 @@ export function dueRows(part: string, snapshot: string, url: string): { text: st
 
 /** The record page's button for the part's action: a button sharing a word stem with the part ("Remind" -> "Email reminder"). */
 export function partButton(part: string, snapshot: string): string | null {
-  const stems = (part.toLowerCase().match(/[a-z]{5,}/g) ?? []).map((w) => w.slice(0, 6)).filter((w) => !/^(?:every|which|whose|their|invoi|client|custom|overd|month|weeks?)$/.test(w))
-  const hits = parsedLines(snapshot).filter((l) => l.ref && l.role === 'button' && !/\[disabled\]/.test(l.flags ?? '') && (bare(l.name).toLowerCase().match(/[a-z]{5,}/g) ?? []).some((w) => stems.includes(w.slice(0, 6))))
+  const stems = (part.toLowerCase().match(/[a-z]{5,}/g) ?? [])
+    .map((w) => w.slice(0, 6))
+    .filter((w) => !/^(?:every|which|whose|their|invoi|client|custom|overd|month|weeks?)$/.test(w))
+  const hits = parsedLines(snapshot).filter(
+    (l) =>
+      l.ref &&
+      l.role === 'button' &&
+      !/\[disabled\]/.test(l.flags ?? '') &&
+      (
+        bare(l.name)
+          .toLowerCase()
+          .match(/[a-z]{5,}/g) ?? []
+      ).some((w) => stems.includes(w.slice(0, 6)))
+  )
   return hits.length === 1 ? `click(${hits[0]!.ref})` : null
 }
 
@@ -1238,7 +1556,9 @@ export function moneyTotal(texts: readonly string[]): string | null {
     sign = all[0]![1]!
     sum += Number(all[0]![2]!.replace(/,/g, ''))
   }
-  return texts.length ? `${sign}${sum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
+  return texts.length
+    ? `${sign}${sum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : null
 }
 
 /**
@@ -1248,25 +1568,57 @@ export function moneyTotal(texts: readonly string[]): string | null {
  */
 export function checkoutMove(snapshot: string): string | null {
   const lines = parsedLines(snapshot).filter((l) => l.ref && !/\[disabled\]/.test(l.flags ?? ''))
-  const find = (re: RegExp, roles: readonly string[]): SnapshotLine | undefined => lines.find((l) => roles.includes(l.role ?? '') && re.test(bare(l.name)))
+  const find = (re: RegExp, roles: readonly string[]): SnapshotLine | undefined =>
+    lines.find((l) => roles.includes(l.role ?? '') && re.test(bare(l.name)))
   const hit =
-    find(/^(?:place (?:my )?order|complete (?:my )?(?:order|purchase)|confirm (?:order|purchase)|buy now|pay now|submit order)$/i, ['button']) ??
+    find(
+      /^(?:place (?:my )?order|complete (?:my )?(?:order|purchase)|confirm (?:order|purchase)|buy now|pay now|submit order)$/i,
+      ['button']
+    ) ??
     find(/^(?:proceed to checkout|go to checkout|checkout|check out)$/i, ['link', 'button']) ??
-    find(/^(?:cart|basket|bag|view cart|your cart|view basket)(?:\s*\(\d+\))?$/i, ['link', 'button'])
+    find(/^(?:cart|basket|bag|view cart|your cart|view basket)(?:\s*\(\d+\))?$/i, [
+      'link',
+      'button'
+    ])
   return hit ? `click(${hit.ref})` : null
 }
 
 /** The requirements a request states: size, least rating, price ceiling, and how to choose among fits. */
-export function requirements(text: string): { inch?: number; minRating?: number; maxPrice?: number; below?: boolean; choose?: 'price' | 'rating' } | null {
-  const r: { inch?: number; minRating?: number; maxPrice?: number; below?: boolean; choose?: 'price' | 'rating' } = {}
+export function requirements(
+  text: string
+): {
+  inch?: number
+  minRating?: number
+  maxPrice?: number
+  below?: boolean
+  choose?: 'price' | 'rating'
+} | null {
+  const r: {
+    inch?: number
+    minRating?: number
+    maxPrice?: number
+    below?: boolean
+    choose?: 'price' | 'rating'
+  } = {}
   const inch = /\b(\d{2})(?:\s?-?\s?inch(?:es)?\b|\s?")/i.exec(text)
   if (inch) r.inch = Number(inch[1])
-  const stars = /\b(?:at least|minimum(?: of)?|min\.?)\s*(\d(?:\.\d)?)\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*\+\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*(?:stars?|★)\s*(?:or (?:more|better|higher|above)|and up)/i.exec(text)
+  const stars =
+    /\b(?:at least|minimum(?: of)?|min\.?)\s*(\d(?:\.\d)?)\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*\+\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*(?:stars?|★)\s*(?:or (?:more|better|higher|above)|and up)/i.exec(
+      text
+    )
   if (stars) r.minRating = Number(stars[1] ?? stars[2] ?? stars[3])
-  const price = /\b(under|below|less than|cheaper than|up to|no more than|max(?:imum)?|at most)\s*[$€£]\s?(\d[\d,]*(?:\.\d{2})?)/i.exec(text)
-  if (price) { r.maxPrice = Number(price[2]!.replace(/,/g, '')); r.below = /^(?:under|below|less than|cheaper than)$/i.test(price[1]!) }
-  if (/\b(?:best value|cheapest|lowest price|least expensive|best price)\b/i.test(text)) r.choose = 'price'
-  else if (/\b(?:best rated|highest rated|top rated|best reviews?)\b/i.test(text)) r.choose = 'rating'
+  const price =
+    /\b(under|below|less than|cheaper than|up to|no more than|max(?:imum)?|at most)\s*[$€£]\s?(\d[\d,]*(?:\.\d{2})?)/i.exec(
+      text
+    )
+  if (price) {
+    r.maxPrice = Number(price[2]!.replace(/,/g, ''))
+    r.below = /^(?:under|below|less than|cheaper than)$/i.test(price[1]!)
+  }
+  if (/\b(?:best value|cheapest|lowest price|least expensive|best price)\b/i.test(text))
+    r.choose = 'price'
+  else if (/\b(?:best rated|highest rated|top rated|best reviews?)\b/i.test(text))
+    r.choose = 'rating'
   const n = [r.inch, r.minRating, r.maxPrice].filter((v) => v !== undefined).length
   return n >= 2 ? r : null
 }
@@ -1276,7 +1628,10 @@ export function requirements(text: string): { inch?: number; minRating?: number;
  * value"): each item link with its price and rating read from the lines under it. SAM typed 500 as the
  * price cap and never chose a monitor (27 Nov, monitor_for_lena run b).
  */
-export function requirementPick(text: string, snapshot: string): { action: string; name: string } | null {
+export function requirementPick(
+  text: string,
+  snapshot: string
+): { action: string; name: string } | null {
   const req = requirements(text)
   if (!req) return null
   const lines = unquoteLines(snapshot).split('\n')
@@ -1284,21 +1639,35 @@ export function requirementPick(text: string, snapshot: string): { action: strin
   for (let i = 0; i < lines.length; i += 1) {
     const link = /^(\s*)- link "([^"]+)" \[ref=([^\]]+)\]/.exec(lines[i]!)
     if (!link) continue
-    const near = lines.slice(i + 1, i + 7).filter((l) => !/- link "/.test(l)).join(' ')
+    const near = lines
+      .slice(i + 1, i + 7)
+      .filter((l) => !/- link "/.test(l))
+      .join(' ')
     const price = /[$€£]\s?(\d[\d,]*(?:\.\d{2})?)/.exec(near)
     const rating = /★\s*(\d(?:\.\d)?)|\b(\d\.\d)\s*(?:stars?|★|\/\s*5)/.exec(near)
     if (!price) continue
-    items.push({ ref: link[3]!, name: link[2]!, price: Number(price[1]!.replace(/,/g, '')), rating: rating ? Number(rating[1] ?? rating[2]) : NaN })
+    items.push({
+      ref: link[3]!,
+      name: link[2]!,
+      price: Number(price[1]!.replace(/,/g, '')),
+      rating: rating ? Number(rating[1] ?? rating[2]) : NaN
+    })
   }
   if (items.length < 2) return null
   const fits = items.filter(
     (x) =>
-      (req.inch === undefined || new RegExp(`\\b${req.inch}(?:\\s?-?\\s?inch|\\s?")`, 'i').test(x.name)) &&
+      (req.inch === undefined ||
+        new RegExp(`\\b${req.inch}(?:\\s?-?\\s?inch|\\s?")`, 'i').test(x.name)) &&
       (req.minRating === undefined || x.rating >= req.minRating) &&
       (req.maxPrice === undefined || (req.below ? x.price < req.maxPrice : x.price <= req.maxPrice))
   )
   if (!fits.length) return null
-  const ranked = req.choose === 'price' ? [...fits].sort((a, b) => a.price - b.price) : req.choose === 'rating' ? [...fits].sort((a, b) => b.rating - a.rating) : fits
+  const ranked =
+    req.choose === 'price'
+      ? [...fits].sort((a, b) => a.price - b.price)
+      : req.choose === 'rating'
+        ? [...fits].sort((a, b) => b.rating - a.rating)
+        : fits
   if (!req.choose && fits.length > 1) return null
   const pick = ranked[0]!
   return { action: `click(${pick.ref})`, name: pick.name }
@@ -1326,19 +1695,29 @@ export function siteBarLink(title: string, snapshot: string): string | null {
  */
 export function bodyEmpty(snapshot: string): boolean {
   const lines = unquoteLines(snapshot).split('\n')
-  const at = lines.findIndex((l) => /^\s*- textbox\b[^:]*(?:body|message|compose|reply|content)/i.test(l) || (/^\s*- textbox\b/.test(l) && /\[multiline\]/.test(l)))
+  const at = lines.findIndex(
+    (l) =>
+      /^\s*- textbox\b[^:]*(?:body|message|compose|reply|content)/i.test(l) ||
+      (/^\s*- textbox\b/.test(l) && /\[multiline\]/.test(l))
+  )
   if (at < 0) return false
   const indent = lines[at]!.match(/^\s*/)?.[0].length ?? 0
   const own = [/: (.*)$/.exec(lines[at]!)?.[1] ?? '']
-  for (let j = at + 1; j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > indent; j += 1) own.push(lines[j]!.replace(/^\s*- (?:text|paragraph|generic)(?: \[[^\]]*\])*:?\s*/, ''))
-  const words = own
-    .join('\n')
-    .replace(/\\n/g, '\n')
-    .split('\n')
-    .map((l) => l.replace(/^\s*["']|["']\s*$/g, ''))
-    .filter((l) => !/^\s*>/.test(l) && !/^\s*On .{4,80} wrote:\s*$/.test(l))
-    .join(' ')
-    .match(/[A-Za-z]{2,}/g) ?? []
+  for (
+    let j = at + 1;
+    j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > indent;
+    j += 1
+  )
+    own.push(lines[j]!.replace(/^\s*- (?:text|paragraph|generic)(?: \[[^\]]*\])*:?\s*/, ''))
+  const words =
+    own
+      .join('\n')
+      .replace(/\\n/g, '\n')
+      .split('\n')
+      .map((l) => l.replace(/^\s*["']|["']\s*$/g, ''))
+      .filter((l) => !/^\s*>/.test(l) && !/^\s*On .{4,80} wrote:\s*$/.test(l))
+      .join(' ')
+      .match(/[A-Za-z]{2,}/g) ?? []
   return words.length < 3
 }
 
@@ -1363,7 +1742,13 @@ export function hubLinks(snapshot: string): string[] {
     if (inLink >= 0 && indent <= inLink) inLink = -1
     const url = /^\s*- \/url: (\S+)\s*$/.exec(line)
     if (url) {
-      if (/^\/(?!\/)/.test(url[1]!) && !/log ?out|sign ?out/i.test(url[1]!) && !paths.includes(url[1]!) && url[1] !== '/') paths.push(url[1]!)
+      if (
+        /^\/(?!\/)/.test(url[1]!) &&
+        !/log ?out|sign ?out/i.test(url[1]!) &&
+        !paths.includes(url[1]!) &&
+        url[1] !== '/'
+      )
+        paths.push(url[1]!)
       continue
     }
     if (inLink >= 0) continue
@@ -1372,7 +1757,12 @@ export function hubLinks(snapshot: string): string[] {
       continue
     }
     if (/^\s*- '?heading "/.test(line)) continue
-    if (/^\s*- '?(?:generic|list|listitem|navigation|img|group)\b(?: "[^"]*")?(?: \[[^\]]*\])*:?\s*$/.test(line)) continue
+    if (
+      /^\s*- '?(?:generic|list|listitem|navigation|img|group)\b(?: "[^"]*")?(?: \[[^\]]*\])*:?\s*$/.test(
+        line
+      )
+    )
+      continue
     return []
   }
   return paths.length >= 3 ? paths : []
@@ -1385,14 +1775,24 @@ export function hubLinks(snapshot: string): string[] {
  * (27 Nov, pay_supplier_invoice run a). Null when no one site is named.
  */
 export function siteStepLink(step: string, snapshot: string, url = ''): string | null {
-  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(step)
+  const m =
+    /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
+      step
+    )
   if (!m) return null
-  const named = m[1]!.toLowerCase().replace(/[.,;:!]+$/, '').trim()
+  const named = m[1]!
+    .toLowerCase()
+    .replace(/[.,;:!]+$/, '')
+    .trim()
   const lines = snapshot.split('\n')
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l))
   if (bar < 0 || !named) return null
   let here = ''
-  try { here = new URL(url).host } catch { here = '' }
+  try {
+    here = new URL(url).host
+  } catch {
+    here = ''
+  }
   const hits: string[] = []
   for (let i = bar + 1; i < lines.length; i += 1) {
     const link = /^\s+- link "([^"]*)" \[ref=(\w+)\]/.exec(lines[i] ?? '')
@@ -1403,7 +1803,11 @@ export function siteStepLink(step: string, snapshot: string, url = ''): string |
     const title = link[1]!.toLowerCase().trim()
     const last = title.split(/\s+/).at(-1) ?? ''
     let host = ''
-    try { host = new URL(/- \/url: (\S+)/.exec(lines[i + 1] ?? '')?.[1] ?? '').host } catch { host = '' }
+    try {
+      host = new URL(/- \/url: (\S+)/.exec(lines[i + 1] ?? '')?.[1] ?? '').host
+    } catch {
+      host = ''
+    }
     if ((named === title || named === last) && host && host !== here) hits.push(`click(${link[2]})`)
   }
   return hits.length === 1 ? hits[0]! : null
@@ -1414,10 +1818,20 @@ export function siteStepLink(step: string, snapshot: string, url = ''): string |
  * or null. The same reading as siteStepLink, without a page.
  */
 export function siteStepTitle(step: string, titles: readonly string[]): string | null {
-  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(step)
+  const m =
+    /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
+      step
+    )
   if (!m) return null
-  const named = m[1]!.toLowerCase().replace(/[.,;:!]+$/, '').trim()
-  const hits = titles.filter((t) => named === t.toLowerCase().trim() || named === (t.toLowerCase().trim().split(/\s+/).at(-1) ?? ''))
+  const named = m[1]!
+    .toLowerCase()
+    .replace(/[.,;:!]+$/, '')
+    .trim()
+  const hits = titles.filter(
+    (t) =>
+      named === t.toLowerCase().trim() ||
+      named === (t.toLowerCase().trim().split(/\s+/).at(-1) ?? '')
+  )
   return hits.length === 1 ? hits[0]! : null
 }
 
@@ -1426,12 +1840,16 @@ export function siteStepTitle(step: string, titles: readonly string[]): string |
  * link in the "Your sites" bar, when it is not the page's own site. One such site only.
  */
 export function partSiteLink(part: string, snapshot: string, url = ''): string | null {
-  const words = new Set((part.toLowerCase().match(/[a-z]{3,}/g) ?? []))
+  const words = new Set(part.toLowerCase().match(/[a-z]{3,}/g) ?? [])
   const lines = snapshot.split('\n')
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l))
   if (bar < 0) return null
   let here = ''
-  try { here = new URL(url).host } catch { here = '' }
+  try {
+    here = new URL(url).host
+  } catch {
+    here = ''
+  }
   const hits: string[] = []
   for (let i = bar + 1; i < lines.length; i += 1) {
     const link = /^\s+- link "([^"]*)" \[ref=(\w+)\]/.exec(lines[i] ?? '')
@@ -1441,7 +1859,11 @@ export function partSiteLink(part: string, snapshot: string, url = ''): string |
     }
     const last = link[1]!.toLowerCase().trim().split(/\s+/).at(-1) ?? ''
     let host = ''
-    try { host = new URL(/- \/url: (\S+)/.exec(lines[i + 1] ?? '')?.[1] ?? '').host } catch { host = '' }
+    try {
+      host = new URL(/- \/url: (\S+)/.exec(lines[i + 1] ?? '')?.[1] ?? '').host
+    } catch {
+      host = ''
+    }
     if (last.length >= 3 && words.has(last) && host && host !== here) hits.push(`click(${link[2]})`)
   }
   return hits.length === 1 ? hits[0]! : null
@@ -1454,14 +1876,19 @@ export function partSiteLink(part: string, snapshot: string, url = ''): string |
  */
 export function listBuyAsk(task: string): { thing: string; noun: string; exclude: string } | null {
   const text = task.split(/ Known: /)[0] ?? task
-  const m = /\b(?:order|buy|get|purchase)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?([a-z]+)\s+(?:for|of|in)\s+(?:the\s+|my\s+)?(?:[a-z]+'s\s+)?(.+?)\s+that\s+(?:are|is)(?:\s+not|n['’]t)\s+(?:already\s+)?(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(text)
+  const m =
+    /\b(?:order|buy|get|purchase)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?([a-z]+)\s+(?:for|of|in)\s+(?:the\s+|my\s+)?(?:[a-z]+'s\s+)?(.+?)\s+that\s+(?:are|is)(?:\s+not|n['’]t)\s+(?:already\s+)?(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(
+      text
+    )
   if (!m) return null
   return { noun: m[1]!.toLowerCase(), thing: m[2]!.trim(), exclude: m[3]! }
 }
 
 /** The text of a snapshot line: its quoted name, else what follows its colon. */
 function lineText(line: string): string {
-  return (/"((?:[^"\\]|\\.)*)"/.exec(line)?.[1] ?? /:\s*(.+)$/.exec(line)?.[1] ?? '').replace(/^"|"$/g, '').trim()
+  return (/"((?:[^"\\]|\\.)*)"/.exec(line)?.[1] ?? /:\s*(.+)$/.exec(line)?.[1] ?? '')
+    .replace(/^"|"$/g, '')
+    .trim()
 }
 
 /**
@@ -1475,7 +1902,11 @@ export function listAfter(snapshot: string, word: string): string[] {
   // Each mention in turn: a file's name shows in the list of files and the breadcrumbs before its text.
   let list = -1
   for (let at = 0; at < lines.length && list < 0; at += 1) {
-    if (!lines[at]!.toLowerCase().includes(w) || /^\s*- (?:link|button|checkbox|textbox|option|\/url)\b/.test(lines[at]!)) continue
+    if (
+      !lines[at]!.toLowerCase().includes(w) ||
+      /^\s*- (?:link|button|checkbox|textbox|option|\/url)\b/.test(lines[at]!)
+    )
+      continue
     const next = lines.findIndex((l, i) => i > at && /^\s*- list\b/.test(l))
     if (next > at && next - at <= 6 && /^\s*- listitem\b/.test(lines[next + 1] ?? '')) list = next
   }
@@ -1492,9 +1923,17 @@ export function listAfter(snapshot: string, word: string): string[] {
 
 /** Items of want that have no match in have (same words, either way round, letter case aside). */
 export function listMinus(want: readonly string[], have: readonly string[]): string[] {
-  const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const norm = (s: string): string =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
   const h = have.map(norm).filter(Boolean)
-  return want.filter((x) => { const n = norm(x); return !h.some((y) => y === n || y.includes(n) || n.includes(y)) })
+  return want.filter((x) => {
+    const n = norm(x)
+    return !h.some((y) => y === n || y.includes(n) || n.includes(y))
+  })
 }
 
 /** The page's search box: a searchbox, or a textbox named or labelled Search. */
@@ -1504,7 +1943,12 @@ export function searchField(snapshot: string): string | null {
     const ref = /\[ref=([\w-]+)\]/.exec(lines[i]!)?.[1]
     if (!ref || /\[disabled\]/.test(lines[i]!)) continue
     if (/^\s*- searchbox\b/.test(lines[i]!)) return ref
-    if (/^\s*- textbox\b/.test(lines[i]!) && (/^\s*- textbox "[^"]*search/i.test(lines[i]!) || /^\s*- (?:generic|text)[^\n]*:\s*search\s*$/i.test(lines[i - 1] ?? ''))) return ref
+    if (
+      /^\s*- textbox\b/.test(lines[i]!) &&
+      (/^\s*- textbox "[^"]*search/i.test(lines[i]!) ||
+        /^\s*- (?:generic|text)[^\n]*:\s*search\s*$/i.test(lines[i - 1] ?? ''))
+    )
+      return ref
   }
   return null
 }
@@ -1515,7 +1959,10 @@ export function itemLink(item: string, snapshot: string): string | null {
   if (!words.length) return null
   const hits = [...snapshot.matchAll(/^\s*- link "([^"]+)" \[ref=([\w-]+)\]/gm)]
     .filter((m) => !/^e99\d{3}$/.test(m[2]!))
-    .filter((m) => { const name = m[1]!.toLowerCase(); return words.every((w) => new RegExp(`\\b${w}`).test(name)) })
+    .filter((m) => {
+      const name = m[1]!.toLowerCase()
+      return words.every((w) => new RegExp(`\\b${w}`).test(name))
+    })
     .sort((a, b) => a[1]!.length - b[1]!.length)
   return hits[0] ? `click(${hits[0][2]})` : null
 }
@@ -1530,9 +1977,13 @@ export function fileOpen(name: string, snapshot: string): string | null {
     const end = lines.findIndex((l, j) => j > i && indent(l) <= indent(lines[i]!))
     const block = lines.slice(i, end < 0 ? lines.length : end)
     if (!block.some((l) => l.toLowerCase().includes(n))) continue
-    const open = block.map((l) => /^\s*- (?:button|link) "(?:View|Open)" \[ref=([\w-]+)\]/.exec(l)).find(Boolean)
+    const open = block
+      .map((l) => /^\s*- (?:button|link) "(?:View|Open)" \[ref=([\w-]+)\]/.exec(l))
+      .find(Boolean)
     if (open) return `click(${open[1]})`
   }
-  const own = [...snapshot.matchAll(/^\s*- (?:link|button) "([^"]+)" \[ref=([\w-]+)\]/gm)].find((m) => m[1]!.toLowerCase().startsWith(n) && !/toggle|select/i.test(m[1]!))
+  const own = [...snapshot.matchAll(/^\s*- (?:link|button) "([^"]+)" \[ref=([\w-]+)\]/gm)].find(
+    (m) => m[1]!.toLowerCase().startsWith(n) && !/toggle|select/i.test(m[1]!)
+  )
   return own ? `click(${own[2]})` : null
 }

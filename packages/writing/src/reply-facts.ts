@@ -44,7 +44,8 @@ export function replyFacts(input: ReplyFactsInput): string | undefined {
   return lines.length ? lines.join('\n') : undefined
 }
 
-const TIME_ASK = /\b(call|meet(ing)?|chat|catch[- ]up|available|availability|schedule|slot|time to talk|next week|tomorrow|this week|demo)\b/i
+const TIME_ASK =
+  /\b(call|meet(ing)?|chat|catch[- ]up|available|availability|schedule|slot|time to talk|next week|tomorrow|this week|demo)\b/i
 
 /** The reply is about finding a time: the direction or the message asks for one. */
 export function wantsTimes(...texts: ReadonlyArray<string | undefined>): boolean {
@@ -122,20 +123,25 @@ export function freeSlots(busy: readonly BusyTime[], opts: FreeSlotOptions): str
     hour12: false,
     ...(opts.timeZone ? { timeZone: opts.timeZone } : {})
   })
-  const clashes = (s: number, e: number): boolean =>busy.some((b) => b.start * 1000 < e && b.end * 1000 > s)
+  const clashes = (s: number, e: number): boolean =>
+    busy.some((b) => b.start * 1000 < e && b.end * 1000 > s)
   const slots: string[] = []
   const day = new Date(opts.now)
   day.setHours(0, 0, 0, 0)
   // Late morning and mid-afternoon first: the times most people say yes to.
-  const preferred = [11, 15, 10, 14, 16, 12]
-    .filter((h) => h >= startHour && h + minutes / 60 <= endHour)
+  const preferred = [11, 15, 10, 14, 16, 12].filter(
+    (h) => h >= startHour && h + minutes / 60 <= endHour
+  )
   for (let i = 1; i <= (opts.days ?? 10) && slots.length < count; i++) {
     const d = new Date(day)
     d.setDate(day.getDate() + i)
     const weekday = d.getDay()
     if (weekday === 0 || weekday === 6) continue
     // Alternate late morning and mid-afternoon across days, so the reader gets a real choice.
-    const order = slots.length % 2 ? [...preferred.filter((h) => h >= 14), ...preferred.filter((h) => h < 14)] : preferred
+    const order =
+      slots.length % 2
+        ? [...preferred.filter((h) => h >= 14), ...preferred.filter((h) => h < 14)]
+        : preferred
     for (const h of order) {
       const s = new Date(d)
       s.setHours(h, 0, 0, 0)

@@ -98,7 +98,9 @@ export function registerVoiceService(api: ProMainApi): void {
   )
 
   api.registerIpcHandler('voice:recordings:delete', (_e, id: unknown) => {
-    db().prepare('DELETE FROM voice_recordings WHERE id = ?').run(String(id ?? ''))
+    db()
+      .prepare('DELETE FROM voice_recordings WHERE id = ?')
+      .run(String(id ?? ''))
     return true
   })
 
@@ -106,17 +108,20 @@ export function registerVoiceService(api: ProMainApi): void {
     getProKv<DictationSettings>(api, DICTATION_SETTINGS_KEY, DEFAULT_DICTATION_SETTINGS)
   )
 
-  api.registerIpcHandler('voice:dictation:set-settings', (_e, patch?: Partial<DictationSettings> | null) => {
-    const current = getProKv<DictationSettings>(
-      api,
-      DICTATION_SETTINGS_KEY,
-      DEFAULT_DICTATION_SETTINGS
-    )
-    const next: DictationSettings = {
-      ...current,
-      ...(patch && typeof patch === 'object' ? patch : {})
+  api.registerIpcHandler(
+    'voice:dictation:set-settings',
+    (_e, patch?: Partial<DictationSettings> | null) => {
+      const current = getProKv<DictationSettings>(
+        api,
+        DICTATION_SETTINGS_KEY,
+        DEFAULT_DICTATION_SETTINGS
+      )
+      const next: DictationSettings = {
+        ...current,
+        ...(patch && typeof patch === 'object' ? patch : {})
+      }
+      setProKv(api, DICTATION_SETTINGS_KEY, next)
+      return next
     }
-    setProKv(api, DICTATION_SETTINGS_KEY, next)
-    return next
-  })
+  )
 }

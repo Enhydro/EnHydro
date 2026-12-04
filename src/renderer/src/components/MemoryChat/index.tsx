@@ -4064,13 +4064,19 @@ export function MemoryChat({
   useEffect(() => {
     let active = true
     const refreshSkills = (): void => {
-      void window.api.listSkills().then((listedSkills) => {
-        if (active) setSkills(Array.isArray(listedSkills) ? listedSkills : [])
-      }).catch(() => {})
+      void window.api
+        .listSkills()
+        .then((listedSkills) => {
+          if (active) setSkills(Array.isArray(listedSkills) ? listedSkills : [])
+        })
+        .catch(() => {})
     }
     const unsubscribe = window.api.onSkillsChanged?.(refreshSkills)
     refreshSkills()
-    return () => { active = false; unsubscribe?.() }
+    return () => {
+      active = false
+      unsubscribe?.()
+    }
   }, [])
 
   // Live streaming: route token/reasoning events to the in-flight assistant

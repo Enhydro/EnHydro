@@ -222,7 +222,8 @@ export function createTaskSync(options: TaskSyncOptions): TaskSync {
     getSharedSecret: (deviceId) => peers.secretOf(deviceId),
     pairingPersistence: {
       begin: (peer) => {
-        if (!peers.mayPair(peer.id)) throw new Error('This device does not belong to the local group.')
+        if (!peers.mayPair(peer.id))
+          throw new Error('This device does not belong to the local group.')
       },
       commit: (paired) => peers.save(paired),
       rollback: () => {}
@@ -290,7 +291,8 @@ export function createTaskSync(options: TaskSyncOptions): TaskSync {
     },
     async pair(host, port, code) {
       const id = await engine.identify(host, port)
-      if (!id || id === device.id) throw new Error('No other EnHydro device answered at that address.')
+      if (!id || id === device.id)
+        throw new Error('No other EnHydro device answered at that address.')
       await engine.pair({ id, name: host, platform: 'linux', version: '1', host, port }, code)
     },
     async reconnect(peer, membershipId) {

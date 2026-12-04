@@ -5,15 +5,24 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { changePlan } from '../../../pro/main/power/coding-service'
 
 const roots: string[] = []
-afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+})
 function fixture(): Parameters<typeof changePlan>[0] {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-plan-'))
   roots.push(workspace)
   fs.writeFileSync(path.join(workspace, 'a.txt'), 'old')
-  return { id: 'test', workspace, applied: false, createdAt: 0, operations: [
-    { relPath: 'a.txt', original: 'old', existed: true, proposed: 'new', diff: '' },
-    { relPath: 'b.txt', original: '', existed: false, proposed: 'created', diff: '' }
-  ] }
+  return {
+    id: 'test',
+    workspace,
+    applied: false,
+    createdAt: 0,
+    operations: [
+      { relPath: 'a.txt', original: 'old', existed: true, proposed: 'new', diff: '' },
+      { relPath: 'b.txt', original: '', existed: false, proposed: 'created', diff: '' }
+    ]
+  }
 }
 it('rejects stale files and reverts newly created files', () => {
   const plan = fixture()

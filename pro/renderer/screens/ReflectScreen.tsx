@@ -21,7 +21,11 @@ function startOfTodaySec(): number {
 }
 
 export function ReflectScreen(): React.JSX.Element {
-  const [day, setDay] = useState<ReflectionData>({ totalActiveSec: 0, bySurface: [], topEntities: [] })
+  const [day, setDay] = useState<ReflectionData>({
+    totalActiveSec: 0,
+    bySurface: [],
+    topEntities: []
+  })
   const [week, setWeek] = useState<WeekReflectionData>({ days: [], totalActiveSec: 0 })
   const [loading, setLoading] = useState(true)
 
@@ -30,8 +34,12 @@ export function ReflectScreen(): React.JSX.Element {
     const end = start + 86399
     try {
       const [dayRes, weekRes] = await Promise.all([
-        availableDesktopApi().crmDayReflection?.(start, end).catch(() => null),
-        availableDesktopApi().crmWeekReflection?.(start - 6 * 86400).catch(() => null)
+        availableDesktopApi()
+          .crmDayReflection?.(start, end)
+          .catch(() => null),
+        availableDesktopApi()
+          .crmWeekReflection?.(start - 6 * 86400)
+          .catch(() => null)
       ])
       if (dayRes && typeof dayRes === 'object') setDay(dayRes as ReflectionData)
       if (weekRes && typeof weekRes === 'object') setWeek(weekRes as WeekReflectionData)
@@ -61,9 +69,7 @@ export function ReflectScreen(): React.JSX.Element {
               <ChartLineUp className="h-4 w-4 text-emerald-400" />
               Today
             </div>
-            <div className="mt-2 text-3xl font-semibold text-neutral-100">
-              {activeMins}m active
-            </div>
+            <div className="mt-2 text-3xl font-semibold text-neutral-100">{activeMins}m active</div>
             <p className="mt-1 text-xs text-neutral-500">
               {Math.round(week.totalActiveSec / 60)}m active over the last 7 days
             </p>

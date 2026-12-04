@@ -41,9 +41,15 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
   const load = useCallback(async (): Promise<void> => {
     try {
       const [list, auto, info] = await Promise.all([
-        availableDesktopApi().meetingList?.().catch(() => []),
-        availableDesktopApi().meetingGetAutostop?.().catch(() => true),
-        availableDesktopApi().getTranscriptionInfo?.().catch(() => null)
+        availableDesktopApi()
+          .meetingList?.()
+          .catch(() => []),
+        availableDesktopApi()
+          .meetingGetAutostop?.()
+          .catch(() => true),
+        availableDesktopApi()
+          .getTranscriptionInfo?.()
+          .catch(() => null)
       ])
       setMeetings(Array.isArray(list) ? (list as MeetingRow[]) : [])
       if (typeof auto === 'boolean') setAutostop(auto)
@@ -94,7 +100,9 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
             <Button
               size="sm"
               onClick={async () => {
-                await (rec?.start ? rec.start('meeting') : availableDesktopApi().meetingStart?.('meeting'))
+                await (rec?.start
+                  ? rec.start('meeting')
+                  : availableDesktopApi().meetingStart?.('meeting'))
                 await load()
               }}
             >
@@ -114,7 +122,10 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
             id="meeting-stt-model"
             value={sttInfo?.selectedId ?? ''}
             onChange={async (e) => {
-              await availableDesktopApi().setActiveModalModel?.('transcription', e.target.value || null)
+              await availableDesktopApi().setActiveModalModel?.(
+                'transcription',
+                e.target.value || null
+              )
               await load()
             }}
             className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1 text-xs text-neutral-100"
@@ -182,10 +193,15 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                   <Button
                     size="sm"
                     onClick={async () => {
-                      const res = (await window.api.proInvoke?.('pro:meetings:extract-actions', selected.id)) as {
+                      const res = (await window.api.proInvoke?.(
+                        'pro:meetings:extract-actions',
+                        selected.id
+                      )) as {
                         extracted?: number
                       } | null
-                      setExtractNotice(`Extracted ${res?.extracted ?? 0} action item(s) to Actions.`)
+                      setExtractNotice(
+                        `Extracted ${res?.extracted ?? 0} action item(s) to Actions.`
+                      )
                     }}
                   >
                     Extract Actions
@@ -208,7 +224,9 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => void availableDesktopApi().meetingExport?.(selected.id, 'transcript')}
+                    onClick={() =>
+                      void availableDesktopApi().meetingExport?.(selected.id, 'transcript')
+                    }
                   >
                     <DownloadSimple className="h-4 w-4" />
                     Export
@@ -228,7 +246,10 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                 </div>
               </div>
               {extractNotice ? (
-                <div role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                <div
+                  role="status"
+                  className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+                >
                   {extractNotice}
                 </div>
               ) : null}

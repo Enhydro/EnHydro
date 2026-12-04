@@ -31,7 +31,8 @@ export const INTELLIGENCE_PROFILES: Record<IntelligenceProfileId, IntelligencePr
     presencePenalty: 0,
     multiPass: false,
     reasoningBudget: 0,
-    systemHint: 'Be exact, concise, and deterministic. Verify every symbol, file path, and factual claim.'
+    systemHint:
+      'Be exact, concise, and deterministic. Verify every symbol, file path, and factual claim.'
   },
   balanced: {
     id: 'balanced',
@@ -57,12 +58,14 @@ export const INTELLIGENCE_PROFILES: Record<IntelligenceProfileId, IntelligencePr
     presencePenalty: 0.35,
     multiPass: true,
     reasoningBudget: 1024,
-    systemHint: 'Explore original angles, vivid phrasing, and lateral solutions without repeating clichés.'
+    systemHint:
+      'Explore original angles, vivid phrasing, and lateral solutions without repeating clichés.'
   },
   deep: {
     id: 'deep',
     label: 'Deep',
-    description: 'Test-time compute: Draft → Critique → Verify → Synthesize for higher reasoning accuracy.',
+    description:
+      'Test-time compute: Draft → Critique → Verify → Synthesize for higher reasoning accuracy.',
     temperature: 0.35,
     minP: 0.06,
     topP: 0.92,
@@ -70,7 +73,8 @@ export const INTELLIGENCE_PROFILES: Record<IntelligenceProfileId, IntelligencePr
     presencePenalty: 0.1,
     multiPass: true,
     reasoningBudget: 4096,
-    systemHint: 'Draft your solution, critique edge cases and assumptions against provided evidence, then output the verified synthesis.'
+    systemHint:
+      'Draft your solution, critique edge cases and assumptions against provided evidence, then output the verified synthesis.'
   }
 }
 
@@ -98,7 +102,8 @@ const DEFAULT_PERSONAS: PersonaGem[] = [
     id: 'coding-architect',
     name: 'Coding Architect',
     role: 'Systems & TypeScript/Python engineer',
-    systemPrompt: 'Design clean, minimal diffs, verify types and edge cases, and cite exact file paths.',
+    systemPrompt:
+      'Design clean, minimal diffs, verify types and edge cases, and cite exact file paths.',
     profile: 'precise',
     slashCommand: '/architect'
   },
@@ -106,7 +111,8 @@ const DEFAULT_PERSONAS: PersonaGem[] = [
     id: 'writing-editor',
     name: 'Writing Editor',
     role: 'Clear, sharp prose editor',
-    systemPrompt: 'Tighten prose, preserve the author voice, eliminate filler, and offer vivid alternatives.',
+    systemPrompt:
+      'Tighten prose, preserve the author voice, eliminate filler, and offer vivid alternatives.',
     profile: 'creative',
     slashCommand: '/edit'
   },
@@ -114,7 +120,8 @@ const DEFAULT_PERSONAS: PersonaGem[] = [
     id: 'research-analyst',
     name: 'Research Analyst',
     role: 'Evidence-first synthesizer',
-    systemPrompt: 'Cross-check claims across local memory, notes, and docs; cite every finding with [1], [2].',
+    systemPrompt:
+      'Cross-check claims across local memory, notes, and docs; cite every finding with [1], [2].',
     profile: 'deep',
     slashCommand: '/research'
   },
@@ -122,7 +129,8 @@ const DEFAULT_PERSONAS: PersonaGem[] = [
     id: 'critic-reviewer',
     name: 'Critic & Red Team',
     role: 'Adversarial verifier',
-    systemPrompt: 'Find bugs, missing edge cases, security risks, and unstated assumptions before approving.',
+    systemPrompt:
+      'Find bugs, missing edge cases, security risks, and unstated assumptions before approving.',
     profile: 'deep',
     slashCommand: '/critique'
   }
@@ -136,10 +144,31 @@ export interface SlashPromptSnippet {
 }
 
 const DEFAULT_SLASH_PROMPTS: SlashPromptSnippet[] = [
-  { id: 'sp-fix', command: '/fix', title: 'Fix error', template: 'Diagnose and fix this error with a minimal diff:\n{{selection}}' },
-  { id: 'sp-shorten', command: '/shorten', title: 'Shorten selection', template: 'Make this selection 40% shorter while preserving all facts:\n{{selection}}' },
-  { id: 'sp-refactor', command: '/refactor', title: 'Refactor selection', template: 'Refactor this code for clarity and type safety without changing behavior:\n{{selection}}' },
-  { id: 'sp-json', command: '/json', title: 'Extract JSON', template: 'Extract structured JSON from the following text:\n{{selection}}' }
+  {
+    id: 'sp-fix',
+    command: '/fix',
+    title: 'Fix error',
+    template: 'Diagnose and fix this error with a minimal diff:\n{{selection}}'
+  },
+  {
+    id: 'sp-shorten',
+    command: '/shorten',
+    title: 'Shorten selection',
+    template: 'Make this selection 40% shorter while preserving all facts:\n{{selection}}'
+  },
+  {
+    id: 'sp-refactor',
+    command: '/refactor',
+    title: 'Refactor selection',
+    template:
+      'Refactor this code for clarity and type safety without changing behavior:\n{{selection}}'
+  },
+  {
+    id: 'sp-json',
+    command: '/json',
+    title: 'Extract JSON',
+    template: 'Extract structured JSON from the following text:\n{{selection}}'
+  }
 ]
 
 /**
@@ -393,7 +422,9 @@ export function registerIntelligenceService(api: ProMainApi): void {
         gpuCount: gpus.length,
         tensorSplit: splitRatio.join(','),
         recommendedCtx,
-        recommendedGpuLayers: fits ? 'all' : Math.max(8, Math.floor((totalVramGB / requiredGB) * 32))
+        recommendedGpuLayers: fits
+          ? 'all'
+          : Math.max(8, Math.floor((totalVramGB / requiredGB) * 32))
       }
     }
   )
@@ -435,13 +466,14 @@ export function registerIntelligenceService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'pro:chat:branch',
-    (_e, input?: { sourceConversationId?: string; upToMessageIndex?: number; title?: string } | null) => {
+    (
+      _e,
+      input?: { sourceConversationId?: string; upToMessageIndex?: number; title?: string } | null
+    ) => {
       const db = api.getDB()
       const newId = `branch-${crypto.randomUUID()}`
       const msgs = db
-        .prepare(
-          `SELECT role, content FROM rag_messages WHERE conversation_id = ? ORDER BY id ASC`
-        )
+        .prepare(`SELECT role, content FROM rag_messages WHERE conversation_id = ? ORDER BY id ASC`)
         .all(String(input?.sourceConversationId ?? '')) as Array<{ role: string; content: string }>
       const slice =
         typeof input?.upToMessageIndex === 'number'
@@ -467,7 +499,14 @@ export function registerIntelligenceService(api: ProMainApi): void {
   // Context budget meter + compact + chunk inspector
   api.registerIpcHandler(
     'pro:context:estimate',
-    (_e, input?: { text?: string; messages?: Array<{ content?: string | null }>; ctxSize?: number } | null) => {
+    (
+      _e,
+      input?: {
+        text?: string
+        messages?: Array<{ content?: string | null }>
+        ctxSize?: number
+      } | null
+    ) => {
       const totalChars =
         (input?.text?.length ?? 0) +
         (input?.messages ?? []).reduce((sum, m) => sum + (m.content?.length ?? 0), 0)
@@ -520,7 +559,9 @@ export function registerIntelligenceService(api: ProMainApi): void {
       const rows = lines.map((line) => {
         const record: Record<string, string> = {}
         const ownerMatch = line.match(/@([A-Za-z0-9_.-]+)/)
-        const dueMatch = line.match(/\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|\d{4}-\d{2}-\d{2})\b/i)
+        const dueMatch = line.match(
+          /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|\d{4}-\d{2}-\d{2})\b/i
+        )
         for (const f of fields) {
           const key = f.toLowerCase()
           if (key === 'owner' || key === 'person') record[f] = ownerMatch?.[1] ?? ''

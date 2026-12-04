@@ -2,9 +2,10 @@
 // phone's or computer's language, is the default for dictation and spoken replies. A choice the person made
 // in voice settings wins. PURE, so mobile and desktop give the same answer.
 
-import { runtimeVoiceLanguage, type RuntimeSpeechVoice, type SpeechLanguage } from './catalog.js';
+import { runtimeVoiceLanguage, type RuntimeSpeechVoice, type SpeechLanguage } from './catalog.js'
 
-const primary = (code: string): string => code.trim().toLowerCase().replace(/_/g, '-').split('-')[0] ?? '';
+const primary = (code: string): string =>
+  code.trim().toLowerCase().replace(/_/g, '-').split('-')[0] ?? ''
 
 /**
  * The transcription language to use: the person's own pick when the model accepts it; else the app
@@ -14,19 +15,19 @@ const primary = (code: string): string => code.trim().toLowerCase().replace(/_/g
 export function transcriptionLanguageFor(
   appCode: string,
   languages: readonly SpeechLanguage[],
-  picked?: string | null,
+  picked?: string | null
 ): string {
-  const accepts = (code: string): boolean =>languages.some((language) => language.code === code);
-  if (picked && accepts(picked)) return picked;
-  const app = primary(appCode);
-  if (accepts(app)) return app;
-  if (accepts('auto')) return 'auto';
-  return languages[0]?.code ?? 'en';
+  const accepts = (code: string): boolean => languages.some((language) => language.code === code)
+  if (picked && accepts(picked)) return picked
+  const app = primary(appCode)
+  if (accepts(app)) return app
+  if (accepts('auto')) return 'auto'
+  return languages[0]?.code ?? 'en'
 }
 
 /** True when dictation in this app language needs a multilingual model (every language but English). */
 export function needsMultilingualSpeech(appCode: string): boolean {
-  return primary(appCode) !== 'en';
+  return primary(appCode) !== 'en'
 }
 
 /**
@@ -34,7 +35,7 @@ export function needsMultilingualSpeech(appCode: string): boolean {
  * the multilingual one (`base`) for every other language.
  */
 export function whisperModelFor(appCode: string, size = 'base'): string {
-  return needsMultilingualSpeech(appCode) ? size : `${size}.en`;
+  return needsMultilingualSpeech(appCode) ? size : `${size}.en`
 }
 
 /**
@@ -43,11 +44,11 @@ export function whisperModelFor(appCode: string, size = 'base'): string {
  */
 export function voiceForAppLanguage<T extends RuntimeSpeechVoice>(
   voices: readonly T[],
-  appCode: string,
+  appCode: string
 ): T | undefined {
-  const app = primary(appCode);
+  const app = primary(appCode)
   return voices.find((voice) => {
-    const code = runtimeVoiceLanguage(voice)?.code;
-    return code !== undefined && primary(code) === app;
-  });
+    const code = runtimeVoiceLanguage(voice)?.code
+    return code !== undefined && primary(code) === app
+  })
 }

@@ -104,7 +104,8 @@ function readLedgerLines(ledgerPath: string): PublicTelemetryRecord[] {
           !parsed.properties ||
           typeof parsed.properties !== 'object' ||
           Array.isArray(parsed.properties)
-        ) continue
+        )
+          continue
         out.push({
           ts: parsed.ts,
           event: parsed.event,

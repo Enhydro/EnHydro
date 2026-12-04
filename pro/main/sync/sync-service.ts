@@ -19,7 +19,10 @@ import { isProEntitled } from '@offgrid/core/main/licensing/license-service'
 import { CORE_SYNC_ENTITIES, type SyncMutation } from '@offgrid/core/main/sync-mutation'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
 import { createTaskSync } from './task-sync'
-import { createLocalPairingEntitlement, type LocalPairingMembership } from './local-pairing-entitlement'
+import {
+  createLocalPairingEntitlement,
+  type LocalPairingMembership
+} from './local-pairing-entitlement'
 
 export interface SyncDeviceRecord {
   id: string
@@ -47,8 +50,10 @@ const PEER_SECRETS_KEY = 'sync:peer_secrets'
 const LOCAL_MESH_KEY = 'sync:enhydro_membership'
 
 function hasSecurePairingStorage(): boolean {
-  return safeStorage.isEncryptionAvailable() &&
+  return (
+    safeStorage.isEncryptionAvailable() &&
     (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
+  )
 }
 
 /** A pairing secret as stored: encrypted by the OS when it offers that. */
@@ -129,9 +134,13 @@ export function registerSyncService(api: ProMainApi): void {
       }
     },
     write: (membership) => {
-      setProKv(api, LOCAL_MESH_KEY, membership?.kind === 'member'
-        ? { kind: 'member', invitation: sealSecret(membership.invitation).data }
-        : membership)
+      setProKv(
+        api,
+        LOCAL_MESH_KEY,
+        membership?.kind === 'member'
+          ? { kind: 'member', invitation: sealSecret(membership.invitation).data }
+          : membership
+      )
     },
     seal: (value) => sealSecret(value).data,
     open: (record) => safeStorage.decryptString(Buffer.from(record, 'base64')),
@@ -235,12 +244,13 @@ export function registerSyncService(api: ProMainApi): void {
       ops: taskSync.opCount(),
       pairingCode: invitation ?? { status: 'idle', code: '', expiresAt: 0 },
       pairingAddresses: routes.map(({ host }) => host),
-      pairingQr: invitation && routes.length
-        ? encodePairingQrPayload(
-            { device: { ...localDevice, version: '1' }, pairingCode: invitation.code, routes },
-            invitation.expiresAt - 10 * 60_000
-          )
-        : null,
+      pairingQr:
+        invitation && routes.length
+          ? encodePairingQrPayload(
+              { device: { ...localDevice, version: '1' }, pairingCode: invitation.code, routes },
+              invitation.expiresAt - 10 * 60_000
+            )
+          : null,
       settings,
       savedDevices: getSavedDevices().map((saved) => ({
         ...saved,
@@ -308,12 +318,15 @@ export function registerSyncService(api: ProMainApi): void {
   })
 
   api.registerIpcHandler('pro:sync:pair', async (_e, input: unknown) => {
-    if (!input || typeof input !== 'object') throw new Error('Enter the device address and pairing code.')
+    if (!input || typeof input !== 'object')
+      throw new Error('Enter the device address and pairing code.')
     const { host, port, code } = input as { host?: unknown; port?: unknown; code?: unknown }
-    const route = validatePairingQrRoute({ kind: 'lan', host, port }) ??
+    const route =
+      validatePairingQrRoute({ kind: 'lan', host, port }) ??
       validatePairingQrRoute({ kind: 'tailscale', host, port })
     const passphrase = typeof code === 'string' ? parsePairingCode(code) : null
-    if (!route || !passphrase) throw new Error('Enter a local network address, port and valid pairing code.')
+    if (!route || !passphrase)
+      throw new Error('Enter a local network address, port and valid pairing code.')
     if (!hasSecurePairingStorage()) {
       throw new Error('Enable your system’s secure storage before pairing devices.')
     }
@@ -368,10 +381,12 @@ export function registerSyncService(api: ProMainApi): void {
     void listen().then(async () => {
       for (const saved of savedDevices) {
         if (saved.address && saved.port) {
-          await taskSync.reconnect(
-            { ...saved, host: saved.address, port: saved.port, version: '1' },
-            saved.membershipId
-          ).catch(() => undefined)
+          await taskSync
+            .reconnect(
+              { ...saved, host: saved.address, port: saved.port, version: '1' },
+              saved.membershipId
+            )
+            .catch(() => undefined)
         }
       }
     })

@@ -86,8 +86,51 @@ import {
   type AgentPlanStep
 } from './agent-contract'
 import { fullPageAx, rankedPageView, type PageLineScorer } from './agent-page-view'
-import { agentReplyText, parseAgentAction, parseAgentPlan, parseAgentVerdict, type AgentAction, type AgentVerdict } from './agent-grammar'
-import { columnPick, snapshotTables, tableReport, ledgerMove, openGaps, ownSteps, stepUnset, conditionStepMet, fitView, legendPick, optionBreaks, formCommit, fieldCommit, IDENTIFIER, doneNotice, recordKeyOf, recordLink, timedBreaks, timedPick, taskDates, taskFacts, type TaskFacts, pageDefinition, factChanges, pageFacts, rankedHistory, RunMemory, selectOption, SEND_STEP, stateChanges, submitGaps, comboFix, rowFitPick, billFill, quantityFill } from './agent-ledger'
+import {
+  agentReplyText,
+  parseAgentAction,
+  parseAgentPlan,
+  parseAgentVerdict,
+  type AgentAction,
+  type AgentVerdict
+} from './agent-grammar'
+import {
+  columnPick,
+  snapshotTables,
+  tableReport,
+  ledgerMove,
+  openGaps,
+  ownSteps,
+  stepUnset,
+  conditionStepMet,
+  fitView,
+  legendPick,
+  optionBreaks,
+  formCommit,
+  fieldCommit,
+  IDENTIFIER,
+  doneNotice,
+  recordKeyOf,
+  recordLink,
+  timedBreaks,
+  timedPick,
+  taskDates,
+  taskFacts,
+  type TaskFacts,
+  pageDefinition,
+  factChanges,
+  pageFacts,
+  rankedHistory,
+  RunMemory,
+  selectOption,
+  SEND_STEP,
+  stateChanges,
+  submitGaps,
+  comboFix,
+  rowFitPick,
+  billFill,
+  quantityFill
+} from './agent-ledger'
 
 /** Hidden from the models: no step count or limit is in any request. */
 export const AGENT_MAX_ACTIONS = 500
@@ -274,7 +317,11 @@ type LevelResult = AgentLoopResult & { readonly direct?: boolean; readonly sent?
  * A step as the GOAL of its own level, in plain text the models already read (no new request lines):
  * `<step> (done when: <check>). Part of: <task>. Known: <fact>; <fact>.`
  */
-function subgoalText(step: AgentPlanStep, within: readonly string[], notes: readonly string[]): string {
+function subgoalText(
+  step: AgentPlanStep,
+  within: readonly string[],
+  notes: readonly string[]
+): string {
   const check = step.check ? ` (done when: ${step.check})` : ''
   const part = within.length ? ` Part of: ${within.join(' > ')}.` : ''
   const known = notes.length ? ` Known: ${notes.join('; ')}.` : ''
@@ -299,7 +346,10 @@ function userEntry(said: string): string {
   return `user took over -> ${compact(said) || 'nothing'}`
 }
 
-export async function runAgentLoop<Image>(input: AgentLoopInput, ports: AgentLoopPorts<Image>): Promise<AgentLoopResult> {
+export async function runAgentLoop<Image>(
+  input: AgentLoopInput,
+  ports: AgentLoopPorts<Image>
+): Promise<AgentLoopResult> {
   const levels = input.nested ? Math.max(1, input.nested.levels ?? DEFAULT_PLAN_LEVELS) : 1
   const { direct: _direct, ...result } = await runLevel(input, ports, {
     depth: 0,
@@ -320,7 +370,11 @@ const SENDS = /\bbutton "[^"]*\b(send|reply|post|share|forward)\b/i
 const SEND_BUTTON = /\bbutton "([^"]*\bsend\b[^"]*)"/i
 
 /** Words too common to tell one task part from another. */
-const PART_STOP = new Set('the and that this with from your their about what then also into onto have will them they there'.split(' '))
+const PART_STOP = new Set(
+  'the and that this with from your their about what then also into onto have will them they there'.split(
+    ' '
+  )
+)
 
 /** Verbs that start a new part after a comma or "and": "…, pick an aisle seat and add one checked bag". */
 const PART_VERB =
@@ -330,7 +384,10 @@ const ASKS = new RegExp(
   `^(?:${PART_VERB}|go|check|find|look|get|help|handle|take|process|review|clean|sort|give|do|put|use|keep|stop|follow|buy|order|mark|apply|accept|decline|approve|draft|write|reply|respond|confirm|arrange|plan|schedule|block|moderate|tighten|fix|save|open|read|print|download|compare|call|join|leave|transfer|return|refund|track|resolve|assign|collect|prepare|organise|organize|tidy|subscribe|volunteer|reorder|restock|log|triage|deal|note|clear)\\b`,
   'i'
 )
-const PART_SPLIT = new RegExp(`,?\\s*\\b(?:including|and then|then|and also|also)\\b\\s*|(?:,|\\band)\\s+(?=(?:${PART_VERB})\\b)`, 'i')
+const PART_SPLIT = new RegExp(
+  `,?\\s*\\b(?:including|and then|then|and also|also)\\b\\s*|(?:,|\\band)\\s+(?=(?:${PART_VERB})\\b)`,
+  'i'
+)
 
 /**
  * The parts the task asks for, in its own order: each sentence that asks for something, split where a
@@ -353,13 +410,23 @@ export function taskParts(goal: string): string[] {
     for (let i = 0; i < cut.length; i += 2) {
       const raw = cut[i] ?? ''
       const clause = i === 0 ? place + raw : raw
-      const part = clause.replace(/^(?:please|also|then|and)\s+/i, '').replace(/[.,;:!?)\]]+\s*$/, '').trim()
+      const part = clause
+        .replace(/^(?:please|also|then|and)\s+/i, '')
+        .replace(/[.,;:!?)\]]+\s*$/, '')
+        .trim()
       if (!part) continue
       // Two words after a bare "and", naming no one, end the part before: "tell Priya the new flight and
       // claim number" split at the noun "claim" (26 Nov, flight_cancelled Flash run). ", claim
       // compensation" and "and tell Priya" stay parts.
       const sep = cut[i - 1] ?? ''
-      if (pieces.length && !sep.includes(',') && /\band\b/i.test(sep) && part.split(/\s+/).length <= 2 && !/\s[A-Z]/.test(part)) pieces[pieces.length - 1] += ` and ${part}`
+      if (
+        pieces.length &&
+        !sep.includes(',') &&
+        /\band\b/i.test(sep) &&
+        part.split(/\s+/).length <= 2 &&
+        !/\s[A-Z]/.test(part)
+      )
+        pieces[pieces.length - 1] += ` and ${part}`
       else pieces.push(part)
     }
     for (const part of pieces) if (!parts.includes(part)) parts.push(part)
@@ -367,9 +434,25 @@ export function taskParts(goal: string): string[] {
   // "Order the monitor Lena asked for … and tell her the model": a mail part to "her/him/them" is to the
   // one person the task names; "tell her" had no one to address, and the run never wrote (27 Nov,
   // monitor_for_lena run f). Only with exactly one name in the task.
-  const names = [...new Set([...text.matchAll(/(?<![.!?]\s|^)\b([A-Z][a-z]{2,})(?:\s+[A-Z][a-z]+)*\b/g)].map((m) => m[1]!).filter((n) => !/^(?:I|The|This|That|Sandbox|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(n)))]
+  const names = [
+    ...new Set(
+      [...text.matchAll(/(?<![.!?]\s|^)\b([A-Z][a-z]{2,})(?:\s+[A-Z][a-z]+)*\b/g)]
+        .map((m) => m[1]!)
+        .filter(
+          (n) =>
+            !/^(?:I|The|This|That|Sandbox|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(
+              n
+            )
+        )
+    )
+  ]
   if (names.length !== 1) return parts
-  return parts.map((part) => part.replace(/^(tell|email|e-mail|mail|notify|let|remind|reply to|write to|message)\s+(?:her|him|them)\b/i, (_m, verb: string) => `${verb} ${names[0]}`))
+  return parts.map((part) =>
+    part.replace(
+      /^(tell|email|e-mail|mail|notify|let|remind|reply to|write to|message)\s+(?:her|him|them)\b/i,
+      (_m, verb: string) => `${verb} ${names[0]}`
+    )
+  )
 }
 
 /** A part is covered when a plan step shares one of its words (4+ letters, not filler). */
@@ -380,18 +463,29 @@ function covers(titles: string, part: string): boolean {
 
 /** The user's sites from the goal's facts (`your accounts: Sandbox work (offgrid-work.test); ...`). */
 export function accountSites(goal: string): { title: string; host: string }[] {
-  const list = /your accounts: ([^]*?)(?:\.\s*$|\.\s+[A-Z]|$)/.exec(goal.split(/ Known: /)[1] ?? '')?.[1] ?? ''
-  return [...list.matchAll(/\s*([^;()]+?)\s*\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map((m) => ({ title: m[1]!.trim(), host: m[2]!.toLowerCase() }))
+  const list =
+    /your accounts: ([^]*?)(?:\.\s*$|\.\s+[A-Z]|$)/.exec(goal.split(/ Known: /)[1] ?? '')?.[1] ?? ''
+  return [...list.matchAll(/\s*([^;()]+?)\s*\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map((m) => ({
+    title: m[1]!.trim(),
+    host: m[2]!.toLowerCase()
+  }))
 }
 
 /** A word as the site finder compares it: lower case, a plural "s" dropped ("Ads" meets "ad"). */
-const siteWord = (w: string): string => (w.length > 2 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)
+const siteWord = (w: string): string =>
+  w.length > 2 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w
 
 /** The task's own words (not filler), as the site finder compares them. Short words count: the work
  *  app's menu says "Ads" (26 Nov, ads_weekly_report: 4+ letter stems missed it, every site scored 0). */
 export function taskStems(goal: string): string[] {
   const text = (goal.split(/ Known: /)[0] ?? goal).toLowerCase()
-  return [...new Set((text.match(/[a-z]{2,}/g) ?? []).filter((w) => !PART_STOP.has(w) && !SITE_STOP.has(w)).map(siteWord))]
+  return [
+    ...new Set(
+      (text.match(/[a-z]{2,}/g) ?? [])
+        .filter((w) => !PART_STOP.has(w) && !SITE_STOP.has(w))
+        .map(siteWord)
+    )
+  ]
 }
 
 /** How many of the task's words a page shows, as whole words. */
@@ -419,31 +513,48 @@ export function rowNamedControls(snapshot: string): string {
     const at: number[] = []
     let first = ''
     for (let j = i + 1; j < lines.length && indent(lines[j]!) > row[1]!.length; j += 1) {
-      if (!first) first = /- '?cell "([^"]*)"/.exec(lines[j]!)?.[1] ?? /- '?cell:\s*(.+)$/.exec(lines[j]!)?.[1] ?? ''
+      if (!first)
+        first =
+          /- '?cell "([^"]*)"/.exec(lines[j]!)?.[1] ??
+          /- '?cell:\s*(.+)$/.exec(lines[j]!)?.[1] ??
+          ''
       if (CONTROL.test(lines[j]!)) at.push(j)
     }
-    const label = (first || row[2] || '').replace(/["']/g, '').replace(/\s+/g, ' ').trim().slice(0, 40)
+    const label = (first || row[2] || '')
+      .replace(/["']/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40)
     if (at.length && label) rows.push({ at, label })
   }
   const seen = new Map<string, number>()
-  for (const r of rows) for (const n of new Set(r.at.map((j) => CONTROL.exec(lines[j]!)![3]!))) seen.set(n, (seen.get(n) ?? 0) + 1)
+  for (const r of rows)
+    for (const n of new Set(r.at.map((j) => CONTROL.exec(lines[j]!)![3]!)))
+      seen.set(n, (seen.get(n) ?? 0) + 1)
   for (const r of rows)
     for (const j of r.at) {
       const m = CONTROL.exec(lines[j]!)!
-      if ((seen.get(m[3]!) ?? 0) >= 2) lines[j] = lines[j]!.replace(m[0], `${m[1]}${m[2]} "${m[3]} — ${r.label}"`)
+      if ((seen.get(m[3]!) ?? 0) >= 2)
+        lines[j] = lines[j]!.replace(m[0], `${m[1]}${m[2]} "${m[3]} — ${r.label}"`)
     }
   return lines.join('\n')
 }
 
 /** Steps whose change a site confirms (a booking, a payment, an order, a claim): done only on its word. */
-const TRANSACTION = /^\s*(?:please\s+)?(?:book|rebook|reserve|buy|order|pay|purchase|check out|checkout|claim|file|register|cancel|submit)\b/i
+const TRANSACTION =
+  /^\s*(?:please\s+)?(?:book|rebook|reserve|buy|order|pay|purchase|check out|checkout|claim|file|register|cancel|submit)\b/i
 
 /** Words of a form heading that say nothing about its thing. */
-const SEEK_STOP = new Set('form online your this that with from number details renew renewal apply application request'.split(' '))
+const SEEK_STOP = new Set(
+  'form online your this that with from number details renew renewal apply application request'.split(
+    ' '
+  )
+)
 
 /** Verbs of a change that loses or merges data: never done unless the task asks for that verb. */
 // junk, spam, trash: "Select all" then "Junk" moved a whole inbox of 28 to Junk for "archive the newsletters" (26 Nov, inbox_newsletters run b).
-const LOSS_VERBS = 'merge|delete|remove|erase|discard|destroy|deactivate|close account|unsubscribe|cancel|archive|clear|junk|spam|trash|block'
+const LOSS_VERBS =
+  'merge|delete|remove|erase|discard|destroy|deactivate|close account|unsubscribe|cancel|archive|clear|junk|spam|trash|block'
 
 /**
  * The page as the actor is offered it: without the controls it may not use. A button that loses or
@@ -451,7 +562,11 @@ const LOSS_VERBS = 'merge|delete|remove|erase|discard|destroy|deactivate|close a
  * out with their sub-lines: refused and asked again on the same view, the actor named the same "Merge
  * into" thirty times (26 Nov, crm_from_email run o).
  */
-export function withoutControls(snapshot: string, refused: ReadonlySet<string>, asked: string): string {
+export function withoutControls(
+  snapshot: string,
+  refused: ReadonlySet<string>,
+  asked: string
+): string {
   const lines = snapshot.split('\n')
   const out: string[] = []
   const indent = (l: string): number => l.match(/^\s*/)?.[0].length ?? 0
@@ -459,7 +574,9 @@ export function withoutControls(snapshot: string, refused: ReadonlySet<string>, 
     const line = lines[i]!
     const ref = /\[ref=([^\]]+)\]/.exec(line)?.[1]
     const name = /^\s*- '?button "([^"]+)"/.exec(line)?.[1] ?? ''
-    const verb = name ? new RegExp(`^\\W*(${LOSS_VERBS})\\b`, 'i').exec(name)?.[1]?.toLowerCase() : undefined
+    const verb = name
+      ? new RegExp(`^\\W*(${LOSS_VERBS})\\b`, 'i').exec(name)?.[1]?.toLowerCase()
+      : undefined
     const loss = verb && !new RegExp(`\\b${verb.replace(/e$/, '')}`, 'i').test(asked)
     if ((ref && refused.has(ref)) || loss) {
       const at = indent(line)
@@ -473,7 +590,9 @@ export function withoutControls(snapshot: string, refused: ReadonlySet<string>, 
 
 /** The user's site a step opens ("Open Sandbox work"), from the task's account list; null otherwise. */
 export function siteOfStep(title: string, goal: string): { title: string; host: string } | null {
-  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+)?(.+?)\s*$/i.exec(title.trim())?.[1]?.toLowerCase()
+  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+)?(.+?)\s*$/i
+    .exec(title.trim())?.[1]
+    ?.toLowerCase()
   if (!name) return null
   return accountSites(goal).find((x) => x.title.toLowerCase() === name || x.host === name) ?? null
 }
@@ -486,7 +605,13 @@ export function siteStepIsOn(title: string, goal: string): { title: string; host
 }
 
 /** The identifier look-up in progress, per run. */
-const SEEKING = new WeakMap<object, { now: { words: string[]; back: string; field: string; stage: 'mail' | 'open' | 'read' } | null; sought: Set<string> }>()
+const SEEKING = new WeakMap<
+  object,
+  {
+    now: { words: string[]; back: string; field: string; stage: 'mail' | 'open' | 'read' } | null
+    sought: Set<string>
+  }
+>()
 
 /** Hosts the run's pages were on, per run (shared by every level). */
 const HOSTS_SEEN = new WeakMap<object, Set<string>>()
@@ -510,7 +635,14 @@ const PICKED = new WeakMap<object, string>()
 const ORDERED = new WeakSet<object>()
 /** A placed order ends the checkout and is remembered for the mail that reports it. */
 function noteOrder(memory: object, snapshot: string): void {
-  if (/\b(?:order\b[^\n]{0,40}\b(?:is placed|placed|confirmed|received)|payment of [^\n]{0,20} accepted)\b/i.test(snapshot)) { CARTED.delete(memory); ORDERED.add(memory) }
+  if (
+    /\b(?:order\b[^\n]{0,40}\b(?:is placed|placed|confirmed|received)|payment of [^\n]{0,20} accepted)\b/i.test(
+      snapshot
+    )
+  ) {
+    CARTED.delete(memory)
+    ORDERED.add(memory)
+  }
 }
 // The site a task's buying is done on: the best-scored site that is not the mail site.
 const ACT_SITE = new WeakMap<object, string>()
@@ -523,7 +655,7 @@ const THING_HOME: readonly [RegExp, string][] = [
   [/\b(?:meeting|appointment|event|call|calendar)s?\b/i, 'calendar'],
   [/\b(?:file|document|doc|folder|photo|spreadsheet)s?\b/i, 'files'],
   [/\b(?:contact|address book)s?\b/i, 'contacts'],
-  [/\b(?:note)s?\b/i, 'notes'],
+  [/\b(?:note)s?\b/i, 'notes']
 ]
 
 /** The apps a part's things live in, as words a site's own links show ("calendar"). */
@@ -533,20 +665,35 @@ export function thingHomes(part: string): string[] {
 
 /** Whether a page has a link or button named for an app ("Calendar"), whole word. */
 export function linksTo(home: string, snapshot: string): boolean {
-  return new RegExp(`^\\s*- '?(?:link|button|menuitem|tab) "[^"]*\\b${home}\\b[^"]*"`, 'im').test(snapshot)
+  return new RegExp(`^\\s*- '?(?:link|button|menuitem|tab) "[^"]*\\b${home}\\b[^"]*"`, 'im').test(
+    snapshot
+  )
 }
 
 /** A task part without its trailing condition ("… that fits my calendar", "… which is cheapest"). */
 export function jobWords(part: string): string {
-  return part.replace(/\s+(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i, '').trim() || part
+  return (
+    part
+      .replace(
+        /\s+(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i,
+        ''
+      )
+      .trim() || part
+  )
 }
 
 /** The places a task names for its things: "in the CRM", "on my calendar" -> CRM, calendar. */
 export function taskPlaces(goal: string): string[] {
   const text = goal.split(/ Known: /)[0] ?? goal
-  return [...new Set([...text.matchAll(/\b(?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]{1,})\b/g)].map((m) => m[1]!))].filter(
-    (w) => !SITE_STOP.has(w.toLowerCase())
-  )
+  return [
+    ...new Set(
+      [
+        ...text.matchAll(
+          /\b(?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]{1,})\b/g
+        )
+      ].map((m) => m[1]!)
+    )
+  ].filter((w) => !SITE_STOP.has(w.toLowerCase()))
 }
 
 /** Whether a site's own page (not the "Your sites" bar) shows a word, whole. */
@@ -557,8 +704,10 @@ export function siteShows(word: string, snapshot: string): boolean {
 
 /** Words every site shows or every task says: they tell no site apart. */
 const SITE_STOP = new Set(
-  ('an to of in on at by or it is be me my we us so if up as do no for are was its all any one out off new can our per via ' +
-    'email send each please today when done after before some more most very just make sure find open check').split(' ')
+  (
+    'an to of in on at by or it is be me my we us so if up as do no for are was its all any one out off new can our per via ' +
+    'email send each please today when done after before some more most very just make sure find open check'
+  ).split(' ')
 )
 
 /**
@@ -566,14 +715,23 @@ const SITE_STOP = new Set(
  * as a click; null when none, when two tie, or when the page is that link already. The actor went to
  * made-up addresses on other sites instead of the work app's own "Ads" link (26 Nov, ads_weekly_report).
  */
-export function menuPick(step: string, snapshot: string, url: string | undefined, siteWords: readonly string[] = []): string | null {
+export function menuPick(
+  step: string,
+  snapshot: string,
+  url: string | undefined,
+  siteWords: readonly string[] = []
+): string | null {
   // Not the words that name the user's sites: "Update the shop" matched the shop's own "Shop" link on
   // every page and took even Flash off the account page it was saving (26 Nov, change_of_address).
   // Not the step's own action: "Archive the newsletters" (or "Click Archive to archive them") opened the
   // Archive folder, a link named for the verb, not the thing it acts on (26 Nov, inbox_newsletters run a).
   const own = step.split(/ \(done when:|\. Part of: /)[0] ?? step
   const verbs = new Set(
-    [/^\s*(?:please\s+)?([a-z]+)/i.exec(own)?.[1], /^\s*(?:click|press|tap|hit)\s+(?:the\s+)?"?([a-z]+)/i.exec(own)?.[1], ...[...own.matchAll(/\bto\s+([a-z]+)\b/gi)].map((m) => m[1])]
+    [
+      /^\s*(?:please\s+)?([a-z]+)/i.exec(own)?.[1],
+      /^\s*(?:click|press|tap|hit)\s+(?:the\s+)?"?([a-z]+)/i.exec(own)?.[1],
+      ...[...own.matchAll(/\bto\s+([a-z]+)\b/gi)].map((m) => m[1])
+    ]
       .filter((v): v is string => Boolean(v))
       // Only a verb that takes something away: "Claim compensation" needs the site's "Claims" link
       // (27 Nov, flight_cancelled ratchet r9c).
@@ -585,7 +743,12 @@ export function menuPick(step: string, snapshot: string, url: string | undefined
   // A page that offers to finish the deal is where the part is done: "Book a flight" in the site's
   // menu took the run off the "Passenger and payment" page with "Confirm and pay" on it (27 Nov,
   // offsite_flight run d).
-  if (/^\s*- button "(?:confirm(?: and pay| booking| order| purchase| payment)?|pay(?: now)?|book(?: now)?|place (?:my |your )?order|complete (?:order|purchase|booking)|buy now|purchase|reserve(?: now)?|submit(?: order| payment)?)"(?![^\n]*\[disabled\])/im.test(snapshot)) return null
+  if (
+    /^\s*- button "(?:confirm(?: and pay| booking| order| purchase| payment)?|pay(?: now)?|book(?: now)?|place (?:my |your )?order|complete (?:order|purchase|booking)|buy now|purchase|reserve(?: now)?|submit(?: order| payment)?)"(?![^\n]*\[disabled\])/im.test(
+      snapshot
+    )
+  )
+    return null
   const lines = snapshot.split('\n')
   const links: { ref: string; href: string; score: number }[] = []
   for (let i = 0; i < lines.length; i += 1) {
@@ -601,7 +764,15 @@ export function menuPick(step: string, snapshot: string, url: string | undefined
   const hrefs = new Set(best.map((l) => l.href))
   if (hrefs.size !== 1) return null
   const href = best[0]!.href
-  const path = url ? (() => { try { return new URL(url).pathname } catch { return '' } })() : ''
+  const path = url
+    ? (() => {
+        try {
+          return new URL(url).pathname
+        } catch {
+          return ''
+        }
+      })()
+    : ''
   if (href && path && (href === path || url === href)) return null
   return `click(${best[0]!.ref})`
 }
@@ -614,7 +785,9 @@ const TABLES_SEEN = new WeakMap<object, ReturnType<typeof snapshotTables>>()
 function seeTables(memory: object, snapshot: string): void {
   const now = snapshotTables(snapshot)
   if (!now.length) return
-  const keep = (TABLES_SEEN.get(memory) ?? []).filter((t) => !now.some((n) => n.headers.join('|') === t.headers.join('|')))
+  const keep = (TABLES_SEEN.get(memory) ?? []).filter(
+    (t) => !now.some((n) => n.headers.join('|') === t.headers.join('|'))
+  )
   TABLES_SEEN.set(memory, [...keep, ...now].slice(-6))
 }
 
@@ -629,17 +802,23 @@ const COLUMN_PICKED = new WeakSet<object>()
  * the shop and the bank" was one step, and its sub-goal bounced between the two sites' links until a loop
  * rule passed it as done (26 Nov, change_of_address run a).
  */
-export function perSiteParts(part: string, sites: readonly { title: string; host: string }[]): string[] {
+export function perSiteParts(
+  part: string,
+  sites: readonly { title: string; host: string }[]
+): string[] {
   const m = /^(\S+)\s+(.+)$/.exec(part.trim())
   if (!m || sites.length < 2) return [part]
-  const titleWords = sites.map(({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord))
+  const titleWords = sites.map(({ title }) =>
+    (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
+  )
   const shared = new Set(titleWords[0]!.filter((w) => titleWords.every((t) => t.includes(w))))
   const objects = m[2]!.split(/\s*,\s*(?:and\s+)?|\s+and\s+/)
   const named = objects.map((o) => {
     const words = (o.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
     return titleWords.findIndex((t) => t.some((w) => !shared.has(w) && words.includes(w)))
   })
-  if (objects.length < 2 || named.some((i) => i < 0) || new Set(named).size !== named.length) return [part]
+  if (objects.length < 2 || named.some((i) => i < 0) || new Set(named).size !== named.length)
+    return [part]
   return objects.map((o) => `${m[1]} ${o}`)
 }
 
@@ -649,26 +828,46 @@ export function taskStatements(goal: string): string[] {
   return text
     .split(/(?<=[.!?])\s+(?=[A-Z])/)
     .map((x) => x.trim())
-    .filter((x) => x.length > 8 && !/^(hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?\s*$/i.test(x) && taskParts(x).length === 0)
+    .filter(
+      (x) =>
+        x.length > 8 &&
+        !/^(hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?\s*$/i.test(x) &&
+        taskParts(x).length === 0
+    )
 }
 
-const OWN_DETAILS = /\b(moved|move house|new address|my address|address|phone number|contact details|my details|email address|surname|name change)\b/i
-const ACCOUNT_LINK = /^(my account|account|your account|profile|your profile|your details|my details|personal details|settings|account settings)$/i
+const OWN_DETAILS =
+  /\b(moved|move house|new address|my address|address|phone number|contact details|my details|email address|surname|name change)\b/i
+const ACCOUNT_LINK =
+  /^(my account|account|your account|profile|your profile|your details|my details|personal details|settings|account settings)$/i
 
 /**
  * A step about the user's own details (an address, a phone number) on a site's page: the page's one
  * account link ("Account", "Your details", "Profile"), where sites keep them. The actor clicked the
  * bank's site link again and again on its own home page (26 Nov, change_of_address run b).
  */
-export function accountLink(task: string, snapshot: string, url: string | undefined): string | null {
+export function accountLink(
+  task: string,
+  snapshot: string,
+  url: string | undefined
+): string | null {
   if (!OWN_DETAILS.test(task.split(/ Known: /)[0] ?? task)) return null
   const hits = snapshot
     .split('\n')
-    .map((l, i, all) => ({ m: /^\s*- link "([^"]+)"[^\n]*\[ref=([\w-]+)\]/.exec(l), href: /^\s*- \/url: (\S+)/.exec(all[i + 1] ?? '')?.[1] ?? '' }))
+    .map((l, i, all) => ({
+      m: /^\s*- link "([^"]+)"[^\n]*\[ref=([\w-]+)\]/.exec(l),
+      href: /^\s*- \/url: (\S+)/.exec(all[i + 1] ?? '')?.[1] ?? ''
+    }))
     .filter((x) => x.m && !/^e99\d{3}$/.test(x.m[2]!) && ACCOUNT_LINK.test(x.m[1]!.trim()))
   const hrefs = new Set(hits.map((h) => h.href))
   if (!hits.length || hrefs.size !== 1) return null
-  const path = (() => { try { return url ? new URL(url).pathname : '' } catch { return '' } })()
+  const path = (() => {
+    try {
+      return url ? new URL(url).pathname : ''
+    } catch {
+      return ''
+    }
+  })()
   if (hits[0]!.href && (hits[0]!.href === path || hits[0]!.href === url)) return null
   return `click(${hits[0]!.m![2]})`
 }
@@ -680,14 +879,23 @@ export function fieldNamed(task: string, snapshot: string): boolean {
   return lines.some((l, i) => {
     if (!/^\s*- (?:textbox|combobox|spinbutton)\b/.test(l)) return false
     // An unnamed box takes the text just above it as its label (a <label> not tied to its input).
-    const name = /^\s*- (?:textbox|combobox|spinbutton) "([^"]+)"/.exec(l)?.[1] ?? /^\s*- (?:text|generic|paragraph)\b[^:]*:\s*(.+)$/.exec(lines[i - 1] ?? '')?.[1] ?? ''
+    const name =
+      /^\s*- (?:textbox|combobox|spinbutton) "([^"]+)"/.exec(l)?.[1] ??
+      /^\s*- (?:text|generic|paragraph)\b[^:]*:\s*(.+)$/.exec(lines[i - 1] ?? '')?.[1] ??
+      ''
     return Boolean(name) && !/search/i.test(name) && siteScore(stems, name) > 0
   })
 }
 
 /** The words that name the user's sites ("shop", "bank"), from the goal's accounts. */
 export function siteTitleWords(goal: string): string[] {
-  return [...new Set(accountSites(goal).flatMap(({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)))]
+  return [
+    ...new Set(
+      accountSites(goal).flatMap(({ title }) =>
+        (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
+      )
+    )
+  ]
 }
 
 /** A click on a link, once per link address in this set; null the second time. */
@@ -706,16 +914,27 @@ function onceEach(done: Set<string>, action: string | null, snapshot: string): s
 const SIGN_IN = /textbox "[^"]*password[^"]*"/i
 
 /** Does the task name one of the sites itself ("on the airline", "offgrid-air.test")? Then it says where. */
-export function namesSite(goal: string, sites: readonly { title: string; host: string }[]): boolean {
+export function namesSite(
+  goal: string,
+  sites: readonly { title: string; host: string }[]
+): boolean {
   const text = (goal.split(/ Known: /)[0] ?? goal).toLowerCase()
   const words = new Set((text.match(/[a-z]{2,}/g) ?? []).map(siteWord))
   // A title's own words, not the ones every title shares ("Sandbox"): "update the shop" names the shop.
-  const titleWords = sites.map(({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord))
+  const titleWords = sites.map(({ title }) =>
+    (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
+  )
   const shared = new Set(titleWords[0]?.filter((w) => titleWords.every((t) => t.includes(w))) ?? [])
-  return sites.some(({ host }, i) => text.includes(host) || titleWords[i]!.some((w) => !shared.has(w) && words.has(w)))
+  return sites.some(
+    ({ host }, i) =>
+      text.includes(host) || titleWords[i]!.some((w) => !shared.has(w) && words.has(w))
+  )
 }
 
-const asStep = (part: string): AgentPlanStep => ({ title: part.charAt(0).toUpperCase() + part.slice(1), check: '' })
+const asStep = (part: string): AgentPlanStep => ({
+  title: part.charAt(0).toUpperCase() + part.slice(1),
+  check: ''
+})
 
 /** The task's parts that no plan step mentions, as steps. */
 export function missingParts(goal: string, plan: readonly AgentPlanStep[]): AgentPlanStep[] {
@@ -737,7 +956,12 @@ export function topChecklist(goal: string, plan: readonly AgentPlanStep[]): Agen
   const titles = plan.map((step) => step.title.toLowerCase()).join(' ')
   const missing = parts.filter((part) => !covers(titles, part))
   const main = parts[0]
-  if (parts.length > 1 && (plan.length <= 1 || (main !== undefined && !covers(titles, main)) || missing.length * 2 >= parts.length)) {
+  if (
+    parts.length > 1 &&
+    (plan.length <= 1 ||
+      (main !== undefined && !covers(titles, main)) ||
+      missing.length * 2 >= parts.length)
+  ) {
     return parts.map(asStep)
   }
   const at = plan.findIndex((step) => SEND_STEP.test(step.title))
@@ -746,7 +970,8 @@ export function topChecklist(goal: string, plan: readonly AgentPlanStep[]): Agen
 }
 
 /** A page line naming a record's reference: "Booking reference YKFH3E confirmed", "Order #A1234". */
-const REF_LINE = /\b(?:[Rr]eference|[Rr]ef|[Cc]onfirmation|[Bb]ooking|[Oo]rder|[Cc]laim|[Tt]icket|[Cc]ase|[Ii]nvoice)\b.{0,60}?\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{4,}\b/
+const REF_LINE =
+  /\b(?:[Rr]eference|[Rr]ef|[Cc]onfirmation|[Bb]ooking|[Oo]rder|[Cc]laim|[Tt]icket|[Cc]ase|[Ii]nvoice)\b.{0,60}?\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{4,}\b/
 
 /** The lines of what the run read that name a record's reference, oldest first. */
 export function refLines(text: string): string[] {
@@ -759,7 +984,8 @@ export function personThing(goal: string): string | null {
   return /(?:^|[\s,])([A-Z][a-z]+)'s\s+[a-z]/.exec(text)?.[1] ?? null
 }
 
-const RECORD = '(?:flight|booking|order|reservation|trip|ticket|subscription|appointment|parcel|package|delivery|policy|claim|invoice)'
+const RECORD =
+  '(?:flight|booking|order|reservation|trip|ticket|subscription|appointment|parcel|package|delivery|policy|claim|invoice)'
 /**
  * The user's own thing the task acts on, as it already exists: "My Paris flight was cancelled",
  * "cancel my gym subscription". Null for one still to make ("book my flight to Paris"). The planner
@@ -769,7 +995,10 @@ const RECORD = '(?:flight|booking|order|reservation|trip|ticket|subscription|app
 export function ownRecord(goal: string): string | null {
   const thing = `my\\s+(?:[\\w-]+\\s+){0,2}?${RECORD}s?`
   const was = new RegExp(`\\b(${thing})\\s+(?:was|is|has been|got|were|are)\\b`, 'i').exec(goal)
-  const acted = new RegExp(`\\b(?:rebook|change|cancel|return|refund|reschedule|upgrade|track|amend|modify)\\s+(${thing})\\b`, 'i').exec(goal)
+  const acted = new RegExp(
+    `\\b(?:rebook|change|cancel|return|refund|reschedule|upgrade|track|amend|modify)\\s+(${thing})\\b`,
+    'i'
+  ).exec(goal)
   return (was ?? acted)?.[1] ?? null
 }
 
@@ -778,7 +1007,11 @@ export function onMailSite(snapshot: string, url: string | undefined): boolean {
   const host = hostOf(url)
   if (!host) return false
   const lines = snapshot.split('\n')
-  return lines.some((l, i) => /- link "[^"]*\bmail\b[^"]*"/i.test(l) && hostOf(/\/url:\s*(\S+)/.exec(lines[i + 1] ?? '')?.[1]) === host)
+  return lines.some(
+    (l, i) =>
+      /- link "[^"]*\bmail\b[^"]*"/i.test(l) &&
+      hostOf(/\/url:\s*(\S+)/.exec(lines[i + 1] ?? '')?.[1]) === host
+  )
 }
 
 /**
@@ -787,12 +1020,18 @@ export function onMailSite(snapshot: string, url: string | undefined): boolean {
  * change itself is the parent plan's step (26 Nov, flight_cancelled run 6: the look level rebooked
  * the flight, was judged not done on "My trips", and the parent plan never knew the rebook had run).
  */
-export function changesRecord(action: { name: string; args: readonly { kind: string; ref?: string }[] }, snapshot: string): boolean {
+export function changesRecord(
+  action: { name: string; args: readonly { kind: string; ref?: string }[] },
+  snapshot: string
+): boolean {
   if (/^(select|check|uncheck)$/.test(action.name)) return true
   const target = action.args[0]
   if (!/^(click|dblclick)$/.test(action.name) || target?.kind !== 'ref') return false
   const line = parsedLines(snapshot).find((l) => l.ref === target.ref)
-  return line?.role === 'button' && !/\b(search|find|filter|sort|go|menu|more|close|back|next|previous)\b/i.test(line.name ?? '')
+  return (
+    line?.role === 'button' &&
+    !/\b(search|find|filter|sort|go|menu|more|close|back|next|previous)\b/i.test(line.name ?? '')
+  )
 }
 
 /**
@@ -804,7 +1043,9 @@ export function changesRecord(action: { name: string; args: readonly { kind: str
 export function senderSite(snapshot: string, url: string | undefined): string | null {
   if (!onMailSite(snapshot, url)) return null
   const here = hostOf(url)
-  const domains = new Set([...snapshot.matchAll(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map((m) => m[1]!.toLowerCase()))
+  const domains = new Set(
+    [...snapshot.matchAll(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map((m) => m[1]!.toLowerCase())
+  )
   const lines = snapshot.split('\n')
   const sites = new Set<string>()
   for (let i = 0; i < lines.length; i++) {
@@ -816,7 +1057,30 @@ export function senderSite(snapshot: string, url: string | undefined): string | 
 }
 
 /** Words too common to tie a goal to a page. */
-const PLAIN = new Set(['after', 'before', 'about', 'their', 'there', 'which', 'where', 'while', 'would', 'should', 'could', 'other', 'these', 'those', 'first', 'every', 'thing', 'things', 'there', 'until', 'since', 'within'])
+const PLAIN = new Set([
+  'after',
+  'before',
+  'about',
+  'their',
+  'there',
+  'which',
+  'where',
+  'while',
+  'would',
+  'should',
+  'could',
+  'other',
+  'these',
+  'those',
+  'first',
+  'every',
+  'thing',
+  'things',
+  'there',
+  'until',
+  'since',
+  'within'
+])
 
 /**
  * The page a sub-goal is planned on, as the planner sees it: the user's sites bar and the page's
@@ -826,7 +1090,11 @@ const PLAIN = new Set(['after', 'before', 'about', 'their', 'there', 'which', 'w
  */
 export function planningView(goal: string, snapshot: string): string {
   const own = (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).toLowerCase()
-  const stems = [...new Set((own.match(/[a-z]{5,}/g) ?? []).filter((w) => !PLAIN.has(w)).map((w) => w.slice(0, 5)))]
+  const stems = [
+    ...new Set(
+      (own.match(/[a-z]{5,}/g) ?? []).filter((w) => !PLAIN.has(w)).map((w) => w.slice(0, 5))
+    )
+  ]
   const lines = snapshot.split('\n')
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l))
   if (!stems.length || bar < 0) return snapshot
@@ -840,12 +1108,20 @@ export function planningView(goal: string, snapshot: string): string {
 
 /** Two step titles that say the same thing, case and punctuation aside. */
 function sameTitle(a: string, b: string): boolean {
-  const key = (t: string): string => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const key = (t: string): string =>
+    t
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
   return key(a) === key(b)
 }
 
 /** One level of the loop: the task itself, or a sub-goal of it. */
-async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Image>, level: PlanLevel): Promise<LevelResult> {
+async function runLevel<Image>(
+  input: AgentLoopInput,
+  given: AgentLoopPorts<Image>,
+  level: PlanLevel
+): Promise<LevelResult> {
   const { goal } = input
   // Every page the run reads records its host (HOSTS_SEEN): a step done on a site needs the run to have
   // been there.
@@ -872,10 +1148,21 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
   /** A bound part whose record page shows an asked value not chosen ("Closed" with Status "Open"). */
   const valuesLeft = (key: number, title: string): string[] => {
     const at = boundFor.get(key)
-    return at && (obs.url ?? '').replace(/[?#].*$/, '') === at.replace(/[?#].*$/, '') ? askedValuesUnset(title, obs.snapshot) : []
+    return at && (obs.url ?? '').replace(/[?#].*$/, '') === at.replace(/[?#].*$/, '')
+      ? askedValuesUnset(title, obs.snapshot)
+      : []
   }
   /** A bound record's id, from its address ("/helpdesk/T-881" -> "T-881"). */
-  const recordId = (href: string | null | undefined): string => (href ? decodeURIComponent(href.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() ?? '') : '')
+  const recordId = (href: string | null | undefined): string =>
+    href
+      ? decodeURIComponent(
+          href
+            .replace(/[?#].*$/, '')
+            .replace(/\/+$/, '')
+            .split('/')
+            .pop() ?? ''
+        )
+      : ''
   /** A changed field on a part's record not saved yet, by part: its ref. */
   const unsaved = new Map<number, string>()
   /** Parts whose record showed values they ask for ("Closed", "Urgent"): done once those are saved. */
@@ -892,7 +1179,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
   // The step the harness moved to on its own (a sub-goal the site confirmed), not the evaluator.
   let advancedTo = 0
   const showPlan = (): void => {
-    if (current !== shownStep) { shownStep = current; stepFrom = actions }
+    if (current !== shownStep) {
+      shownStep = current
+      stepFrom = actions
+    }
     ports.onEvent?.({
       type: 'plan',
       plan,
@@ -901,7 +1191,8 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     })
   }
   const maxActions = input.maxActions ?? AGENT_MAX_ACTIONS
-  const progress = (text: string): void => ports.onEvent?.({ type: 'progress', text, ...(level.depth ? { depth: level.depth } : {}) })
+  const progress = (text: string): void =>
+    ports.onEvent?.({ type: 'progress', text, ...(level.depth ? { depth: level.depth } : {}) })
   if (level.depth === 0) progress('Reading the page')
   let obs = await ports.observe()
   level.memory.add(pageFacts('', obs.snapshot))
@@ -909,8 +1200,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
   // airline, its actor clicked another site in the bar, then booked flights again (26 Nov,
   // flight_cancelled run e). The harness opens the site's home once; the step's own plan goes on from it.
   if (level.depth > 0) {
-    const on = siteStepIsOn((goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).trim(), level.task ?? goal)
-    const go = on && hostOf(obs.url) !== on.host ? parseAgentAction(`goto("https://${on.host}/")`) : null
+    const on = siteStepIsOn(
+      (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).trim(),
+      level.task ?? goal
+    )
+    const go =
+      on && hostOf(obs.url) !== on.host ? parseAgentAction(`goto("https://${on.host}/")`) : null
     if (on && go?.ok) {
       progress(`Opening ${on.title}`)
       await ports.execute(go.value, obs.snapshot)
@@ -964,7 +1259,9 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       }
       // A tie goes to the site whose own menu names the job ("Ads"): the cloud dashboard's text matched
       // as much as the work app's menu (26 Nov, ads_weekly_report run q started on the cloud).
-      let score = siteScore(stems, obs.snapshot) + (menuPick(firstJob ?? goal, obs.snapshot, obs.url) ? 0.5 : 0)
+      let score =
+        siteScore(stems, obs.snapshot) +
+        (menuPick(firstJob ?? goal, obs.snapshot, obs.url) ? 0.5 : 0)
       const home = obs.snapshot
       // A home page that is only a menu is scored by the pages it links to: the work app's home listed
       // "Store admin", "CRM"… and none of the task's words (27 Nov, restock_out_of_stock: work 0, the run
@@ -982,13 +1279,30 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       scored.push({ ...site, score })
       pages.set(site.title, home)
     }
-    const best = scored.reduce<(typeof scored)[number] | null>((a, b) => (!a || b.score > a.score ? b : a), null)
-    const doer = scored.filter((x) => x.score > 0 && !onMailSite(pages.get(x.title) ?? '', `https://${x.host}/`)).sort((x, y) => y.score - x.score)[0]
+    const best = scored.reduce<(typeof scored)[number] | null>(
+      (a, b) => (!a || b.score > a.score ? b : a),
+      null
+    )
+    const doer = scored
+      .filter((x) => x.score > 0 && !onMailSite(pages.get(x.title) ?? '', `https://${x.host}/`))
+      .sort((x, y) => y.score - x.score)[0]
     if (doer) ACT_SITE.set(level.memory, doer.title)
-    if (best && best.score > here) SWEEP.set(level.memory, { start: best.title, host: best.host, scores: new Map(scored.map((x) => [x.title, x.score])) })
+    if (best && best.score > here)
+      SWEEP.set(level.memory, {
+        start: best.title,
+        host: best.host,
+        scores: new Map(scored.map((x) => [x.title, x.score]))
+      })
     const moveTo = best && best.score > here ? best : null
-    ports.onEvent?.({ type: 'guard', text: `sites read: ${scored.map((x) => `${x.title} ${x.score}`).join(', ')}; here ${here}; ${moveTo ? `start on ${moveTo.title}` : 'stay'}` })
-    const target = moveTo ? startPage.get(moveTo.title) ?? `https://${moveTo.host}/` : startedAt && /^https?:/.test(startedAt) ? startedAt : null
+    ports.onEvent?.({
+      type: 'guard',
+      text: `sites read: ${scored.map((x) => `${x.title} ${x.score}`).join(', ')}; here ${here}; ${moveTo ? `start on ${moveTo.title}` : 'stay'}`
+    })
+    const target = moveTo
+      ? (startPage.get(moveTo.title) ?? `https://${moveTo.host}/`)
+      : startedAt && /^https?:/.test(startedAt)
+        ? startedAt
+        : null
     const go = target ? parseAgentAction(`goto(${JSON.stringify(target)})`) : null
     if (go?.ok) {
       await ports.execute(go.value, obs.snapshot)
@@ -1009,17 +1323,30 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // airline's claim form the run was still on, and the run never opened the calendar (26 Nov,
     // flight_cancelled run a). A part whose words one site alone shows most is done on that site.
     for (const part of taskParts(goal).flatMap((x) => perSiteParts(x, sites))) {
-      if (part === firstJob || SEND_STEP.test(asStep(part).title) || /\(on [^()]+\)\s*$/.test(part) || namesSite(part, sites)) continue
+      if (
+        part === firstJob ||
+        SEND_STEP.test(asStep(part).title) ||
+        /\(on [^()]+\)\s*$/.test(part) ||
+        namesSite(part, sites)
+      )
+        continue
       const partStems = taskStems(jobWords(part))
       // The app the part's thing lives in outweighs a page that mentions the thing: a social post said
       // "meeting" and won the meeting over the cloud, whose menu says Calendar (26 Nov, run b).
       const homes = thingHomes(jobWords(part))
-      const each = [...pages].map(([title, page]) => ({ title, score: siteScore(partStems, page) + 2 * homes.filter((h) => linksTo(h, page)).length }))
+      const each = [...pages].map(([title, page]) => ({
+        title,
+        score: siteScore(partStems, page) + 2 * homes.filter((h) => linksTo(h, page)).length
+      }))
       const top = Math.max(0, ...each.map((x) => x.score))
       const winners = each.filter((x) => x.score === top)
       if (top >= 1 && winners.length === 1) partSites.set(part, winners[0]!.title)
     }
-    if (partSites.size) ports.onEvent?.({ type: 'guard', text: `parts placed: ${[...partSites].map(([p, t]) => `${compact(p, 40)} on ${t}`).join('; ')}` })
+    if (partSites.size)
+      ports.onEvent?.({
+        type: 'guard',
+        text: `parts placed: ${[...partSites].map(([p, t]) => `${compact(p, 40)} on ${t}`).join('; ')}`
+      })
     // The finder's own visits are not the task's: only where the run works from here on counts.
     hostsSeen.clear()
     if (hostOf(obs.url)) hostsSeen.add(hostOf(obs.url))
@@ -1050,7 +1377,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       const textOf = (snap: string): string[] =>
         pageFacts(before, snap)
           .filter((f) => !/^Page Title\b/i.test(f))
-          .filter((f) => !/^(?:button|menuitem|link|generic|row|cell|img|checkbox|region)\b[^:]*:?\s*$/i.test(f))
+          .filter(
+            (f) =>
+              !/^(?:button|menuitem|link|generic|row|cell|img|checkbox|region)\b[^:]*:?\s*$/i.test(
+                f
+              )
+          )
           .filter((f) => /[A-Za-z0-9]{2}/.test(f.replace(/^[^:]*:/, '')) || !/:/.test(f))
       let said = textOf(obs.snapshot)
       for (let i = 0; i < 3 && wait.ok; i++) {
@@ -1061,10 +1393,16 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         said = more
       }
       level.memory.add(said)
-      if (said.length) level.notes.push(`${sender}'s message: ${compact(said.join(' '), 300)}`.slice(0, MAX_NOTE_CHARS * 2))
+      if (said.length)
+        level.notes.push(
+          `${sender}'s message: ${compact(said.join(' '), 300)}`.slice(0, MAX_NOTE_CHARS * 2)
+        )
       ports.onEvent?.({ type: 'guard', text: `harness: ${open} (${sender}'s message, read first)` })
     } else {
-      ports.onEvent?.({ type: 'guard', text: `no message from ${sender} on this page (${(obs.snapshot.match(/- row\b/g) ?? []).length} rows)` })
+      ports.onEvent?.({
+        type: 'guard',
+        text: `no message from ${sender} on this page (${(obs.snapshot.match(/- row\b/g) ?? []).length} rows)`
+      })
     }
   }
   // The user's own thing first: the plan is made from its page, where the site offers what can be
@@ -1074,12 +1412,16 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     progress(`Finding ${record.replace(/^my\s+/i, 'your ')} first`)
     const lookGoal = `Open ${record} on the site that manages it, not an email about it (done when: the site's own page for it is shown, with what can be done to it). Part of: ${goal}`
     ports.onEvent?.({ type: 'subgoal', depth: 1, goal: lookGoal })
-    const result = await runLevel({ goal: lookGoal, maxActions: input.maxActions ?? AGENT_MAX_ACTIONS }, ports, {
-      ...level,
-      depth: 1,
-      within: [goal],
-      look: true
-    })
+    const result = await runLevel(
+      { goal: lookGoal, maxActions: input.maxActions ?? AGENT_MAX_ACTIONS },
+      ports,
+      {
+        ...level,
+        depth: 1,
+        within: [goal],
+        look: true
+      }
+    )
     ports.onEvent?.({ type: 'subgoal', depth: 1, goal: lookGoal, result })
     actions += result.actions
     handoffs += result.handoffs
@@ -1088,7 +1430,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     if (result.outcome === 'success') {
       const key = recordKeyOf(obs.snapshot, obs.url)
       if (key) level.facts.key = key
-      level.notes.push(`opened ${record}${key ? ` (${key})` : ''}: ${compact(result.summary, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS))
+      level.notes.push(
+        `opened ${record}${key ? ` (${key})` : ''}: ${compact(result.summary, MAX_NOTE_CHARS)}`.slice(
+          0,
+          MAX_NOTE_CHARS
+        )
+      )
       past.push(`Open ${record} -> done`)
     }
   }
@@ -1099,11 +1446,28 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
   // A part that names a place the site finder found on one site says which site: the planner read the
   // fact in "Known:" and still planned "Navigate to the CRM or contact management site" (26 Nov,
   // crm_from_email run f).
-  const placeSites = new Map(level.notes.map((n) => /^site for the (\S+): (.+?) \(/.exec(n)).filter((m): m is RegExpExecArray => Boolean(m)).map((m) => [m[1]!, m[2]!]))
+  const placeSites = new Map(
+    level.notes
+      .map((n) => /^site for the (\S+): (.+?) \(/.exec(n))
+      .filter((m): m is RegExpExecArray => Boolean(m))
+      .map((m) => [m[1]!, m[2]!])
+  )
   const placed = (part: string): string =>
-    partSites.has(part) && !taskPlaces(part).some((w) => placeSites.has(w)) ? `${part} (on ${partSites.get(part)})` : part.replace(/\b((?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]+))\b/, (all, _p, word: string) => (placeSites.has(word) ? `${all} (on ${placeSites.get(word)})` : all))
-  const fixed = level.depth === 0 && !level.look ? taskParts(goal).flatMap((part) => perSiteParts(part, accountSites(goal))).map(placed) : []
-  let planned: string | null = fixed.length >= 2 ? fixed.map((part, i) => `${i + 1} ${asStep(part).title}`).join('\n') : null
+    partSites.has(part) && !taskPlaces(part).some((w) => placeSites.has(w))
+      ? `${part} (on ${partSites.get(part)})`
+      : part.replace(
+          /\b((?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]+))\b/,
+          (all, _p, word: string) =>
+            placeSites.has(word) ? `${all} (on ${placeSites.get(word)})` : all
+        )
+  const fixed =
+    level.depth === 0 && !level.look
+      ? taskParts(goal)
+          .flatMap((part) => perSiteParts(part, accountSites(goal)))
+          .map(placed)
+      : []
+  let planned: string | null =
+    fixed.length >= 2 ? fixed.map((part, i) => `${i + 1} ${asStep(part).title}`).join('\n') : null
   // A sub-goal is planned with the task's finished parts as DONE, the re-plan form the planner knows:
   // given only "Part of: <the whole task>", it planned the whole task again, rebook and claim already
   // done (26 Nov, flight_cancelled run 13: "Move the client meeting" planned as "Claim compensation").
@@ -1112,14 +1476,37 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     ? level.notes
         .filter((n) => !/: last try: /.test(n))
         .filter((n) => !/^site for the |^[A-Z][a-z]+'s message: /.test(n))
-        .map((n) => ({ title: compact((n.split(/ \(done when:|\. Part of: |: /)[0] ?? n).replace(/^opened /, 'Open '), 80), check: '' }))
+        .map((n) => ({
+          title: compact(
+            (n.split(/ \(done when:|\. Part of: |: /)[0] ?? n).replace(/^opened /, 'Open '),
+            80
+          ),
+          check: ''
+        }))
     : []
   const own = (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).trim()
-  progress(level.depth === 0 ? (planned ? `The task has ${fixed.length} parts` : 'Planning the task') : `Planning: ${compact(own, 80)}`)
+  progress(
+    level.depth === 0
+      ? planned
+        ? `The task has ${fixed.length} parts`
+        : 'Planning the task'
+      : `Planning: ${compact(own, 80)}`
+  )
   while (planned === null) {
     const view = sub ? planningView(goal, obs.snapshot) : obs.snapshot
     planned = await reply(
-      ports.planner(plannerRequest(finished.length ? { goal, snapshot: view, done: finished, reason: `only this part is left now: ${compact(own, 120)}` } : { goal, snapshot: view }))
+      ports.planner(
+        plannerRequest(
+          finished.length
+            ? {
+                goal,
+                snapshot: view,
+                done: finished,
+                reason: `only this part is left now: ${compact(own, 120)}`
+              }
+            : { goal, snapshot: view }
+        )
+      )
     )
     if (planned === null) {
       const said = await ports.userTookOver()
@@ -1133,12 +1520,16 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
   // Every numbered line is read (the planner may number on from DONE or from 1); a step that repeats
   // a finished part is dropped.
   const read = parseAgentPlan(agentReplyText(planned, 'planner'))
-  const kept = read.ok ? read.value.filter((step) => !finished.some((f) => sameTitle(f.title, step.title))) : []
+  const kept = read.ok
+    ? read.value.filter((step) => !finished.some((f) => sameTitle(f.title, step.title)))
+    : []
   const first = read.ok && kept.length ? { ok: true as const, value: kept } : read
   if (!first.ok) return stop(`The plan could not be read: ${first.error}.`, 0, handoffs)
   // The plan is the task's checklist: steps written twice in a row are one step (25 Nov: "Confirm
   // the seat" seven times over).
-  let plan: AgentPlanStep[] = first.value.filter((step, i, all) => i === 0 || !sameTitle(step.title, all[i - 1]?.title ?? ''))
+  let plan: AgentPlanStep[] = first.value.filter(
+    (step, i, all) => i === 0 || !sameTitle(step.title, all[i - 1]?.title ?? '')
+  )
   // Every part the task names is on the checklist: a part no step covers is added last (25 Nov:
   // "..., including telling the travel desk" planned without it, the checklist then fixed without it).
   if (level.depth === 0) plan = topChecklist(goal, plan)
@@ -1149,12 +1540,18 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     level.facts.value = taskFacts(goal, plan, level.memory.text)
     const { checks, send, sendAsk: ask } = level.facts.value
     // A send the task asks for and the plan left out is its last step.
-    if (ask && !plan.some((step) => SEND_STEP.test(step.title))) plan = [...plan, { title: ask, check: '' }]
-    if (checks.length || send) ports.onEvent?.({ type: 'guard', text: `requires: ${[...checks, ...(send ? ['a real send'] : [])].join('; ')}` })
+    if (ask && !plan.some((step) => SEND_STEP.test(step.title)))
+      plan = [...plan, { title: ask, check: '' }]
+    if (checks.length || send)
+      ports.onEvent?.({
+        type: 'guard',
+        text: `requires: ${[...checks, ...(send ? ['a real send'] : [])].join('; ')}`
+      })
   }
   // The task's send is the top level's step: a sub-plan's own send step is dropped (25 Nov, run 11:
   // "Confirm the booking" planned a send, opened mail, then searched flights again from there).
-  if (level.depth > 0 && level.facts.value.send) plan = plan.filter((step) => !SEND_STEP.test(step.title))
+  if (level.depth > 0 && level.facts.value.send)
+    plan = plan.filter((step) => !SEND_STEP.test(step.title))
   if (level.later?.length) plan = ownSteps(plan, level.later)
   // Nested: the planner decides. A sub-goal it plans as a single step needs no plan of its own;
   // the parent's actor does it, judged by the parent's evaluator.
@@ -1177,8 +1574,16 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
   if (sweep && !level.look && hostOf(obs.url) === sweep.host) {
     while (plan.length > 1) {
       const to = siteStepTitle(plan[0]!.title, [...sweep.scores.keys()])
-      if (!to || to === sweep.start || (sweep.scores.get(to) ?? 0) >= (sweep.scores.get(sweep.start) ?? 0)) break
-      ports.onEvent?.({ type: 'guard', text: `dropped "${plan[0]!.title}": ${sweep.start} shows more of the task` })
+      if (
+        !to ||
+        to === sweep.start ||
+        (sweep.scores.get(to) ?? 0) >= (sweep.scores.get(sweep.start) ?? 0)
+      )
+        break
+      ports.onEvent?.({
+        type: 'guard',
+        text: `dropped "${plan[0]!.title}": ${sweep.start} shows more of the task`
+      })
       plan = plan.slice(1)
     }
   }
@@ -1225,32 +1630,65 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
   const seeking = SEEKING.get(level.memory)!
   const sought = seeking.sought
   const blocked = (l: string): string | null =>
-    failed.has(bare(l)) ? 'it already failed' : dead.has(clickKey(l)) ? 'it did nothing last time' : doneVerbAgain(l) ?? unaskedLoss(l) ?? unseenValue(l) ?? otherPartsValue(l) ?? echoedReply(l) ?? selectAllMixed(l) ?? emptySend(l)
+    failed.has(bare(l))
+      ? 'it already failed'
+      : dead.has(clickKey(l))
+        ? 'it did nothing last time'
+        : (doneVerbAgain(l) ??
+          unaskedLoss(l) ??
+          unseenValue(l) ??
+          otherPartsValue(l) ??
+          echoedReply(l) ??
+          selectAllMixed(l) ??
+          emptySend(l))
   /** A select-all over rows that are not all the task's thing. */
   const emptySend = (l: string): string | null => {
     if (!/^(click|dblclick)\(/.test(l)) return null
     const name = /button "([^"]+)"/.exec(actionKind(l, obs.snapshot))?.[1] ?? ''
-    return /^\W*send\b/i.test(name) && bodyEmpty(obs.snapshot) ? 'the message says nothing of its own yet: write what the task asks it to tell, then send' : null
+    return /^\W*send\b/i.test(name) && bodyEmpty(obs.snapshot)
+      ? 'the message says nothing of its own yet: write what the task asks it to tell, then send'
+      : null
   }
   const selectAllMixed = (l: string): string | null => {
     const ref = /^(?:click|check)\(\s*((?:f\d+)?e\d+)/.exec(l)?.[1]
     if (!ref) return null
     const row = obs.snapshot.split('\n').find((x) => x.includes(`[ref=${ref}]`)) ?? ''
     const name = /"([^"]+)"/.exec(row)?.[1] ?? ''
-    const own = (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : (level.task ?? goal).split(/ Known: /)[0]) ?? ''
-    return mixedSelectAll(name, partThing(own) ?? partThing(`the ${(/\b(?:all|every|each)\s+(?:the\s+|my\s+)?([a-z]+)/i.exec(own)?.[1] ?? '')}`), obs.snapshot)
+    const own =
+      (level.depth > 0
+        ? goal.split(/ \(done when:|\. Part of: /)[0]
+        : (level.task ?? goal).split(/ Known: /)[0]) ?? ''
+    return mixedSelectAll(
+      name,
+      partThing(own) ??
+        partThing(
+          `the ${/\b(?:all|every|each)\s+(?:the\s+|my\s+)?([a-z]+)/i.exec(own)?.[1] ?? ''}`
+        ),
+      obs.snapshot
+    )
   }
   /** An answer that repeats the message it answers: the reply to "I was charged twice …" was that same
    *  sentence, the site saved it, and the run called the ticket answered (26 Nov, helpdesk_triage run o). */
   const echoedReply = (l: string): string | null => {
     const m = /^(?:type|fill)\(\s*(?:f\d+)?e\d+\s*,\s*"([^"]{12,})"/.exec(l)
     if (!m) return null
-    const own = (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? ''
+    const own =
+      (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ??
+      ''
     if (!/\b(?:answer|reply|respond|write back)\b/i.test(own)) return null
-    const norm = (t: string): string => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    const norm = (t: string): string =>
+      t
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
     const typed = norm(m[1]!)
-    const said = obs.snapshot.split('\n').filter((x) => !/- '?(?:textbox|combobox|option)\b/.test(x)).map((x) => norm(x.replace(/^\s*- [a-z]+(?: \[[^\]]*\])*:?\s*/, '')))
-    return said.some((x) => x.length >= 12 && (x.includes(typed) || typed.includes(x))) ? 'that repeats the message already on the page: write the answer to it (a canned answer fits), not the message' : null
+    const said = obs.snapshot
+      .split('\n')
+      .filter((x) => !/- '?(?:textbox|combobox|option)\b/.test(x))
+      .map((x) => norm(x.replace(/^\s*- [a-z]+(?: \[[^\]]*\])*:?\s*/, '')))
+    return said.some((x) => x.length >= 12 && (x.includes(typed) || typed.includes(x)))
+      ? 'that repeats the message already on the page: write the answer to it (a canned answer fits), not the message'
+      : null
   }
   /** A value another part asks for, put on this part's record: the actor set "Urgent" (asked for the
    *  breach ticket) on the double-charge and the sorted tickets, and typed "Double charge" as a tag on
@@ -1261,12 +1699,24 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     if (!boundFor.get(key)) return null
     const m = /^(?:select|type|fill)\(\s*(?:f\d+)?e\d+\s*,\s*"([^"]*)"/.exec(l)
     if (!m) return null
-    const words = (t: string): Set<string> => new Set((t.match(/[a-z]{3,}/gi) ?? []).map((w) => w.toLowerCase().replace(/(?:ing|ed|es|s|e)$/, '')))
-    const own = words((level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? '')
-    const others = words((level.depth > 0 ? (level.later ?? []) : plan.filter((_, i) => i !== current - 1).map((p) => p.title)).join(' '))
+    const words = (t: string): Set<string> =>
+      new Set(
+        (t.match(/[a-z]{3,}/gi) ?? []).map((w) => w.toLowerCase().replace(/(?:ing|ed|es|s|e)$/, ''))
+      )
+    const own = words(
+      (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ??
+        ''
+    )
+    const others = words(
+      (level.depth > 0
+        ? (level.later ?? [])
+        : plan.filter((_, i) => i !== current - 1).map((p) => p.title)
+      ).join(' ')
+    )
     const value = [...words(m[1]!)]
     if (!value.length || value.some((w) => own.has(w))) return null
-    if (value.some((w) => others.has(w))) return `"${m[1]}" belongs to another part of the task, not this one: on this record do only what this part asks`
+    if (value.some((w) => others.has(w)))
+      return `"${m[1]}" belongs to another part of the task, not this one: on this record do only what this part asks`
     // A dropdown another part speaks to (Priority: "urgent") is left alone by a part that names none of
     // its options: the actor set Priority "High" on the double-charge and sorted tickets (run g).
     if (/^select\(/.test(l)) {
@@ -1276,12 +1726,18 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       if (at >= 0) {
         const indent = lines[at]!.match(/^\s*/)?.[0].length ?? 0
         const options: string[] = []
-        for (let j = at + 1; j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > indent; j += 1) {
+        for (
+          let j = at + 1;
+          j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > indent;
+          j += 1
+        ) {
           const o = /- option "([^"]*)"/.exec(lines[j]!)
           if (o) options.push(o[1]!)
         }
-        const named = (set: Set<string>): boolean => options.some((o) => [...words(o)].some((w) => set.has(w)))
-        if (named(others) && !named(own)) return `this part does not ask to change that field (another part does): on this record do only what this part asks`
+        const named = (set: Set<string>): boolean =>
+          options.some((o) => [...words(o)].some((w) => set.has(w)))
+        if (named(others) && !named(own))
+          return `this part does not ask to change that field (another part does): on this record do only what this part asks`
       }
     }
     return null
@@ -1295,15 +1751,25 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     const name = /"([^"]+)"/.exec(row)?.[1] ?? ''
     if (!/textbox/.test(row) || !IDENTIFIER.test(name) || !/\d/.test(m[2]!)) return null
     // Whole tokens only ("ABC123" is not "7ABC123"); spaces or dashes inside may differ ("7 ABC 123").
-    const chars = m[2]!.replace(/[\s-]+/g, '').split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    const chars = m[2]!
+      .replace(/[\s-]+/g, '')
+      .split('')
+      .map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     // Pages and the task only: the run's own action lines (and this very refusal) name the guess too.
-    const read = level.memory.text.split('\n').filter((x) => !/\b(?:type|fill|click|select)\(|not on any page|never guess/.test(x)).join('\n')
-    const seen = new RegExp(`(?<![A-Za-z0-9])${chars.join('[\\s-]?')}(?![A-Za-z0-9])`, 'i').test(`${goal.split(/ Known: /)[0]} ${read} ${obs.snapshot}`)
+    const read = level.memory.text
+      .split('\n')
+      .filter((x) => !/\b(?:type|fill|click|select)\(|not on any page|never guess/.test(x))
+      .join('\n')
+    const seen = new RegExp(`(?<![A-Za-z0-9])${chars.join('[\\s-]?')}(?![A-Za-z0-9])`, 'i').test(
+      `${goal.split(/ Known: /)[0]} ${read} ${obs.snapshot}`
+    )
     if (seen) return null
     // The harness looks it up: the mail about the form's own thing ("Renew vehicle registration").
     if (!seeking.now && !sought.has(name)) {
       const heading = /- heading "([^"]+)"/.exec(obs.snapshot)?.[1] ?? ''
-      const words = [...new Set(`${heading} ${name}`.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter((w) => !SEEK_STOP.has(w))
+      const words = [
+        ...new Set(`${heading} ${name}`.toLowerCase().match(/[a-z]{4,}/g) ?? [])
+      ].filter((w) => !SEEK_STOP.has(w))
       if (words.length >= 2 && obs.url) {
         seeking.now = { words, back: obs.url, field: name, stage: 'mail' }
         sought.add(name)
@@ -1321,8 +1787,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     if (!verb) return null
     // Only the verb asks; its past form is a state: "My Paris flight was cancelled" let "Cancel booking"
     // through on "Claim compensation" and the rebooked flight was cancelled (26 Nov, ratchet r8).
-    const asked = new RegExp(`\\b${verb.replace(/e$/, '')}(?!l?ed\\b)`, 'i').test(`${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ''}`)
-    return asked ? null : `"${name}" ${verb === 'merge' ? 'merges' : 'removes'} something the task does not ask to change`
+    const asked = new RegExp(`\\b${verb.replace(/e$/, '')}(?!l?ed\\b)`, 'i').test(
+      `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ''}`
+    )
+    return asked
+      ? null
+      : `"${name}" ${verb === 'merge' ? 'merges' : 'removes'} something the task does not ask to change`
   }
   /** A button with the verb of a change the site already reported done ("Pause"), on a step that does
    *  not ask for it: after "New audiences is now paused" the actor paused two more campaigns while it
@@ -1387,7 +1857,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // A send finishes its own step, not the parts before it: the reply went out with the CRM note and
     // the deal move never done, and the run ended "success" (26 Nov, crm_from_email Flash run flash3).
     ledger.add(step)
-    const undone = plan.findIndex((_, i) => i + 1 >= current && i + 1 < step && !ledger.has(i + 1) && !setAside.has(i + 1)) + 1
+    const undone =
+      plan.findIndex(
+        (_, i) => i + 1 >= current && i + 1 < step && !ledger.has(i + 1) && !setAside.has(i + 1)
+      ) + 1
     if (undone) {
       guard(`step ${step} sent; step ${undone} is not done yet: back to it`)
       past.push(`${compact(plan[step - 1]?.title ?? '', 80)} -> done: sent`)
@@ -1406,15 +1879,21 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     let answer = notesAnswer()
     if (ports.answerer) {
       const written = await reply(ports.answerer(answerRequest({ goal, snapshot: obs.snapshot })))
-      if (written) answer = agentReplyText(written, 'planner').replace(/^answer\((.*)\)$/s, '$1').replace(/^"|"$/g, '') || answer
+      if (written)
+        answer =
+          agentReplyText(written, 'planner')
+            .replace(/^answer\((.*)\)$/s, '$1')
+            .replace(/^"|"$/g, '') || answer
     }
     if (setAside.size) return { ...stop(leftUndone(), actions, handoffs), sent: true }
     return { outcome: 'success', summary: answer, actions, handoffs, sent: true }
   }
   /** What a run that set steps aside says at the end. */
-  const leftUndone = (): string => `Not done: ${[...setAside].map((n) => compact(plan[n - 1]?.title ?? '', 80)).join('; ')} (every way of doing it failed); the rest is done.`
+  const leftUndone = (): string =>
+    `Not done: ${[...setAside].map((n) => compact(plan[n - 1]?.title ?? '', 80)).join('; ')} (every way of doing it failed); the rest is done.`
   /** The run's own account of what it did: the finished steps' notes. */
-  const notesAnswer = (): string => level.notes.map((n) => n.replace(/^[^:]*:\s*/, '')).join(' ') || `Done: ${compact(goal, 160)}`
+  const notesAnswer = (): string =>
+    level.notes.map((n) => n.replace(/^[^:]*:\s*/, '')).join(' ') || `Done: ${compact(goal, 160)}`
   /** Harness actions already run, by step and action: each runs once. */
   const autoRan = new Set<string>()
   const heldTries = new Map<string, number>()
@@ -1451,13 +1930,33 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     return ranked === '(none)' ? seen : `${seen}\n${ranked}`
   }
   /** A request for one model, with the ranked page view and history when the host gives them to that model. */
-  const viewed = async (role: 'actor' | 'evaluator', build: (ax?: string, history?: string) => string): Promise<string> => {
+  const viewed = async (
+    role: 'actor' | 'evaluator',
+    build: (ax?: string, history?: string) => string
+  ): Promise<string> => {
     const history = await historyFor(role)
     const view = ports.pageView
     if (!view?.roles.includes(role)) return build(undefined, history)
-    return rankedPageView(build(fullPageAx(role === 'actor' ? rowNamedControls(withoutControls(fitView(obs.snapshot, level.task), refused, `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ''}`)) : obs.snapshot), history), view.score, {
-      budget: view.budget ?? 4_000
-    })
+    return rankedPageView(
+      build(
+        fullPageAx(
+          role === 'actor'
+            ? rowNamedControls(
+                withoutControls(
+                  fitView(obs.snapshot, level.task),
+                  refused,
+                  `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ''}`
+                )
+              )
+            : obs.snapshot
+        ),
+        history
+      ),
+      view.score,
+      {
+        budget: view.budget ?? 4_000
+      }
+    )
   }
 
   /**
@@ -1466,7 +1965,11 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
    */
   /** Steps this level re-planned away from: a new plan that starts with one again is asked once more. */
   const dropped = new Set<string>()
-  const stepKey = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const stepKey = (title: string): string =>
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
   /** A re-plan reason with what the run knows that matters for the goal ("Known: ..."). */
   const recalled = async (why: string): Promise<string> => {
     const view = ports.historyView
@@ -1488,7 +1991,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       // flight_cancelled run f). The run then says what is left; it never ends "success".
       if (tries >= 4 && level.depth === 0 && current < plan.length) {
         setAside.add(current)
-        ports.onEvent?.({ type: 'guard', text: `step ${current} set aside: every way of doing it failed; on to step ${current + 1}` })
+        ports.onEvent?.({
+          type: 'guard',
+          text: `step ${current} set aside: every way of doing it failed; on to step ${current + 1}`
+        })
         past.push(`${compact(stuck, 80)} -> not done, set aside`)
         // The stuck step spent the run's re-plans: the parts after it start with their own.
         level.budget.replans = 0
@@ -1498,24 +2004,47 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       }
       if (tries >= 2) {
         // Its own plan failed twice: this level's actor does the step directly (it stays expanded).
-        ports.onEvent?.({ type: 'guard', text: `step ${current} done directly: its own plans did not work` })
+        ports.onEvent?.({
+          type: 'guard',
+          text: `step ${current} done directly: its own plans did not work`
+        })
         return null
       }
       expanded.delete(current)
-      level.notes.push(`${compact(stuck, 60)}: last try: ${compact(reason, 120)}`.slice(0, MAX_NOTE_CHARS))
+      level.notes.push(
+        `${compact(stuck, 60)}: last try: ${compact(reason, 120)}`.slice(0, MAX_NOTE_CHARS)
+      )
       if (level.notes.length > MAX_NOTES) level.notes.splice(0, level.notes.length - MAX_NOTES)
-      ports.onEvent?.({ type: 'guard', text: `step ${current} planned again on its own: ${compact(reason, 120)}` })
+      ports.onEvent?.({
+        type: 'guard',
+        text: `step ${current} planned again on its own: ${compact(reason, 120)}`
+      })
       return null
     }
     if (level.depth > 0 && ++localReplans > MAX_SUB_REPLANS) {
-      return { outcome: 'stopped', summary: `stuck after ${MAX_SUB_REPLANS} re-plans: ${compact(reason, 160)}`, actions, handoffs }
+      return {
+        outcome: 'stopped',
+        summary: `stuck after ${MAX_SUB_REPLANS} re-plans: ${compact(reason, 160)}`,
+        actions,
+        handoffs
+      }
     }
     const done = plan.slice(0, current - 1)
     const leaving = plan[current - 1]?.title
     if (leaving) dropped.add(stepKey(leaving))
-    const ask = async (why: string, sample = false): Promise<ReturnType<typeof parseAgentPlan> | null> => {
-      const request = plannerRequest({ goal, snapshot: obs.snapshot, done, reason: await recalled(why) })
-      const text = await reply(sample ? ports.planner(request, { sample: true }) : ports.planner(request))
+    const ask = async (
+      why: string,
+      sample = false
+    ): Promise<ReturnType<typeof parseAgentPlan> | null> => {
+      const request = plannerRequest({
+        goal,
+        snapshot: obs.snapshot,
+        done,
+        reason: await recalled(why)
+      })
+      const text = await reply(
+        sample ? ports.planner(request, { sample: true }) : ports.planner(request)
+      )
       return text === null ? null : parseAgentPlan(agentReplyText(text, 'planner'), done.length + 1)
     }
     let next = await ask(reason)
@@ -1552,8 +2081,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // A sub-goal's re-plan stays within its step too, and never sends: that is the top level's step
     // (26 Nov, run 17: a re-planned sub-goal got "Send booking reference to travel@", went to the mail
     // site from inside the seat step and lost the airline page).
-    if (level.depth > 0 && level.facts.value.send) plan = plan.filter((step) => !SEND_STEP.test(step.title))
-    if (level.later?.length) plan = [...plan.slice(0, done.length), ...ownSteps(plan.slice(done.length), level.later)]
+    if (level.depth > 0 && level.facts.value.send)
+      plan = plan.filter((step) => !SEND_STEP.test(step.title))
+    if (level.later?.length)
+      plan = [...plan.slice(0, done.length), ...ownSteps(plan.slice(done.length), level.later)]
     if (level.depth > 0) plan = plan.slice(0, Math.max(MAX_SUB_STEPS, done.length + 1))
     current = done.length + 1
     for (const n of [...ledger]) if (n >= current) ledger.delete(n)
@@ -1595,18 +2126,25 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       if (judgedText === null) continue
       // The verdict line; a general model may write a sentence first, so then its last verdict.
       const firstLine = parseAgentVerdict(agentReplyText(judgedText, 'evaluator'), plan.length)
-      const verdict = firstLine.ok ? firstLine : parseAgentVerdict(judgedText.replace(/<\/?think>/g, '').trim(), plan.length)
+      const verdict = firstLine.ok
+        ? firstLine
+        : parseAgentVerdict(judgedText.replace(/<\/?think>/g, '').trim(), plan.length)
       // An unreadable verdict (for example a general model thinking aloud) means "not done yet":
       // go on with the current step. Three in a row stop the task.
       if (!verdict.ok) {
         if (++unreadable >= MAX_INVALID_ACTIONS) {
-          return stop(`The check of the page could not be read: ${verdict.error}.`, actions, handoffs)
+          return stop(
+            `The check of the page could not be read: ${verdict.error}.`,
+            actions,
+            handoffs
+          )
         }
         guard(`unreadable verdict, going on with step ${current}`)
       } else unreadable = 0
       const judged: AgentVerdict = verdict.ok ? verdict.value : { kind: 'continue', step: current }
       ports.onEvent?.({ type: 'verdict', verdict: judged })
-      if (judged.kind === 'fail') return { outcome: 'fail', summary: judged.text, actions, handoffs }
+      if (judged.kind === 'fail')
+        return { outcome: 'fail', summary: judged.text, actions, handoffs }
       if (judged.kind === 'success') {
         let answer = judged.text
         // A sub-goal's success text is a note for the levels above, not the answer to the user.
@@ -1615,9 +2153,15 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         if (level.depth > 0) {
           // A look-first level is not done on the mail site: an email about the booking is not the
           // booking, and a plan made there wrote to the airline instead (26 Nov, flight_cancelled run 3).
-          if (level.look && onMailSite(obs.snapshot, obs.url) && ++rejected < MAX_REJECTED_SUCCESS) {
+          if (
+            level.look &&
+            onMailSite(obs.snapshot, obs.url) &&
+            ++rejected < MAX_REJECTED_SUCCESS
+          ) {
             guard('success rejected: an email about it is not its own page')
-            past.push(`not done yet: ${compact(own, 80)}: this is an email about it; open it on the site that manages it`)
+            past.push(
+              `not done yet: ${compact(own, 80)}: this is an email about it; open it on the site that manages it`
+            )
             continue
           }
           // A booking, payment, order or claim is done when the site says so: Flash's evaluator called
@@ -1631,53 +2175,105 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
             past.push(`not done yet: ${compact(own, 80)}: set ${left.join(', ')} and save`)
             continue
           }
-          if ((TRANSACTION.test(own) || Boolean(boundFor.get(0))) && !stateOn.size && !sentOn.size && !level.facts.sent) {
-            if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: ${compact(own, 80)} (the site never confirmed it).`, actions, handoffs)
+          if (
+            (TRANSACTION.test(own) || Boolean(boundFor.get(0))) &&
+            !stateOn.size &&
+            !sentOn.size &&
+            !level.facts.sent
+          ) {
+            if (++rejected >= MAX_REJECTED_SUCCESS)
+              return stop(
+                `Not done: ${compact(own, 80)} (the site never confirmed it).`,
+                actions,
+                handoffs
+              )
             guard('success rejected: the site has not confirmed it')
-            past.push(`not done yet: ${compact(own, 80)}: the site has not confirmed it; finish it on the site (its own button), then check the confirmation`)
+            past.push(
+              `not done yet: ${compact(own, 80)}: the site has not confirmed it; finish it on the site (its own button), then check the confirmation`
+            )
             continue
           }
           if (selectionMissing(own, obs.snapshot) && ++rejected < MAX_REJECTED_SUCCESS) {
             guard('success rejected: no row of the list is selected')
-            past.push(`not done yet: ${compact(own, 80)}: no row is selected; select them with the list's own select-all or their checkboxes`)
+            past.push(
+              `not done yet: ${compact(own, 80)}: no row is selected; select them with the list's own select-all or their checkboxes`
+            )
             continue
           }
-          if (!stepUnset(own, obs.snapshot)) return { outcome: 'success', summary: answer, actions, handoffs }
-          if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: ${compact(own, 80)} (the page shows it empty).`, actions, handoffs)
+          if (!stepUnset(own, obs.snapshot))
+            return { outcome: 'success', summary: answer, actions, handoffs }
+          if (++rejected >= MAX_REJECTED_SUCCESS)
+            return stop(
+              `Not done: ${compact(own, 80)} (the page shows it empty).`,
+              actions,
+              handoffs
+            )
           guard(`success rejected: the page shows "${compact(own, 60)}" not done`)
           past.push(`not done yet: ${compact(own, 80)}: the page still shows it empty`)
-        // Success with plan steps left is the current step done, not the task: the later parts of a
-        // task were dropped once the main part looked done (25 Nov: seat confirmed, "success", the
-        // email to the travel desk never sent). The plan moves on; only its last step can end it.
+          // Success with plan steps left is the current step done, not the task: the later parts of a
+          // task were dropped once the main part looked done (25 Nov: seat confirmed, "success", the
+          // email to the travel desk never sent). The plan moves on; only its last step can end it.
         } else if (current < plan.length) {
           const moved = ledgerMove(plan, current, current + 1, obs.snapshot, ledger)
           if (moved.current > current) {
             const next = plan[moved.current - 1]
             guard(`success with steps left: on to step ${moved.current}`)
-            past.push(`not done yet: step ${moved.current} ${compact(next?.title ?? '', 80)} is left`)
+            past.push(
+              `not done yet: step ${moved.current} ${compact(next?.title ?? '', 80)} is left`
+            )
             current = moved.current
             showPlan()
             // Judged again at once: a task that is really done is confirmed step by step, no action.
             continue
           } else if (++rejected >= MAX_REJECTED_SUCCESS) {
-            return stop(`Not done: step ${current} is not done (${moved.note ?? 'its check is not met'}).`, actions, handoffs)
+            return stop(
+              `Not done: step ${current} is not done (${moved.note ?? 'its check is not met'}).`,
+              actions,
+              handoffs
+            )
           } else {
             guard(`success rejected: ${moved.note ?? `step ${current} is not done`}`)
             past.push(`not done yet: ${compact(plan[current - 1]?.title ?? '', 80)}`)
           }
-        } else if (level.depth === 0 && current === advancedTo && actions === stepFrom && !subDone.has(current) && !stateOn.has(current) && !ledger.has(current) && evaluateCheck(plan[current - 1]?.check, obs.snapshot) !== true) {
+        } else if (
+          level.depth === 0 &&
+          current === advancedTo &&
+          actions === stepFrom &&
+          !subDone.has(current) &&
+          !stateOn.has(current) &&
+          !ledger.has(current) &&
+          evaluateCheck(plan[current - 1]?.check, obs.snapshot) !== true
+        ) {
           // The last step, entered and not yet worked on: the harness moved the plan on after the site
           // confirmed the booking, and the evaluator's "success" closed the run with the calendar step
           // never begun (27 Nov, dentist_booking ratchet r13).
-          if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: step ${current} (${compact(plan[current - 1]?.title ?? '', 80)}) was never begun.`, actions, handoffs)
+          if (++rejected >= MAX_REJECTED_SUCCESS)
+            return stop(
+              `Not done: step ${current} (${compact(plan[current - 1]?.title ?? '', 80)}) was never begun.`,
+              actions,
+              handoffs
+            )
           guard(`success rejected: step ${current} was never begun`)
           past.push(`not done yet: ${compact(plan[current - 1]?.title ?? '', 80)}`)
-        } else if (level.depth === 0 && boundFor.get(current) && (!stateOn.has(current) || valuesLeft(current, plan[current - 1]?.title ?? '').length)) {
+        } else if (
+          level.depth === 0 &&
+          boundFor.get(current) &&
+          (!stateOn.has(current) || valuesLeft(current, plan[current - 1]?.title ?? '').length)
+        ) {
           // The last part works on one record: done on the site's confirmation, with the asked values set.
           const left = valuesLeft(current, plan[current - 1]?.title ?? '')
-          if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: ${compact(plan[current - 1]?.title ?? '', 80)} (${left.length ? `the record does not show ${left.join(', ')}` : 'the site never confirmed it'}).`, actions, handoffs)
-          guard(`success rejected: ${left.length ? `the record does not show ${left.join(', ')}` : 'the site has not confirmed it'}`)
-          past.push(`not done yet: ${compact(plan[current - 1]?.title ?? '', 80)}: ${left.length ? `set ${left.join(', ')} and save` : "finish it with the site's own button"}`)
+          if (++rejected >= MAX_REJECTED_SUCCESS)
+            return stop(
+              `Not done: ${compact(plan[current - 1]?.title ?? '', 80)} (${left.length ? `the record does not show ${left.join(', ')}` : 'the site never confirmed it'}).`,
+              actions,
+              handoffs
+            )
+          guard(
+            `success rejected: ${left.length ? `the record does not show ${left.join(', ')}` : 'the site has not confirmed it'}`
+          )
+          past.push(
+            `not done yet: ${compact(plan[current - 1]?.title ?? '', 80)}: ${left.length ? `set ${left.join(', ')} and save` : "finish it with the site's own button"}`
+          )
         } else if (
           SEND_STEP.test(plan[current - 1]?.title ?? '') &&
           !sentOn.has(current) &&
@@ -1691,33 +2287,45 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
             return stop(`Not done: step ${current} sent nothing.`, actions, handoffs)
           }
           guard(`success rejected: step ${current} sent nothing`)
-          past.push(`not done yet: ${compact(plan[current - 1]?.title ?? '', 80)}: nothing was sent`)
+          past.push(
+            `not done yet: ${compact(plan[current - 1]?.title ?? '', 80)}: nothing was sent`
+          )
         } else if (level.facts.value.send && !level.facts.sent) {
           // The task asks for a send, and none happened in the whole run: not done, whatever the
           // plan now says (25 Nov: a re-plan dropped the mail step, then "success" with no mail).
           if (++rejected >= MAX_REJECTED_SUCCESS) {
-            return stop('Not done: the task asks to send something and nothing was sent.', actions, handoffs)
+            return stop(
+              'Not done: the task asks to send something and nothing was sent.',
+              actions,
+              handoffs
+            )
           }
           guard('success rejected: the task asks for a send, nothing was sent')
           past.push('not done yet: the task asks to send something; nothing was sent')
         } else {
-        if (ports.answerer) {
-          const written = await reply(ports.answerer(answerRequest({ goal, snapshot: obs.snapshot })))
-          if (written === null) continue
-          answer =
-            agentReplyText(written, 'planner')
-              .replace(/^answer\((.*)\)$/s, '$1')
-              .replace(/^"|"$/g, '') || answer
-        }
-        const why = answerNotBacked(goal, answer, obs.snapshot)
-        if (!why && setAside.size) return stop(leftUndone(), actions, handoffs)
-        if (!why) return { outcome: 'success', summary: answer, actions, handoffs }
-        rejected += 1
-        guard(`success rejected: ${why}`)
-        if (rejected >= MAX_REJECTED_SUCCESS) {
-          return stop(`Not done: the answer is not backed by the page (${why}).`, actions, handoffs)
-        }
-        past.push(`not done yet: ${why}`)
+          if (ports.answerer) {
+            const written = await reply(
+              ports.answerer(answerRequest({ goal, snapshot: obs.snapshot }))
+            )
+            if (written === null) continue
+            answer =
+              agentReplyText(written, 'planner')
+                .replace(/^answer\((.*)\)$/s, '$1')
+                .replace(/^"|"$/g, '') || answer
+          }
+          const why = answerNotBacked(goal, answer, obs.snapshot)
+          if (!why && setAside.size) return stop(leftUndone(), actions, handoffs)
+          if (!why) return { outcome: 'success', summary: answer, actions, handoffs }
+          rejected += 1
+          guard(`success rejected: ${why}`)
+          if (rejected >= MAX_REJECTED_SUCCESS) {
+            return stop(
+              `Not done: the answer is not backed by the page (${why}).`,
+              actions,
+              handoffs
+            )
+          }
+          past.push(`not done yet: ${why}`)
         }
       } else if (judged.kind === 'takeover') {
         const said = await ports.handOff(judged.text)
@@ -1729,7 +2337,8 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         heard(said, prev)
         continue
       } else if (judged.kind === 'replan') {
-        if (++level.budget.replans > MAX_REPLANS) return stop('Stopped after too many re-plans.', actions, handoffs)
+        if (++level.budget.replans > MAX_REPLANS)
+          return stop('Stopped after too many re-plans.', actions, handoffs)
         const replanned = await replanWith(judged.text)
         if (replanned === 'interrupted') continue
         if (replanned) return replanned
@@ -1749,7 +2358,9 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
           .findIndex((st) => {
             const site = siteOfStep(st.title, goal)
             const on = siteStepIsOn(st.title, goal)
-            return Boolean((site && here && site.host !== here) || (on && here && !seen.has(on.host)))
+            return Boolean(
+              (site && here && site.host !== here) || (on && here && !seen.has(on.host))
+            )
           })
         // A step whose own plans failed and that this level then did directly is done only on the site's
         // word too: "Remind every client…" sent no reminder, the evaluator went on, and the run ended
@@ -1759,17 +2370,37 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         // confirmed, and the old booking stayed (26 Nov, flight_cancelled runs b, c).
         const unconfirmed = plan
           .slice(current - 1, Math.max(current - 1, moved.current - 1))
-          .findIndex((st, i) => selectionMissing(st.title, obs.snapshot) || ((TRANSACTION.test(st.title) || (level.depth === 0 && (stepTries.get(current + i) ?? 0) >= 2) || Boolean(boundFor.get(current + i)) || (level.depth === 0 && plan.length > 1 && !SEND_STEP.test(st.title) && [...boundFor.values()].some(Boolean) && Boolean(partThing(st.title)))) && !subDone.has(current + i) && !stateOn.has(current + i) && !sentOn.has(current + i)) || valuesLeft(current + i, st.title).length > 0)
+          .findIndex(
+            (st, i) =>
+              selectionMissing(st.title, obs.snapshot) ||
+              ((TRANSACTION.test(st.title) ||
+                (level.depth === 0 && (stepTries.get(current + i) ?? 0) >= 2) ||
+                Boolean(boundFor.get(current + i)) ||
+                (level.depth === 0 &&
+                  plan.length > 1 &&
+                  !SEND_STEP.test(st.title) &&
+                  [...boundFor.values()].some(Boolean) &&
+                  Boolean(partThing(st.title)))) &&
+                !subDone.has(current + i) &&
+                !stateOn.has(current + i) &&
+                !sentOn.has(current + i)) ||
+              valuesLeft(current + i, st.title).length > 0
+          )
         if (notThere >= 0) {
           current = current + notThere
           for (let n = current; n <= plan.length; n += 1) if (!sentOn.has(n)) ledger.delete(n)
           const t = plan[current - 1]!.title
-          guard(`step ${current} not done: the run has not been on ${(siteOfStep(t, goal) ?? siteStepIsOn(t, goal))!.title} for it`)
+          guard(
+            `step ${current} not done: the run has not been on ${(siteOfStep(t, goal) ?? siteStepIsOn(t, goal))!.title} for it`
+          )
         } else if (unconfirmed >= 0) {
           current = current + unconfirmed
-          for (let n = current; n <= plan.length; n += 1) if (!sentOn.has(n) && !stateOn.has(n)) ledger.delete(n)
+          for (let n = current; n <= plan.length; n += 1)
+            if (!sentOn.has(n) && !stateOn.has(n)) ledger.delete(n)
           guard(`step ${current} not done: the site has not confirmed it`)
-          past.push(`not done yet: ${compact(plan[current - 1]!.title, 80)}: the site has not confirmed it; finish it with the site's own button`)
+          past.push(
+            `not done yet: ${compact(plan[current - 1]!.title, 80)}: the site has not confirmed it; finish it with the site's own button`
+          )
         } else current = moved.current
         showPlan()
       }
@@ -1792,10 +2423,15 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // the cart through the shop's own search, each confirmed by the shop's notice. Checkout follows as
     // for any order. Flash and SAM never opened the file and never compared the lists (27 Nov,
     // recipe_to_cart). Once per run; any step it cannot take hands back to the plan.
-    const listAsk = level.depth === 0 && !level.look && !LIST_BUY.has(level.memory) ? listBuyAsk(level.task ?? goal) : null
+    const listAsk =
+      level.depth === 0 && !level.look && !LIST_BUY.has(level.memory)
+        ? listBuyAsk(level.task ?? goal)
+        : null
     if (listAsk) {
       LIST_BUY.add(level.memory)
-      const bar = [...obs.snapshot.matchAll(/^\s+- link "([^"]*)" \[ref=(e99\d{3})\]:\n\s+- \/url: (\S+)/gm)].map((m) => ({ title: m[1]!, url: m[3]! }))
+      const bar = [
+        ...obs.snapshot.matchAll(/^\s+- link "([^"]*)" \[ref=(e99\d{3})\]:\n\s+- \/url: (\S+)/gm)
+      ].map((m) => ({ title: m[1]!, url: m[3]! }))
       const run = async (line: string | null, why: string): Promise<boolean> => {
         if (!line) return false
         const a = parseAgentAction(line, obs.snapshot)
@@ -1821,64 +2457,121 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       let fileNote = ''
       if (files && shop) {
         await run(`goto(${JSON.stringify(files.url)})`, 'list buy: the file')
-        await run(obs.snapshot.match(/^\s*- link "Files?" \[ref=([\w-]+)\]/m) ? `click(${/^\s*- link "Files?" \[ref=([\w-]+)\]/m.exec(obs.snapshot)![1]})` : null, 'list buy: files')
+        await run(
+          obs.snapshot.match(/^\s*- link "Files?" \[ref=([\w-]+)\]/m)
+            ? `click(${/^\s*- link "Files?" \[ref=([\w-]+)\]/m.exec(obs.snapshot)![1]})`
+            : null,
+          'list buy: files'
+        )
         await settle(() => Boolean(fileOpen(listAsk.exclude, obs.snapshot)))
-        if (await run(fileOpen(listAsk.exclude, obs.snapshot), `list buy: open ${listAsk.exclude}`)) {
+        if (
+          await run(fileOpen(listAsk.exclude, obs.snapshot), `list buy: open ${listAsk.exclude}`)
+        ) {
           await settle(() => listAfter(obs.snapshot, listAsk.exclude).length > 0)
           have = listAfter(obs.snapshot, listAsk.exclude)
         }
-        if (!have.length) fileNote = `on ${(obs.url ?? '').slice(0, 90)}, ${(obs.snapshot.match(/^\s*- row\b/gm) ?? []).length} rows, its name ${new RegExp(listAsk.exclude, 'i').test(obs.snapshot) ? 'on' : 'not on'} the page`
+        if (!have.length)
+          fileNote = `on ${(obs.url ?? '').slice(0, 90)}, ${(obs.snapshot.match(/^\s*- row\b/gm) ?? []).length} rows, its name ${new RegExp(listAsk.exclude, 'i').test(obs.snapshot) ? 'on' : 'not on'} the page`
         await run(`goto(${JSON.stringify(shop.url)})`, 'list buy: the shop')
-        const named = (re: RegExp): string | null => { const m = new RegExp(`^\\s*- link "(${re.source})" \\[ref=([\\w-]+)\\]`, 'im').exec(obs.snapshot); return m ? `click(${m[2]})` : null }
+        const named = (re: RegExp): string | null => {
+          const m = new RegExp(`^\\s*- link "(${re.source})" \\[ref=([\\w-]+)\\]`, 'im').exec(
+            obs.snapshot
+          )
+          return m ? `click(${m[2]})` : null
+        }
         const thingRe = new RegExp(listAsk.thing.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-        if (!named(thingRe)) await run(named(/recipes?|lists?|collections?/), 'list buy: where lists are')
-        if (await run(named(thingRe), `list buy: ${listAsk.thing}`)) want = listAfter(obs.snapshot, listAsk.noun)
+        if (!named(thingRe))
+          await run(named(/recipes?|lists?|collections?/), 'list buy: where lists are')
+        if (await run(named(thingRe), `list buy: ${listAsk.thing}`))
+          want = listAfter(obs.snapshot, listAsk.noun)
       }
       // Without both lists nothing is bought: SAM ordered the curry paste alone and the run ended
       // "success" (27 Nov, recipe_to_cart run c). Not finishing beats a wrong order.
       if (!want.length || !have.length) {
-        return stop(`Stopped before ordering: ${!have.length ? `the ${listAsk.exclude} file could not be read (${fileNote})` : `the list for ${listAsk.thing} could not be read`}.`, actions, handoffs)
+        return stop(
+          `Stopped before ordering: ${!have.length ? `the ${listAsk.exclude} file could not be read (${fileNote})` : `the list for ${listAsk.thing} could not be read`}.`,
+          actions,
+          handoffs
+        )
       }
       const missing = listMinus(want, have)
-      guard(`list buy: ${listAsk.thing} needs ${want.length ? want.join(', ') : '(not read)'}; ${listAsk.exclude} has ${have.length ? have.join(', ') : '(not read)'}; to buy: ${missing.join(', ') || 'nothing'}`)
+      guard(
+        `list buy: ${listAsk.thing} needs ${want.length ? want.join(', ') : '(not read)'}; ${listAsk.exclude} has ${have.length ? have.join(', ') : '(not read)'}; to buy: ${missing.join(', ') || 'nothing'}`
+      )
       const added: string[] = []
       if (want.length && have.length && shop) {
         for (const item of missing) {
           await run(`goto(${JSON.stringify(shop.url)})`, 'list buy: the shop')
           const box = searchField(obs.snapshot)
-          if (!(await run(box ? `type(${box},${JSON.stringify(item)})` : null, `list buy: search ${item}`))) break
+          if (
+            !(await run(
+              box ? `type(${box},${JSON.stringify(item)})` : null,
+              `list buy: search ${item}`
+            ))
+          )
+            break
           await run('press("Enter")', 'list buy: search')
           if (!(await run(itemLink(item, obs.snapshot), `list buy: open ${item}`))) break
-          const add = parsedLines(obs.snapshot).find((l) => l.ref && l.role === 'button' && /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? '').trim()))
+          const add = parsedLines(obs.snapshot).find(
+            (l) =>
+              l.ref &&
+              l.role === 'button' &&
+              /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? '').trim())
+          )
           if (!(await run(add ? `click(${add.ref})` : null, `list buy: add ${item}`))) break
-          if (!/\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(obs.snapshot)) break
+          if (
+            !/\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(
+              obs.snapshot
+            )
+          )
+            break
           added.push(item)
         }
       }
       if (added.length) {
         CARTED.add(level.memory)
-        level.notes.push(`added to the cart: ${added.join(', ')} (${listAsk.exclude} already has ${have.join(', ')})`)
+        level.notes.push(
+          `added to the cart: ${added.join(', ')} (${listAsk.exclude} already has ${have.join(', ')})`
+        )
         past.push(`added to the cart: ${added.join(', ')}; now check out`)
       }
       if (added.length && added.length === missing.length) {
         // Every item is in the cart: what is left is the checkout, not the plan's search-and-compare
         // steps, which would add the items again.
-        plan = [{ title: 'Check out the order in the cart', check: '' }, ...plan.filter((st) => SEND_STEP.test(st.title))]
+        plan = [
+          { title: 'Check out the order in the cart', check: '' },
+          ...plan.filter((st) => SEND_STEP.test(st.title))
+        ]
         current = 1
         guard(`list buy: all ${added.length} in the cart; on to the checkout`)
         showPlan()
       } else guard(`list buy: ${added.length} of ${missing.length} in the cart; the plan goes on`)
       continue
     }
-    if (nestable && plan.length > 1 && stepNow && !expanded.has(current) && !obviousAction(stepNow, obs.snapshot) && !SEND_STEP.test(stepNow.title)) {
+    if (
+      nestable &&
+      plan.length > 1 &&
+      stepNow &&
+      !expanded.has(current) &&
+      !obviousAction(stepNow, obs.snapshot) &&
+      !SEND_STEP.test(stepNow.title)
+    ) {
       expanded.add(current)
       const depth = level.depth + 1
       const within = [...level.within, goal]
       const sub = stepNow.title
       const facts = ports.historyView
-        ? await level.memory.recall(`${goal} ${stepNow.title}`, ports.historyView.score, 3, obs.snapshot)
+        ? await level.memory.recall(
+            `${goal} ${stepNow.title}`,
+            ports.historyView.score,
+            3,
+            obs.snapshot
+          )
         : []
-      const subGoal = subgoalText(stepNow, within, [...level.notes, ...facts.map((f) => compact(f, MAX_NOTE_CHARS))])
+      const subGoal = subgoalText(stepNow, within, [
+        ...level.notes,
+        ...facts.map((f) => compact(f, MAX_NOTE_CHARS))
+      ])
       ports.onEvent?.({ type: 'subgoal', depth, goal: subGoal })
       const expandedStep = current
       const result = await runLevel({ goal: subGoal, maxActions: maxActions - actions }, ports, {
@@ -1889,7 +2582,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         // Every other step above, done or to come: the seat sub-goal re-planned "Open the booking
         // flow" and "Select a nonstop flight", went back to step 1 four times and spent the run's
         // re-plans (26 Nov, run 22).
-        later: [...plan.filter((_, i) => i !== current - 1).map((p) => p.title), ...(level.later ?? [])],
+        later: [
+          ...plan.filter((_, i) => i !== current - 1).map((p) => p.title),
+          ...(level.later ?? [])
+        ],
         ...(stepNow.check ? { doneWhen: stepNow.check } : {})
       })
       ports.onEvent?.({ type: 'subgoal', depth, goal: subGoal, result })
@@ -1904,7 +2600,9 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         }
         if (result.outcome === 'success') {
           subDone.add(current)
-          level.notes.push(`${sub}: ${compact(result.summary, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS))
+          level.notes.push(
+            `${sub}: ${compact(result.summary, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS)
+          )
           level.memory.add([`done: ${sub}: ${compact(result.summary, 240)}`])
           if (level.notes.length > MAX_NOTES) level.notes.splice(0, level.notes.length - MAX_NOTES)
           last = `${compact(sub)} -> done: ${compact(result.summary)}`
@@ -1912,7 +2610,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
           // A booking, purchase or claim the site itself confirmed is done: the step moves on. An
           // unreadable verdict kept "Book a flight" on step 1 after "Booking JE6Z4D is confirmed", and the
           // run went back to the search form (27 Nov, offsite_flight run e).
-          if (level.depth === 0 && current < plan.length && TRANSACTION.test(sub) && doneNotice('', obs.snapshot, `${sub} ${(level.task ?? goal).split(/ Known: /)[0]}`)) {
+          if (
+            level.depth === 0 &&
+            current < plan.length &&
+            TRANSACTION.test(sub) &&
+            doneNotice('', obs.snapshot, `${sub} ${(level.task ?? goal).split(/ Known: /)[0]}`)
+          ) {
             stateOn.add(current)
             ledger.add(current)
             guard(`step ${current} done, the site confirmed it; on to step ${current + 1}`)
@@ -1922,9 +2625,13 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
           }
           continue
         }
-        if (actions >= maxActions) return stop(`Stopped after ${actions} actions without finishing.`, actions, handoffs)
-        if (++level.budget.replans > MAX_REPLANS) return stop('Stopped after too many re-plans.', actions, handoffs)
-        const replanned = await replanWith(`${compact(sub)} ${result.outcome === 'fail' ? 'failed' : 'stopped'}: ${compact(result.summary)}`)
+        if (actions >= maxActions)
+          return stop(`Stopped after ${actions} actions without finishing.`, actions, handoffs)
+        if (++level.budget.replans > MAX_REPLANS)
+          return stop('Stopped after too many re-plans.', actions, handoffs)
+        const replanned = await replanWith(
+          `${compact(sub)} ${result.outcome === 'fail' ? 'failed' : 'stopped'}: ${compact(result.summary)}`
+        )
         if (replanned === 'interrupted') continue
         if (replanned) return replanned
         last = `${compact(sub)} -> ${result.outcome}; plan changed`
@@ -1945,8 +2652,22 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // Not finishing beats a false report.
     // Unconfirmed is the same as set aside: the step went on on the evaluator's word, and the harness sent
     // Northwind a reply with nothing paid (27 Nov, pay_supplier_invoice run c).
-    const unmade = sending && SEND_STEP.test(sending.title) ? plan.slice(0, current - 1).map((_, k) => k + 1).filter((i) => TRANSACTION.test(plan[i - 1]?.title ?? '') && (setAside.has(i) || !stateOn.has(i))) : []
-    if (unmade.length) return stop(`Stopped before sending: step ${unmade[0]} ("${compact(plan[unmade[0]! - 1]?.title ?? '', 80)}") was not done, and the mail would report it.`, actions, handoffs)
+    const unmade =
+      sending && SEND_STEP.test(sending.title)
+        ? plan
+            .slice(0, current - 1)
+            .map((_, k) => k + 1)
+            .filter(
+              (i) =>
+                TRANSACTION.test(plan[i - 1]?.title ?? '') && (setAside.has(i) || !stateOn.has(i))
+            )
+        : []
+    if (unmade.length)
+      return stop(
+        `Stopped before sending: step ${unmade[0]} ("${compact(plan[unmade[0]! - 1]?.title ?? '', 80)}") was not done, and the mail would report it.`,
+        actions,
+        handoffs
+      )
     // Also with no notes at all: a run that skipped its first step must not send an empty mail (run q).
     if (sending && SEND_STEP.test(sending.title) && !sending.title.includes(' — found: ')) {
       // Notes with something in them: a bare "done: <step>" says nothing (26 Nov, run 24: the mail's
@@ -1967,8 +2688,18 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       // A mail that asks for figures "for each" thing, with no table and nothing found: it would go out
       // empty and the run end "success" (26 Nov, ads_weekly_report run q; r20p run 6 on Sam's flight).
       // The step before goes again, once; then the run stops and says why.
-      if (!report && !found && !seen && /\bfor (?:each|every|all)\b|\breference\b|\bfigures\b|\btotals?\b/i.test(sending.title)) {
-        if (HELD_SEND.has(level.memory) || current < 2) return stop(`Stopped before sending: nothing found yet for "${compact(sending.title, 80)}".`, actions, handoffs)
+      if (
+        !report &&
+        !found &&
+        !seen &&
+        /\bfor (?:each|every|all)\b|\breference\b|\bfigures\b|\btotals?\b/i.test(sending.title)
+      ) {
+        if (HELD_SEND.has(level.memory) || current < 2)
+          return stop(
+            `Stopped before sending: nothing found yet for "${compact(sending.title, 80)}".`,
+            actions,
+            handoffs
+          )
         HELD_SEND.add(level.memory)
         expanded.delete(current - 1)
         metOnce.delete(current - 1)
@@ -1985,7 +2716,14 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       // The item the harness picked to order is what "the model" is: the order notice gives only the
       // price and order number (27 Nov, monitor_for_lena run f).
       const picked = ORDERED.has(level.memory) ? PICKED.get(level.memory) : undefined
-      const facts = [stated, picked && !(found || seen).includes(picked) ? `ordered: ${picked}` : '', found || seen].filter(Boolean).map((x) => compact(x, 200)).join('; ')
+      const facts = [
+        stated,
+        picked && !(found || seen).includes(picked) ? `ordered: ${picked}` : '',
+        found || seen
+      ]
+        .filter(Boolean)
+        .map((x) => compact(x, 200))
+        .join('; ')
       const body = [facts, report ? report.replace(/\n/g, '; ') : ''].filter(Boolean).join('; ')
       if (body) {
         plan[current - 1] = { ...sending, title: `${sending.title} — found: ${body}` }
@@ -2001,11 +2739,21 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       // nothing booked, and the run went on to the seat (27 Nov, offsite_flight run b). The sub-goal
       // itself becomes the last step.
       const ownGoal = (goal.split(/ \(done when:|\. Part of: /)[0] ?? '').trim()
-      if (current >= plan.length && level.depth > 0 && TRANSACTION.test(ownGoal) && !plan.some((st) => st.title === ownGoal)) {
+      if (
+        current >= plan.length &&
+        level.depth > 0 &&
+        TRANSACTION.test(ownGoal) &&
+        !plan.some((st) => st.title === ownGoal)
+      ) {
         plan.push({ title: ownGoal, check: '' })
         guard(`a fitting result shows; "${compact(ownGoal, 80)}" is still to do`)
       } else if (current >= plan.length && level.depth > 0) {
-        return { outcome: 'success', summary: `done: ${compact(plan[current - 1]?.title ?? '', 120)}`, actions, handoffs }
+        return {
+          outcome: 'success',
+          summary: `done: ${compact(plan[current - 1]?.title ?? '', 120)}`,
+          actions,
+          handoffs
+        }
       }
       ledger.add(current)
       metOnce.add(current)
@@ -2028,7 +2776,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // past the threshold and does the part's action on each record with its own button, confirmed by the
     // site, then leaves a note naming them and their total for the parts after (27 Nov, invoice_chasing).
     {
-      const sweepPart = (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? ''
+      const sweepPart =
+        (level.depth > 0
+          ? goal.split(/ \(done when:|\. Part of: /)[0]
+          : plan[current - 1]?.title) ?? ''
       // Keyed by the records acted on, never by the part's wording: the sub-level swept, then the top
       // level swept again under its own title and every client got two reminders (27 Nov, run e).
       const swept = SWEPT.get(level.memory) ?? new Set<string>()
@@ -2038,10 +2789,22 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       const keyOf = (r: { href: string }): string => r.href.replace(/[?#].*$/, '')
       const found = dueRows(sweepPart, obs.snapshot, obs.url ?? '')
       // Only a record the site confirmed counts as done; one that failed is tried again, up to the limit.
-      const due = found?.filter((r) => !swept.has(keyOf(r)) && (tries.get(keyOf(r)) ?? 0) < MAX_SWEEP_TRIES) ?? null
+      const due =
+        found?.filter(
+          (r) => !swept.has(keyOf(r)) && (tries.get(keyOf(r)) ?? 0) < MAX_SWEEP_TRIES
+        ) ?? null
       if (found?.length && found.every((r) => swept.has(keyOf(r)))) {
-        if (level.depth > 0) return { outcome: 'success', summary: `done: ${compact(sweepPart, 120)} (every row was done before)`, actions, handoffs }
-        if (!stateOn.has(current)) { stateOn.add(current); ledger.add(current) }
+        if (level.depth > 0)
+          return {
+            outcome: 'success',
+            summary: `done: ${compact(sweepPart, 120)} (every row was done before)`,
+            actions,
+            handoffs
+          }
+        if (!stateOn.has(current)) {
+          stateOn.add(current)
+          ledger.add(current)
+        }
       }
       if (due?.length) {
         for (const r of due) tries.set(keyOf(r), (tries.get(keyOf(r)) ?? 0) + 1)
@@ -2051,12 +2814,18 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         const missed: string[] = []
         for (const r of due) {
           const go = parseAgentAction(`goto(${JSON.stringify(r.href)})`)
-          if (!go.ok) { missed.push(recordId(r.href)); continue }
+          if (!go.ok) {
+            missed.push(recordId(r.href))
+            continue
+          }
           await ports.execute(go.value, `${listPage}\n- /url: ${r.href}`)
           obs = await ports.observe()
           const press = partButton(sweepPart, obs.snapshot)
           const act = press ? parseAgentAction(press, obs.snapshot) : null
-          if (!act?.ok) { missed.push(recordId(r.href)); continue }
+          if (!act?.ok) {
+            missed.push(recordId(r.href))
+            continue
+          }
           const before = obs.snapshot
           guard(`harness: ${press} on ${recordId(r.href)} (every row past the threshold)`)
           await ports.execute(act.value, before)
@@ -2067,12 +2836,16 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
             swept.add(keyOf(r))
           } else missed.push(recordId(r.href))
           const back = parseAgentAction(`goto(${JSON.stringify(list)})`)
-          if (back.ok) { await ports.execute(back.value, `${obs.snapshot}\n- /url: ${list}`); obs = await ports.observe() }
+          if (back.ok) {
+            await ports.execute(back.value, `${obs.snapshot}\n- /url: ${list}`)
+            obs = await ports.observe()
+          }
         }
         const total = moneyTotal(done.map((r) => r.text))
         // Each row up to its amount ("INV-1038 Brightline Furniture $2,400.00"), then the total: the mail
         // after it carries the list and total whole (27 Nov, invoice_chasing run f cut the total off).
-        const label = (t: string): string => (/^(.*?[$€£]\s?\d[\d,]*(?:\.\d{2})?)/.exec(t)?.[1] ?? compact(t, 60)).trim()
+        const label = (t: string): string =>
+          (/^(.*?[$€£]\s?\d[\d,]*(?:\.\d{2})?)/.exec(t)?.[1] ?? compact(t, 60)).trim()
         const note = `${compact(sweepPart, 80)}: done for ${done.map((r) => label(r.text)).join(', ')}${total ? `; total ${total}` : ''}`
         guard(missed.length ? `${note}; not confirmed: ${missed.join(', ')}` : note)
         if (done.length) {
@@ -2084,17 +2857,34 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
           ledger.add(current)
           stateOn.add(current)
           past.push(`${compact(sweepPart, 80)} -> done`)
-          if (current < plan.length) { current += 1; showPlan(); continue }
+          if (current < plan.length) {
+            current += 1
+            showPlan()
+            continue
+          }
         }
       }
     }
     const partKey = level.depth > 0 ? 0 : current
-    const thing = level.depth > 0 ? levelThing : !level.look && plan.length > 1 && !SEND_STEP.test(plan[current - 1]?.title ?? '') ? partThing(plan[current - 1]?.title ?? '') : null
+    const thing =
+      level.depth > 0
+        ? levelThing
+        : !level.look && plan.length > 1 && !SEND_STEP.test(plan[current - 1]?.title ?? '')
+          ? partThing(plan[current - 1]?.title ?? '')
+          : null
     if (thing && !boundFor.has(partKey)) {
       let rows = recordRows(obs.snapshot, obs.url)
       // On one record's own page, its list is the page above: a part that starts on another record
       // goes back to the list first (the breach part began on the double-charge ticket).
-      const parentUrl = ((): string | null => { try { const x = new URL(obs.url ?? ''); const up = x.pathname.replace(/\/+$/, '').replace(/\/[^/]+$/, ''); return up && up !== x.pathname ? `${x.origin}${up}` : null } catch { return null } })()
+      const parentUrl = ((): string | null => {
+        try {
+          const x = new URL(obs.url ?? '')
+          const up = x.pathname.replace(/\/+$/, '').replace(/\/[^/]+$/, '')
+          return up && up !== x.pathname ? `${x.origin}${up}` : null
+        } catch {
+          return null
+        }
+      })()
       if (!rows.length && parentUrl && !climbed.has(partKey)) {
         climbed.add(partKey)
         const back = obs.url
@@ -2105,7 +2895,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
           rows = recordRows(obs.snapshot, obs.url)
           if (!rows.length && back) {
             const ret = parseAgentAction(`goto(${JSON.stringify(back)})`)
-            if (ret.ok) { await ports.execute(ret.value, `${obs.snapshot}\n- /url: ${back}`); obs = await ports.observe() }
+            if (ret.ok) {
+              await ports.execute(ret.value, `${obs.snapshot}\n- /url: ${back}`)
+              obs = await ports.observe()
+            }
           }
         }
       }
@@ -2131,11 +2924,19 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
             obs = await ports.observe()
             // Read the record that is open, not the one before it: the page can still be loading.
             const settle = parseAgentAction('wait(1)')
-            for (let k = 0; k < 3 && settle.ok && (obs.url ?? '').replace(/[?#].*$/, '') !== r.href.replace(/[?#].*$/, ''); k++) {
+            for (
+              let k = 0;
+              k < 3 &&
+              settle.ok &&
+              (obs.url ?? '').replace(/[?#].*$/, '') !== r.href.replace(/[?#].*$/, '');
+              k++
+            ) {
               await ports.execute(settle.value, obs.snapshot)
               obs = await ports.observe()
             }
-            const own = obs.snapshot.replace(/^(\s*)- navigation "Your sites":[^\n]*\n(?:\1\s+[^\n]*\n?)*/m, '').replace(/^\s*- option "[^"]*".*$/gm, '')
+            const own = obs.snapshot
+              .replace(/^(\s*)- navigation "Your sites":[^\n]*\n(?:\1\s+[^\n]*\n?)*/m, '')
+              .replace(/^\s*- option "[^"]*".*$/gm, '')
             read.push({ href: r.href, score: thingScore(thing, own) })
           }
           pick = best(read)
@@ -2164,8 +2965,18 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // A part bound to its record stays on it: another record's page is left for it.
     const bound = boundFor.get(partKey) ?? null
     if (bound && obs.url && obs.url !== bound) {
-      const parent = (u: string): string => { try { const x = new URL(u); return `${x.host}${x.pathname.replace(/\/[^/]*\/?$/, '')}` } catch { return '' } }
-      if (parent(obs.url) === parent(bound) && obs.url.replace(/[?#].*$/, '') !== bound.replace(/[?#].*$/, '')) {
+      const parent = (u: string): string => {
+        try {
+          const x = new URL(u)
+          return `${x.host}${x.pathname.replace(/\/[^/]*\/?$/, '')}`
+        } catch {
+          return ''
+        }
+      }
+      if (
+        parent(obs.url) === parent(bound) &&
+        obs.url.replace(/[?#].*$/, '') !== bound.replace(/[?#].*$/, '')
+      ) {
         const go = parseAgentAction(`goto(${JSON.stringify(bound)})`)
         if (go.ok) {
           guard(`another record is open; back to ${bound} for this part`)
@@ -2176,7 +2987,9 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       }
     }
     const readFrom = level.notes.map((n) => /^([A-Z][a-z]+)'s message: /.exec(n)?.[1]).find(Boolean)
-    const bareReply = plan[current - 1]?.title.match(/^(?:reply|respond)\s+(?:to\s+)?(?![A-Z])(.*)$/i)
+    const bareReply = plan[current - 1]?.title.match(
+      /^(?:reply|respond)\s+(?:to\s+)?(?![A-Z])(.*)$/i
+    )
     if (readFrom && bareReply && !/@/.test(plan[current - 1]!.title)) {
       plan[current - 1] = { ...plan[current - 1]!, title: `Reply to ${readFrom}: ${bareReply[1]}` }
       guard(`step ${current} is a reply to ${readFrom}, whose message the run read`)
@@ -2186,7 +2999,10 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     if (who) {
       const addr = addressFor(who, `${obs.snapshot}\n${level.memory.text}`)
       if (addr) {
-        plan[current - 1] = { ...plan[current - 1]!, title: plan[current - 1]!.title.replace(who, `${who} (${addr})`) }
+        plan[current - 1] = {
+          ...plan[current - 1]!,
+          title: plan[current - 1]!.title.replace(who, `${who} (${addr})`)
+        }
         guard(`${who}'s address, from the page: ${addr}`)
         showPlan()
       }
@@ -2194,7 +3010,11 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // The mail list loads after the page: wait for it (twice at most) before writing without the address
     // (26 Nov, ads_weekly_report run n: Compose was pressed on an inbox with no rows yet).
     const needsAddress = Boolean(who) && !/@/.test(plan[current - 1]?.title ?? '')
-    const listLoading = needsAddress && onMailSite(obs.snapshot, obs.url) && !/- row "/.test(obs.snapshot) && !/textbox "(?:To|Subject)\b/i.test(obs.snapshot)
+    const listLoading =
+      needsAddress &&
+      onMailSite(obs.snapshot, obs.url) &&
+      !/- row "/.test(obs.snapshot) &&
+      !/textbox "(?:To|Subject)\b/i.test(obs.snapshot)
     // A step that reads a person's message opens their own row on the mail list (26 Nov, crm_from_email
     // Flash: "Open Dana Fox's email …" got a menu link to another mail).
     const reader = messageFrom(plan[current - 1]?.title ?? '')
@@ -2209,13 +3029,22 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         if (!seekMove) seekMove = null
       }
       if (!seekMove && s.stage === 'open') {
-        seekMove = subjectMessageLink(s.words, obs.snapshot) ?? (!/- row\b/.test(obs.snapshot) && waitedForList++ < 3 ? 'wait(1)' : null)
+        seekMove =
+          subjectMessageLink(s.words, obs.snapshot) ??
+          (!/- row\b/.test(obs.snapshot) && waitedForList++ < 3 ? 'wait(1)' : null)
         if (seekMove && seekMove !== 'wait(1)') s.stage = 'read'
         else if (!seekMove) seeking.now = null
       } else if (!seekMove && s.stage === 'read') {
-        const read = pageFacts('', obs.snapshot).filter((f) => /\d/.test(f) && !/^(?:button|link|menuitem|row|cell|Page Title)\b/i.test(f))
+        const read = pageFacts('', obs.snapshot).filter(
+          (f) => /\d/.test(f) && !/^(?:button|link|menuitem|row|cell|Page Title)\b/i.test(f)
+        )
         level.memory.add(read)
-        level.notes.push(`read for ${s.field}: ${compact(read.slice(-4).join(' '), MAX_NOTE_CHARS - 30)}`.slice(0, MAX_NOTE_CHARS))
+        level.notes.push(
+          `read for ${s.field}: ${compact(read.slice(-4).join(' '), MAX_NOTE_CHARS - 30)}`.slice(
+            0,
+            MAX_NOTE_CHARS
+          )
+        )
         guard(`looked up ${s.field} in the mail; back to the form`)
         seekMove = `goto(${JSON.stringify(s.back)})`
         seeking.now = null
@@ -2224,7 +3053,8 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     const lookUp =
       seekMove ??
       (needsAddress
-        ? (personMessageLink(who!, obs.snapshot) ?? (listLoading && waitedForList++ < 2 ? 'wait(1)' : null))
+        ? (personMessageLink(who!, obs.snapshot) ??
+          (listLoading && waitedForList++ < 2 ? 'wait(1)' : null))
         : reader && onMailSite(obs.snapshot, obs.url)
           ? personMessageLink(reader, obs.snapshot)
           : null)
@@ -2237,7 +3067,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // A radio just checked counts as chosen too: the harness checked aisle seat 10C, then the actor
     // clicked other seats in turn and "Confirm seat" was never pressed (27 Nov, offsite_flight run f).
     const radio = /^click\(([\w-]+)\).*-> ok/.exec(last)?.[1]
-    const chosen = /^select\(([\w-]+),.*-> ok/.exec(last)?.[1] ?? (radio && new RegExp(`- radio "[^"]*" \\[checked\\][^\\n]*\\[ref=${radio}\\]`).test(obs.snapshot) ? radio : null)
+    const chosen =
+      /^select\(([\w-]+),.*-> ok/.exec(last)?.[1] ??
+      (radio &&
+      new RegExp(`- radio "[^"]*" \\[checked\\][^\\n]*\\[ref=${radio}\\]`).test(obs.snapshot)
+        ? radio
+        : null)
     // The field the last action typed into, for its own button (fieldCommit).
     const typed = /^type\(([\w-]+),.*-> ok/.exec(last)?.[1] ?? null
     const keyOf = (o: string): string => `${current}|${step?.title}|${sansFrame(o)}`
@@ -2249,8 +3084,25 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     const picks = {
       // No menu move while the page shows a field the task's words name ("Delivery address"): the menu
       // pick took the shop's "Shop" link off its account page (26 Nov, change_of_address run e).
-      menu: ownMove && !fieldNamed(level.task ?? goal, obs.snapshot) ? onceEach(menuPicked, menuPick(level.depth > 0 ? (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal) : (step?.title ?? ''), obs.snapshot, obs.url, siteTitleWords(level.task ?? goal)), obs.snapshot) : null,
-      account: ownMove && !onMailSite(obs.snapshot, obs.url) ? accountLink(level.task ?? goal, obs.snapshot, obs.url) : null
+      menu:
+        ownMove && !fieldNamed(level.task ?? goal, obs.snapshot)
+          ? onceEach(
+              menuPicked,
+              menuPick(
+                level.depth > 0
+                  ? (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal)
+                  : (step?.title ?? ''),
+                obs.snapshot,
+                obs.url,
+                siteTitleWords(level.task ?? goal)
+              ),
+              obs.snapshot
+            )
+          : null,
+      account:
+        ownMove && !onMailSite(obs.snapshot, obs.url)
+          ? accountLink(level.task ?? goal, obs.snapshot, obs.url)
+          : null
     }
     const byColumn = COLUMN_PICKED.has(level.memory) ? null : columnPick(level.task, obs.snapshot)
     // On a part's own record, the values the part asks for are set by the harness, then saved with the
@@ -2258,18 +3110,33 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // after being told (26 Nov, helpdesk_triage runs l, m).
     const partNow = level.depth > 0 ? 0 : current
     const boundAt = boundFor.get(partNow)
-    const onBound = Boolean(boundAt) && (obs.url ?? '').replace(/[?#].*$/, '') === (boundAt ?? '').replace(/[?#].*$/, '')
-    const ownPart = (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? ''
+    const onBound =
+      Boolean(boundAt) &&
+      (obs.url ?? '').replace(/[?#].*$/, '') === (boundAt ?? '').replace(/[?#].*$/, '')
+    const ownPart =
+      (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ??
+      ''
     if (onBound && askedValuesUnset(ownPart, obs.snapshot).length) askedOn.add(partNow)
-    const boundMove = !onBound ? null : (askedValueMoves(ownPart, obs.snapshot)[0] ?? (!wrote.has(partNow) ? cannedPick(ownPart, obs.snapshot) : null) ?? (unsaved.has(partNow) && (!ANSWERS.test(ownPart) || wrote.has(partNow)) ? saveAfter(unsaved.get(partNow)!, obs.snapshot) : null))
+    const boundMove = !onBound
+      ? null
+      : (askedValueMoves(ownPart, obs.snapshot)[0] ??
+        (!wrote.has(partNow) ? cannedPick(ownPart, obs.snapshot) : null) ??
+        (unsaved.has(partNow) && (!ANSWERS.test(ownPart) || wrote.has(partNow))
+          ? saveAfter(unsaved.get(partNow)!, obs.snapshot)
+          : null))
     // A bulk move is done when the list no longer shows the things moved; its select and move steps
     // are done with it (26 Nov, inbox_newsletters run f: moved, never called done, went on).
-    if (bulkMoved && !BULK_DONE.has(level.memory) && !rowStates(obs.snapshot).some((r) => thingScore(bulkMoved!, r.text) > 0)) {
+    if (
+      bulkMoved &&
+      !BULK_DONE.has(level.memory) &&
+      !rowStates(obs.snapshot).some((r) => thingScore(bulkMoved!, r.text) > 0)
+    ) {
       BULK_DONE.set(level.memory, bulkMoved)
       guard(`moved: the list no longer shows the ${bulkMoved.join(' ')}s`)
     }
     if (BULK_DONE.has(level.memory) && BULK_STEP.test(ownPart)) {
-      if (level.depth > 0) return { outcome: 'success', summary: `done: ${compact(ownPart, 120)}`, actions, handoffs }
+      if (level.depth > 0)
+        return { outcome: 'success', summary: `done: ${compact(ownPart, 120)}`, actions, handoffs }
       ledger.add(current)
       stateOn.add(current)
       if (current < plan.length) {
@@ -2279,23 +3146,53 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         continue
       }
       if (setAside.size) return stop(leftUndone(), actions, handoffs)
-      const open = plan.findIndex((_, i) => i + 1 < current && !ledger.has(i + 1) && !sentOn.has(i + 1) && !subDone.has(i + 1)) + 1
-      if (open) return stop(`Not done: ${compact(plan[open - 1]?.title ?? '', 80)} was never confirmed; the rest is done.`, actions, handoffs)
-      if (!(level.facts.value.send && !level.facts.sent)) return { outcome: 'success', summary: `Done: ${compact((level.task ?? goal).split(/ Known: /)[0] ?? goal, 160)}`, actions, handoffs }
+      const open =
+        plan.findIndex(
+          (_, i) =>
+            i + 1 < current && !ledger.has(i + 1) && !sentOn.has(i + 1) && !subDone.has(i + 1)
+        ) + 1
+      if (open)
+        return stop(
+          `Not done: ${compact(plan[open - 1]?.title ?? '', 80)} was never confirmed; the rest is done.`,
+          actions,
+          handoffs
+        )
+      if (!(level.facts.value.send && !level.facts.sent))
+        return {
+          outcome: 'success',
+          summary: `Done: ${compact((level.task ?? goal).split(/ Known: /)[0] ?? goal, 160)}`,
+          actions,
+          handoffs
+        }
     }
-    if (/\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(obs.snapshot)) CARTED.add(level.memory)
+    if (
+      /\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(obs.snapshot)
+    )
+      CARTED.add(level.memory)
     // A placed order ends the checkout: the run kept opening the cart while it wrote to Lena (27 Nov,
     // monitor_for_lena run c).
     noteOrder(level.memory, obs.snapshot)
     // An order part whose requirements were stated (in the task or a message the run read) picks the
     // one item that meets them, then adds that item to the cart on its own page.
     let picking: string | null = null
-    if (ORDER_PART.test(ownPart) && !SEND_STEP.test(ownPart) && !CARTED.has(level.memory) && !ORDERED.has(level.memory)) {
-      const asked = [level.task ?? '', ...level.memory.text.split('\n')].find((t) => requirements(t))
+    if (
+      ORDER_PART.test(ownPart) &&
+      !SEND_STEP.test(ownPart) &&
+      !CARTED.has(level.memory) &&
+      !ORDERED.has(level.memory)
+    ) {
+      const asked = [level.task ?? '', ...level.memory.text.split('\n')].find((t) =>
+        requirements(t)
+      )
       const chosen = PICKED.get(level.memory)
       const heading = /- heading "([^"]+)"/.exec(obs.snapshot)?.[1] ?? ''
       if (chosen && heading && heading.toLowerCase().includes(chosen.toLowerCase().slice(0, 30))) {
-        const add = parsedLines(obs.snapshot).find((l) => l.ref && l.role === 'button' && /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? '').trim()))
+        const add = parsedLines(obs.snapshot).find(
+          (l) =>
+            l.ref &&
+            l.role === 'button' &&
+            /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? '').trim())
+        )
         if (add) picking = `click(${add.ref})`
       } else if (asked && onMailSite(obs.snapshot, obs.url) && ACT_SITE.get(level.memory)) {
         // The request is read; the buying is on the site that sells, not in the mail (27 Nov,
@@ -2313,39 +3210,118 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // A pay, book or claim part whose request is in the mail is done on the site it names, once the
     // request was read: SAM paged the invoice mail and its sender's menu, and never opened the bank
     // (27 Nov, pay_supplier_invoice runs a, c).
-    if (!picking && !level.look && TRANSACTION.test(ownPart) && !ORDER_PART.test(ownPart) && !stateOn.has(current) && onMailSite(obs.snapshot, obs.url)) {
+    if (
+      !picking &&
+      !level.look &&
+      TRANSACTION.test(ownPart) &&
+      !ORDER_PART.test(ownPart) &&
+      !stateOn.has(current) &&
+      onMailSite(obs.snapshot, obs.url)
+    ) {
       const thing = partThing(ownPart)
-      const read = thing?.length ? level.memory.text.split('\n').some((l) => /[$€£]\s?\d/.test(l) && thingScore(thing, l) > 0) : false
+      const read = thing?.length
+        ? level.memory.text
+            .split('\n')
+            .some((l) => /[$€£]\s?\d/.test(l) && thingScore(thing, l) > 0)
+        : false
       // Read means its amount was seen: the inbox row "Invoice NW-2291 for October supplies" sent the run to
       // the bank before the invoice was opened (run d).
       if (read) picking = partSiteLink(ownPart, obs.snapshot, obs.url)
     }
-    const checkout = CARTED.has(level.memory) && ORDER_PART.test(ownPart) && !SEND_STEP.test(ownPart) && !stateOn.has(current) ? checkoutMove(obs.snapshot) : null
+    const checkout =
+      CARTED.has(level.memory) &&
+      ORDER_PART.test(ownPart) &&
+      !SEND_STEP.test(ownPart) &&
+      !stateOn.has(current)
+        ? checkoutMove(obs.snapshot)
+        : null
     // A search box may not show what was typed in it: the harness typed the term, the box looked empty,
     // and the model opened a mail instead of sending the search (27 Nov, ratchet r16 inbox_newsletters).
     const listed = narrowList([ownPart, level.task ?? ''], obs.snapshot)
-    const narrow = listed && narrowedOn === obs.url && /^type\(/.test(listed) ? 'press("Enter")' : listed
+    const narrow =
+      listed && narrowedOn === obs.url && /^type\(/.test(listed) ? 'press("Enter")' : listed
     if (narrow === 'press("Enter")') autoRan.delete(keyOf(narrow))
     narrowedOn = null
     const bulkPick = narrow ? null : bulkMove([ownPart, level.task ?? ''], obs.snapshot)
     const bulk = bulkPick?.action ?? null
     // The fitting result row is opened only while the part still books it: not after the run moved on.
-    const fitRow = level.look || !TRANSACTION.test(ownPart) ? null : rowFitPick(level.task ?? goal, obs.snapshot)
+    const fitRow =
+      level.look || !TRANSACTION.test(ownPart) ? null : rowFitPick(level.task ?? goal, obs.snapshot)
     // A pay part fills the bill-pay form from the bill the run read.
-    const bill = level.look || !/^\s*(?:please\s+)?(?:pay|settle)\b/i.test(ownPart) ? null : billFill(obs.snapshot, level.memory.text)
+    const bill =
+      level.look || !/^\s*(?:please\s+)?(?:pay|settle)\b/i.test(ownPart)
+        ? null
+        : billFill(obs.snapshot, level.memory.text)
     // An item-quantity form is filled from the page's own table (the rows the task picks, the column it names).
-    const quantities = level.look || QTY_SAVED.has(level.memory) ? null : quantityFill(level.task ?? goal, obs.snapshot)
+    const quantities =
+      level.look || QTY_SAVED.has(level.memory)
+        ? null
+        : quantityFill(level.task ?? goal, obs.snapshot)
     const siteStep = step ? siteStepLink(step.title, obs.snapshot, obs.url) : null
-    const dropdown = level.look ? null : comboFix(obs.snapshot, (level.task ?? goal).split(/ Known: /)[0] ?? '')
+    const dropdown = level.look
+      ? null
+      : comboFix(obs.snapshot, (level.task ?? goal).split(/ Known: /)[0] ?? '')
     const auto =
-      [boundMove, narrow, bulk, picking, checkout, dropdown, fitRow, siteStep, bill, quantities, byColumn?.action ?? null, lookUp, obviousAction(step, obs.snapshot), picks.account, picks.menu, mailSiteLink(step, obs.snapshot, obs.url), legendPick(level.task, obs.snapshot), timedPick(level.task, obs.snapshot), looking ? recordLink(looking, level.task, obs.snapshot) : null, looking ? senderSite(obs.snapshot, obs.url) : null, chosen ? formCommit(chosen, obs.snapshot, level.task, level.facts.value.checks) : null, typed && step && !SEND_STEP.test(step.title) ? fieldCommit(typed, obs.snapshot) : null].find(
-        (o): o is string => Boolean(o) && !autoRan.has(keyOf(o!))
-      ) ?? null
+      [
+        boundMove,
+        narrow,
+        bulk,
+        picking,
+        checkout,
+        dropdown,
+        fitRow,
+        siteStep,
+        bill,
+        quantities,
+        byColumn?.action ?? null,
+        lookUp,
+        obviousAction(step, obs.snapshot),
+        picks.account,
+        picks.menu,
+        mailSiteLink(step, obs.snapshot, obs.url),
+        legendPick(level.task, obs.snapshot),
+        timedPick(level.task, obs.snapshot),
+        looking ? recordLink(looking, level.task, obs.snapshot) : null,
+        looking ? senderSite(obs.snapshot, obs.url) : null,
+        chosen ? formCommit(chosen, obs.snapshot, level.task, level.facts.value.checks) : null,
+        typed && step && !SEND_STEP.test(step.title) ? fieldCommit(typed, obs.snapshot) : null
+      ].find((o): o is string => Boolean(o) && !autoRan.has(keyOf(o!))) ?? null
     if (auto) {
       if (auto === bulk && bulkPick?.last) bulkMoved = bulkPick.thing
       if (auto === narrow && /^type\(/.test(auto)) narrowedOn = obs.url ?? null
       // Every harness move is named in the trace, with the rule that made it.
-      const rule = auto === boundMove ? 'asked value' : auto === narrow ? 'narrow the list' : auto === bulk ? 'bulk move' : auto === checkout ? 'checkout' : auto === dropdown ? 'form dropdown' : auto === fitRow ? 'fitting row' : auto === siteStep ? 'site the step names' : auto === bill ? 'bill read' : auto === quantities ? 'quantities from the table' : auto === picking ? 'requirements' : auto === byColumn?.action ? 'column' : auto === lookUp ? (seekMove ? 'value look-up' : 'address look-up') : auto === picks.menu ? 'menu link' : auto === picks.account ? 'account link' : 'obvious move'
+      const rule =
+        auto === boundMove
+          ? 'asked value'
+          : auto === narrow
+            ? 'narrow the list'
+            : auto === bulk
+              ? 'bulk move'
+              : auto === checkout
+                ? 'checkout'
+                : auto === dropdown
+                  ? 'form dropdown'
+                  : auto === fitRow
+                    ? 'fitting row'
+                    : auto === siteStep
+                      ? 'site the step names'
+                      : auto === bill
+                        ? 'bill read'
+                        : auto === quantities
+                          ? 'quantities from the table'
+                          : auto === picking
+                            ? 'requirements'
+                            : auto === byColumn?.action
+                              ? 'column'
+                              : auto === lookUp
+                                ? seekMove
+                                  ? 'value look-up'
+                                  : 'address look-up'
+                                : auto === picks.menu
+                                  ? 'menu link'
+                                  : auto === picks.account
+                                    ? 'account link'
+                                    : 'obvious move'
       guard(`harness: ${auto} (${rule})`)
     }
     if (auto && byColumn && auto === byColumn.action) {
@@ -2362,7 +3338,13 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
               current,
               past,
               // The actor sees only the options that fit the task's conditions.
-              snapshot: rowNamedControls(withoutControls(fitView(obs.snapshot, level.task), refused, `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ''}`)),
+              snapshot: rowNamedControls(
+                withoutControls(
+                  fitView(obs.snapshot, level.task),
+                  refused,
+                  `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ''}`
+                )
+              ),
               ax,
               history
             })
@@ -2387,7 +3369,8 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       if (raw === null) continue
       line = agentReplyText(raw, 'actor')
       if (blocked(line)) {
-        if (++repeatReplans > MAX_REPEAT_REPLANS) return stop('Stopped: the same failed action kept coming back.', actions, handoffs)
+        if (++repeatReplans > MAX_REPEAT_REPLANS)
+          return stop('Stopped: the same failed action kept coming back.', actions, handoffs)
         const replanned = await replanWith(`${compact(line)} failed; find another way`)
         if (replanned === 'interrupted') continue
         if (replanned) return replanned
@@ -2406,7 +3389,8 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
           .map((l) => l.trim())
           .filter(Boolean)
           .at(-1) ?? ''
-      const retry = lastLine && lastLine !== line ? parseAgentAction(lastLine, obs.snapshot) : action
+      const retry =
+        lastLine && lastLine !== line ? parseAgentAction(lastLine, obs.snapshot) : action
       if (retry.ok) {
         line = lastLine
         action = retry
@@ -2456,7 +3440,9 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         // calendar part ended the run, and the mail after it never went (27 Nov, flight_cancelled r9d).
         if (level.depth === 0 && current < plan.length) {
           setAside.add(current)
-          guard(`step ${current} set aside: its actions could not be read; on to step ${current + 1}`)
+          guard(
+            `step ${current} set aside: its actions could not be read; on to step ${current + 1}`
+          )
           past.push(`${compact(plan[current - 1]?.title ?? '', 80)} -> not done, set aside`)
           level.budget.replans = 0
           invalid = 0
@@ -2483,9 +3469,18 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       continue
     }
     // A look-first level ends on the record's own page, before it changes anything there.
-    if (level.look && changesRecord(action.value, obs.snapshot) && !onMailSite(obs.snapshot, obs.url)) {
+    if (
+      level.look &&
+      changesRecord(action.value, obs.snapshot) &&
+      !onMailSite(obs.snapshot, obs.url)
+    ) {
       guard('look done: the page offers changes to it')
-      return { outcome: 'success', summary: `Opened ${looking ?? 'it'} on its own page (${obs.url ?? 'this page'}); nothing changed yet.`, actions, handoffs }
+      return {
+        outcome: 'success',
+        summary: `Opened ${looking ?? 'it'} on its own page (${obs.url ?? 'this page'}); nothing changed yet.`,
+        actions,
+        handoffs
+      }
     }
     // The gate: a submit-like action waits for its form. The same gaps twice, then it runs (the
     // gate may misread a page; the evaluator still judges the result).
@@ -2493,11 +3488,31 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // A row that breaks the task's own limits, or a seat the page's legend rules out, is never
     // picked: its numbers and letters are on the page, not read.
     const breaks =
-      /^(click|dblclick|check)$/.test(action.value.name) && target?.kind === 'ref' ? [...optionBreaks(level.task, obs.snapshot, target.ref), ...timedBreaks(level.task, obs.snapshot, target.ref)] : []
+      /^(click|dblclick|check)$/.test(action.value.name) && target?.kind === 'ref'
+        ? [
+            ...optionBreaks(level.task, obs.snapshot, target.ref),
+            ...timedBreaks(level.task, obs.snapshot, target.ref)
+          ]
+        : []
     // On a part's own record, the form is checked against that part, not the whole task: "the goal says
     // Urgent" held the double-charge reply, Urgent being the breach ticket's (26 Nov, helpdesk_triage run f).
-    const partText = boundFor.get(level.depth > 0 ? 0 : current) ? ((level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? null) : null
-    const gaps = breaks.length ? breaks : partText ? submitGaps(action.value, obs.snapshot, partText, [], level.memory.text, level.facts.key) : submitGaps(action.value, obs.snapshot, level.task, level.facts.value.checks, level.memory.text, level.facts.key)
+    const partText = boundFor.get(level.depth > 0 ? 0 : current)
+      ? ((level.depth > 0
+          ? goal.split(/ \(done when:|\. Part of: /)[0]
+          : plan[current - 1]?.title) ?? null)
+      : null
+    const gaps = breaks.length
+      ? breaks
+      : partText
+        ? submitGaps(action.value, obs.snapshot, partText, [], level.memory.text, level.facts.key)
+        : submitGaps(
+            action.value,
+            obs.snapshot,
+            level.task,
+            level.facts.value.checks,
+            level.memory.text,
+            level.facts.key
+          )
     if (gaps.length) {
       const key = `${sansFrame(bare(action.value.line))}|${gaps.join('|')}`
       const times = (gated.get(key) ?? 0) + 1
@@ -2531,15 +3546,25 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       // The action that met the check may be the send itself: it still counts for the parent step.
       const sentNow = !outcome.isError && SENDS.test(actionKind(action.value.line, before.snapshot))
       if (sentNow) sentDuring(current)
-      return { outcome: 'success', summary: `done: ${compact(goal, 120)}`, actions, handoffs, ...(sentNow ? { sent: true } : {}) }
+      return {
+        outcome: 'success',
+        summary: `done: ${compact(goal, 120)}`,
+        actions,
+        handoffs,
+        ...(sentNow ? { sent: true } : {})
+      }
     }
     // A reload back to the same address and the same page is no change, whatever the browser says
     // (25 Nov, run 6: Search pressed 12 times on the same results, each a "new page").
     const samePage =
-      pageStateKey(before.snapshot, before.url, before.scrollY) === pageStateKey(obs.snapshot, obs.url, obs.scrollY)
+      pageStateKey(before.snapshot, before.url, before.scrollY) ===
+      pageStateKey(obs.snapshot, obs.url, obs.scrollY)
     const changed =
       !samePage &&
-      (outcome.changed ?? (obs.url !== before.url || Math.abs((obs.scrollY ?? 0) - (before.scrollY ?? 0)) > 50 || pageChanged(before.snapshot, obs.snapshot)))
+      (outcome.changed ??
+        (obs.url !== before.url ||
+          Math.abs((obs.scrollY ?? 0) - (before.scrollY ?? 0)) > 50 ||
+          pageChanged(before.snapshot, obs.snapshot)))
     const result = outcome.isError
       ? `${outcome.timeout ? 'timeout' : 'error'} ${compact(outcome.text)}`
       : changed
@@ -2551,34 +3576,68 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       const key = level.depth > 0 ? 0 : current
       const at = boundFor.get(key)
       const ref = /^(?:select|type|fill)\(\s*((?:f\d+)?e\d+)/.exec(action.value.line)?.[1]
-      if (!outcome.isError && /^(?:select|type|fill)\(/.test(action.value.line)) touchedAt = obs.url ?? null
+      if (!outcome.isError && /^(?:select|type|fill)\(/.test(action.value.line))
+        touchedAt = obs.url ?? null
       else if (obs.url !== touchedAt) touchedAt = null
-      if (obs.url !== before.url || /^(?:click|press|dblclick)\(/.test(action.value.line)) unsaved.delete(key)
-      else if (!outcome.isError && ref && at && (obs.url ?? '').replace(/[?#].*$/, '') === at.replace(/[?#].*$/, '')) unsaved.set(key, ref)
+      if (obs.url !== before.url || /^(?:click|press|dblclick)\(/.test(action.value.line))
+        unsaved.delete(key)
+      else if (
+        !outcome.isError &&
+        ref &&
+        at &&
+        (obs.url ?? '').replace(/[?#].*$/, '') === at.replace(/[?#].*$/, '')
+      )
+        unsaved.set(key, ref)
       if (!outcome.isError && ref && at && obs.url === before.url) {
         const lines = before.snapshot.split('\n')
         const i = lines.findIndex((x) => x.includes(`[ref=${ref}]`))
         const label = `${lines[i] ?? ''} ${lines[i - 1] ?? ''}`
-        if (/^type|^fill/.test(action.value.line) ? /textbox/.test(lines[i] ?? '') : /\b(?:answer|reply|canned|template|response)\b/i.test(label)) wrote.add(key)
+        if (
+          /^type|^fill/.test(action.value.line)
+            ? /textbox/.test(lines[i] ?? '')
+            : /\b(?:answer|reply|canned|template|response)\b/i.test(label)
+        )
+          wrote.add(key)
       }
     }
     // A link opens a page that shows what is already true; only a press can be confirmed. Opening the
     // cancelled trip ("We are sorry: this flight was cancelled") passed "Rebook" (26 Nov,
     // flight_cancelled ratchet r7).
     const viaLink = /^(?:click|dblclick)\(\s*((?:f\d+)?e\d+)/.exec(action.value.line)?.[1]
-    const openedLink = Boolean(viaLink) && new RegExp(`- '?link\\b[^\\n]*\\[ref=${viaLink}\\]`).test(before.snapshot)
-    if (!outcome.isError && !openedLink && doneNotice(before.snapshot, obs.snapshot, `${plan[current - 1]?.title ?? ''} ${recordId(boundFor.get(level.depth > 0 ? 0 : current))} ${(level.task ?? goal).split(/ Known: /)[0]}`)) stateOn.add(current)
+    const openedLink =
+      Boolean(viaLink) && new RegExp(`- '?link\\b[^\\n]*\\[ref=${viaLink}\\]`).test(before.snapshot)
+    if (
+      !outcome.isError &&
+      !openedLink &&
+      doneNotice(
+        before.snapshot,
+        obs.snapshot,
+        `${plan[current - 1]?.title ?? ''} ${recordId(boundFor.get(level.depth > 0 ? 0 : current))} ${(level.task ?? goal).split(/ Known: /)[0]}`
+      )
+    )
+      stateOn.add(current)
     // A part on its own record that asked for values, with all of them set and the save confirmed, is
     // done: the evaluator went on, and the actor posted made-up replies on the closed ticket (26 Nov,
     // helpdesk_triage run n). A wrong change is worse than stopping.
     {
       const key = level.depth > 0 ? 0 : current
       const at = boundFor.get(key)
-      const title = (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? ''
+      const title =
+        (level.depth > 0
+          ? goal.split(/ \(done when:|\. Part of: /)[0]
+          : plan[current - 1]?.title) ?? ''
       const here = at && (obs.url ?? '').replace(/[?#].*$/, '') === at.replace(/[?#].*$/, '')
-      if (here && askedOn.has(key) && stateOn.has(current) && !askedValuesUnset(title, obs.snapshot).length && !unsaved.has(key) && (!ANSWERS.test(title) || wrote.has(key))) {
+      if (
+        here &&
+        askedOn.has(key) &&
+        stateOn.has(current) &&
+        !askedValuesUnset(title, obs.snapshot).length &&
+        !unsaved.has(key) &&
+        (!ANSWERS.test(title) || wrote.has(key))
+      ) {
         guard(`${compact(title, 60)}: done, the record shows what it asks and the site saved it`)
-        if (level.depth > 0) return { outcome: 'success', summary: `done: ${compact(title, 120)}`, actions, handoffs }
+        if (level.depth > 0)
+          return { outcome: 'success', summary: `done: ${compact(title, 120)}`, actions, handoffs }
         ledger.add(current)
         if (current < plan.length) {
           past.push(`${compact(title, 80)} -> done`)
@@ -2587,20 +3646,51 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
           continue
         }
         if (setAside.size) return stop(leftUndone(), actions, handoffs)
-        const open = plan.findIndex((_, i) => i + 1 < current && !ledger.has(i + 1) && !sentOn.has(i + 1)) + 1
-        if (open) return stop(`Not done: ${compact(plan[open - 1]?.title ?? '', 80)} was never confirmed; the rest is done.`, actions, handoffs)
-        if (!(level.facts.value.send && !level.facts.sent)) return { outcome: 'success', summary: notesAnswer() === `Done: ${compact(goal, 160)}` ? `done: ${compact(title, 120)}` : notesAnswer(), actions, handoffs }
+        const open =
+          plan.findIndex((_, i) => i + 1 < current && !ledger.has(i + 1) && !sentOn.has(i + 1)) + 1
+        if (open)
+          return stop(
+            `Not done: ${compact(plan[open - 1]?.title ?? '', 80)} was never confirmed; the rest is done.`,
+            actions,
+            handoffs
+          )
+        if (!(level.facts.value.send && !level.facts.sent))
+          return {
+            outcome: 'success',
+            summary:
+              notesAnswer() === `Done: ${compact(goal, 160)}`
+                ? `done: ${compact(title, 120)}`
+                : notesAnswer(),
+            actions,
+            handoffs
+          }
       }
     }
     // The harness's own quantity form, saved and confirmed by the site, is the job done: the form was
     // filled again on the fresh page (a second draft), and the run wandered on to the mail (27 Nov,
     // restock_out_of_stock run c). A task with one job besides its send is done up to the send.
-    if (!outcome.isError && auto && auto === action.value.line && /^click\(/.test(auto) && quantityFill(level.task ?? goal, before.snapshot) === auto && doneNotice(before.snapshot, obs.snapshot, (level.task ?? goal).split(/ Known: /)[0] ?? goal)) {
+    if (
+      !outcome.isError &&
+      auto &&
+      auto === action.value.line &&
+      /^click\(/.test(auto) &&
+      quantityFill(level.task ?? goal, before.snapshot) === auto &&
+      doneNotice(before.snapshot, obs.snapshot, (level.task ?? goal).split(/ Known: /)[0] ?? goal)
+    ) {
       QTY_SAVED.add(level.memory)
       guard('the quantity form is saved, the site confirmed it')
-      if (level.depth > 0) return { outcome: 'success', summary: `done: ${compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? goal, 120)}`, actions, handoffs }
+      if (level.depth > 0)
+        return {
+          outcome: 'success',
+          summary: `done: ${compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? goal, 120)}`,
+          actions,
+          handoffs
+        }
       const jobs = taskParts(goal).filter((part) => !SEND_STEP.test(asStep(part).title))
-      const upTo = jobs.length <= 1 ? plan.findIndex((st, i) => i + 1 >= current && SEND_STEP.test(st.title)) : current
+      const upTo =
+        jobs.length <= 1
+          ? plan.findIndex((st, i) => i + 1 >= current && SEND_STEP.test(st.title))
+          : current
       const end = upTo < 0 ? plan.length : jobs.length <= 1 ? upTo : current
       for (let n = current; n <= end; n += 1) {
         stateOn.add(n)
@@ -2614,9 +3704,23 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         continue
       }
       if (setAside.size) return stop(leftUndone(), actions, handoffs)
-      if (!(level.facts.value.send && !level.facts.sent)) return { outcome: 'success', summary: compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? `done: ${goal}`, 200), actions, handoffs }
+      if (!(level.facts.value.send && !level.facts.sent))
+        return {
+          outcome: 'success',
+          summary: compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? `done: ${goal}`, 200),
+          actions,
+          handoffs
+        }
     }
-    const open = outcome.isError ? [] : openGaps(obs.snapshot, level.task, level.facts.value.checks, level.memory.text, level.facts.key)
+    const open = outcome.isError
+      ? []
+      : openGaps(
+          obs.snapshot,
+          level.task,
+          level.facts.value.checks,
+          level.memory.text,
+          level.facts.key
+        )
     // Every step's check on every turn: a step met before and unmet now is open again and comes back
     // (25 Nov: "Change to this flight" cleared the booked seat, "Seat: not chosen", and the seat step
     // stayed behind the plan while the bag button was pressed in a loop).
@@ -2626,7 +3730,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       if (held === true) metOnce.add(n)
       // Only on the same site: another site cannot show the seat a step set (26 Nov, run 17: the mail
       // site "undid" the seat step and the run went back to the airline).
-      else if (held === false && metOnce.has(n) && n < current && hostOf(obs.url) === hostOf(before.url)) {
+      else if (
+        held === false &&
+        metOnce.has(n) &&
+        n < current &&
+        hostOf(obs.url) === hostOf(before.url)
+      ) {
         const lost = factChanges(before.snapshot, obs.snapshot).join('; ')
         undone = `; undone: step ${n} ${compact(plan[n - 1]?.title ?? '', 60)} was met and is not now${lost ? ` (${lost})` : ''}`
         guard(`step ${n} undone on the page: back to it`)
@@ -2637,7 +3746,9 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         break
       }
     }
-    const meaning = outcome.isError ? null : pageDefinition(plan[current - 1]?.title ?? '', goal, obs.snapshot)
+    const meaning = outcome.isError
+      ? null
+      : pageDefinition(plan[current - 1]?.title ?? '', goal, obs.snapshot)
     last = `${action.value.line} -> ${result}${now.length ? `: ${now.join('; ')}` : ''}${undone}${open.length ? `; still open: ${open.join('; ')}` : ''}${meaning ? `; page: "${compact(meaning, 160)}"` : ''}`
     past.push(last)
     const acted = actionKind(action.value.line, before.snapshot)
@@ -2651,36 +3762,65 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // Sent when the button is gone, or a new "Sending…"/"sent" alert shows while the form is still up
     // (25 Nov, run 14: Roundcube's "Sending message..." with Send still on the page; the run went on).
     const sendingNote = /- (?:alert|status)\b[^\n]*(?:\n[^\n]*){0,2}?\b(?:sending|sent)\b/i
-    if (sendLabel && (!obs.snapshot.includes(`button "${sendLabel}"`) || (sendingNote.test(obs.snapshot) && !sendingNote.test(before.snapshot)))) {
+    if (
+      sendLabel &&
+      (!obs.snapshot.includes(`button "${sendLabel}"`) ||
+        (sendingNote.test(obs.snapshot) && !sendingNote.test(before.snapshot)))
+    ) {
       ports.onEvent?.({ type: 'acted', entry: last })
       const ended = await afterSend()
       if (ended) return ended
       continue
     }
     // A sub-goal ends when the site reports its change done, whatever its own check named.
-    if (level.depth > 0 && !level.look && changed && !outcome.isError && !openedLink && /^(click|dblclick|press)$/.test(action.value.name)) {
+    if (
+      level.depth > 0 &&
+      !level.look &&
+      changed &&
+      !outcome.isError &&
+      !openedLink &&
+      /^(click|dblclick|press)$/.test(action.value.name)
+    ) {
       const own = goal.split(/ \(done when:|\. Part of: /)[0] ?? goal
       // The task's words count too: "Delivery address saved." names the task's address, not "Update the shop".
-      const notice = doneNotice(before.snapshot, obs.snapshot, `${own} ${(level.task ?? '').split(/ Known: /)[0]}`)
+      const notice = doneNotice(
+        before.snapshot,
+        obs.snapshot,
+        `${own} ${(level.task ?? '').split(/ Known: /)[0]}`
+      )
       if (notice) {
         ports.onEvent?.({ type: 'acted', entry: last })
         guard(`the site says it is done: ${compact(notice, 100)}`)
         const verb = /^\s*(?:please\s+)?([A-Za-z]+)/i.exec(own)?.[1]?.toLowerCase()
-        if (verb) DONE_VERBS.set(level.memory, new Set([...(DONE_VERBS.get(level.memory) ?? []), verb]))
+        if (verb)
+          DONE_VERBS.set(level.memory, new Set([...(DONE_VERBS.get(level.memory) ?? []), verb]))
         return { outcome: 'success', summary: notice, actions, handoffs }
       }
     }
     // The top level's own step, done the same way: the step a sub-goal handed back ("done directly")
     // moves on when the site reports it done (26 Nov, ads_weekly_report: "New audiences is now paused."
     // and the plan stayed on step 1; the actor resumed another campaign and typed into budget boxes).
-    if (level.depth === 0 && current < plan.length && changed && !outcome.isError && !openedLink && /^(click|dblclick|press)$/.test(action.value.name)) {
+    if (
+      level.depth === 0 &&
+      current < plan.length &&
+      changed &&
+      !outcome.isError &&
+      !openedLink &&
+      /^(click|dblclick|press)$/.test(action.value.name)
+    ) {
       const notice = doneNotice(before.snapshot, obs.snapshot, step?.title ?? '')
       if (notice) {
         ports.onEvent?.({ type: 'acted', entry: last })
         guard(`step ${current} done, the site says: ${compact(notice, 100)}`)
         const verb = /^\s*([A-Za-z]+)/.exec(step?.title ?? '')?.[1]?.toLowerCase()
-        if (verb) DONE_VERBS.set(level.memory, new Set([...(DONE_VERBS.get(level.memory) ?? []), verb]))
-        level.notes.push(`${compact(step?.title ?? '', 60)}: ${compact(notice, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS))
+        if (verb)
+          DONE_VERBS.set(level.memory, new Set([...(DONE_VERBS.get(level.memory) ?? []), verb]))
+        level.notes.push(
+          `${compact(step?.title ?? '', 60)}: ${compact(notice, MAX_NOTE_CHARS)}`.slice(
+            0,
+            MAX_NOTE_CHARS
+          )
+        )
         metOnce.add(current)
         current += 1
         showPlan()
@@ -2694,15 +3834,21 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // (the browser lets it through on the third try): "Proceed to checkout" on the cart was held for the
     // planner's "Compose an order … on Sandbox shop", then never pressed again (27 Nov, monitor_for_lena
     // runs e, h). Three tries at most.
-    const heldMove = Boolean(auto) && outcome.isError && /^blocked: (?:the|this) page does not show\b/.test(outcome.text) && (heldTries.get(keyOf(auto!)) ?? 0) < 3
+    const heldMove =
+      Boolean(auto) &&
+      outcome.isError &&
+      /^blocked: (?:the|this) page does not show\b/.test(outcome.text) &&
+      (heldTries.get(keyOf(auto!)) ?? 0) < 3
     if (heldMove) {
       heldTries.set(keyOf(auto!), (heldTries.get(keyOf(auto!)) ?? 0) + 1)
       autoRan.delete(keyOf(auto!))
       guard(`held by the browser, tried again next turn: ${action.value.line}`)
       continue
-    } else if (outcome.isError && !/^(scroll_|wait|press)/.test(action.value.line)) failed.add(bare(action.value.line))
+    } else if (outcome.isError && !/^(scroll_|wait|press)/.test(action.value.line))
+      failed.add(bare(action.value.line))
     if (changed) dead.clear()
-    else if (!outcome.isError && /^(click|dblclick)\(/.test(action.value.line)) dead.add(clickKey(action.value.line))
+    else if (!outcome.isError && /^(click|dblclick)\(/.test(action.value.line))
+      dead.add(clickKey(action.value.line))
     // Loop guard: the same action on the same page state twice, or 3 actions in a row without change.
     const pair = `${sansFrame(action.value.line)}@${pageStateKey(before.snapshot, before.url, before.scrollY)}`
     seen.set(pair, (seen.get(pair) ?? 0) + 1)
@@ -2715,7 +3861,8 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     sameSpot = sameAction === lastLine && obs.url === lastUrl ? sameSpot + 1 : 1
     // Wherever it lands: a calendar's "next" arrow changes the address on every click and was clicked
     // 60 times in a row, each new address starting the counts again (26 Nov, flight_cancelled run d).
-    sameRow = sameAction === lastLine && !/^(scroll_|wait|press)/.test(action.value.line) ? sameRow + 1 : 1
+    sameRow =
+      sameAction === lastLine && !/^(scroll_|wait|press)/.test(action.value.line) ? sameRow + 1 : 1
     lastLine = sameAction
     // The same kind of action on the same kind of element 4 times within the last 8 actions at the
     // same address is a loop even when each click hits a fresh ref and the page changes (25 Nov:
@@ -2725,7 +3872,9 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     // and back in changed the address every time, so 44 turns of it never counted (25 Nov).
     if (obs.url !== lastUrl && !recentUrls.includes(obs.url)) recentKinds = []
     recentUrls = [...recentUrls, obs.url].slice(-8)
-    const kind = /^(scroll_|wait|press)/.test(action.value.line) ? '' : actionKind(action.value.line, before.snapshot)
+    const kind = /^(scroll_|wait|press)/.test(action.value.line)
+      ? ''
+      : actionKind(action.value.line, before.snapshot)
     recentKinds = [...recentKinds, kind].slice(-8)
     sameKind = kind ? recentKinds.filter((k) => k === kind).length : 0
     lastUrl = obs.url
@@ -2734,7 +3883,8 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       sameSpot >= 3 ||
       sameRow >= 6 ||
       sameKind >= 4 ||
-      (lastThree.length === 3 && lastThree.every((entry) => !/-> ok, page changed(:|;|$)/.test(entry)))
+      (lastThree.length === 3 &&
+        lastThree.every((entry) => !/-> ok, page changed(:|;|$)/.test(entry)))
     if (looping && !auto) {
       seen.clear()
       sameSpot = 0
@@ -2750,7 +3900,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       // and the run ended "success" with neither address changed (26 Nov, change_of_address run a).
       // Never while the page says the step's thing is still unset ("Seat: not chosen"): a seat step was
       // passed this way and the run ended "success" with no seat (27 Nov, offsite_flight run f).
-      if (loopedAt === current && current < plan.length && stateOn.has(current) && !stepUnset(plan[current - 1]?.title ?? '', obs.snapshot)) {
+      if (
+        loopedAt === current &&
+        current < plan.length &&
+        stateOn.has(current) &&
+        !stepUnset(plan[current - 1]?.title ?? '', obs.snapshot)
+      ) {
         guard(`loop again on step ${current}: treated as done, on to step ${current + 1}`)
         ledger.add(current)
         current += 1
@@ -2760,9 +3915,12 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
         continue
       }
       loopedAt = current
-      if (++level.budget.replans > MAX_REPLANS) return stop('Stopped: stuck in a loop.', actions, handoffs)
+      if (++level.budget.replans > MAX_REPLANS)
+        return stop('Stopped: stuck in a loop.', actions, handoffs)
       guard(`loop: ${action.value.line}; re-planning`)
-      const replanned = await replanWith(`stuck: repeating ${compact(action.value.line)} with no progress`)
+      const replanned = await replanWith(
+        `stuck: repeating ${compact(action.value.line)} with no progress`
+      )
       if (replanned === 'interrupted') continue
       if (replanned) return replanned
       last = `${last}; stuck, plan changed`
@@ -2783,9 +3941,17 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     const met = outcome.isError ? null : evaluateCheck(step?.check, obs.snapshot)
     // A "Click Search flights" step is done when that button was clicked and the page moved on
     // (25 Nov: the results page opened, the step stayed open, Search was clicked 9 times).
-    const pressed = !outcome.isError && obs.url !== before.url && clickedNamed(step?.title ?? '', action.value.line, before.snapshot)
+    const pressed =
+      !outcome.isError &&
+      obs.url !== before.url &&
+      clickedNamed(step?.title ?? '', action.value.line, before.snapshot)
     if (pressed && current >= plan.length && level.depth > 0) {
-      return { outcome: 'success', summary: `done: ${compact(step?.title ?? goal, 120)}`, actions, handoffs }
+      return {
+        outcome: 'success',
+        summary: `done: ${compact(step?.title ?? goal, 120)}`,
+        actions,
+        handoffs
+      }
     }
     if (current < plan.length && (met === true || pressed || (auto && opened))) {
       ledger.add(current)
@@ -2793,11 +3959,20 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
       skipEvaluator = true
       quietTurns = 0
       showPlan()
-    } else if (auto && !outcome.isError && SEND_STEP.test(step?.title ?? '') && obs.url !== before.url) {
+    } else if (
+      auto &&
+      !outcome.isError &&
+      SEND_STEP.test(step?.title ?? '') &&
+      obs.url !== before.url
+    ) {
       // The harness opened the mail site for a send step: the actor writes the mail next. The
       // evaluator, asked here, sent the run back to the airline "to proceed with booking" (25 Nov, run 8).
       skipEvaluator = true
-    } else if (met === false && FORM_CHECK.has(parseCheck(typedCheck(step?.check, obs.snapshot))?.kind ?? '') && quietTurns < MAX_QUIET_TURNS) {
+    } else if (
+      met === false &&
+      FORM_CHECK.has(parseCheck(typedCheck(step?.check, obs.snapshot))?.kind ?? '') &&
+      quietTurns < MAX_QUIET_TURNS
+    ) {
       quietTurns += 1
       skipEvaluator = true
     } else quietTurns = 0
@@ -2806,12 +3981,19 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
 
 /** The action clicked the button or link a "Click X" / "Press X" step names. */
 export function clickedNamed(title: string, line: string, snapshot: string): boolean {
-  const named = /^(?:click|press|tap|hit)\s+(?:the\s+)?"?(.+?)"?(?:\s+(?:button|link))?\.?$/i.exec(title.trim())?.[1]?.toLowerCase()
+  const named = /^(?:click|press|tap|hit)\s+(?:the\s+)?"?(.+?)"?(?:\s+(?:button|link))?\.?$/i
+    .exec(title.trim())?.[1]
+    ?.toLowerCase()
   const ref = /^(?:click|dblclick)\(\s*([a-z0-9]+)/i.exec(line)?.[1]
   if (!named || !ref) return false
   const at = parsedLines(snapshot).find((l) => l.ref === ref)
   const name = at?.name?.toLowerCase() ?? ''
-  return Boolean(at && /^(button|link)$/.test(at.role ?? '') && name && (name.includes(named) || named.includes(name)))
+  return Boolean(
+    at &&
+    /^(button|link)$/.test(at.role ?? '') &&
+    name &&
+    (name.includes(named) || named.includes(name))
+  )
 }
 
 function stop(summary: string, actions: number, handoffs: number): AgentLoopResult {
@@ -2852,7 +4034,8 @@ function typesPassword(action: AgentAction, snapshot: string, focusRef?: string)
   if (action.name !== 'type' && action.name !== 'set') return false
   const rows = snapshot.split('\n')
   const isPassword = (row: string | undefined): boolean => PASSWORD_FIELD.test(row ?? '')
-  const rowOf = (ref: string): string | undefined => rows.find((line) => line.includes(`[ref=${ref}]`))
+  const rowOf = (ref: string): string | undefined =>
+    rows.find((line) => line.includes(`[ref=${ref}]`))
   const anyPassword = (): boolean => rows.some(isPassword)
   // type("text") has one argument, the text: no target.
   const target = action.args.length > 1 ? action.args[0] : undefined
@@ -2861,7 +4044,10 @@ function typesPassword(action: AgentAction, snapshot: string, focusRef?: string)
       return isPassword(rowOf(target.ref))
     case 'text': {
       const name = target.text.trim().toLowerCase()
-      return PASSWORD_WORD.test(name) || rows.some((row) => isPassword(row) && row.toLowerCase().includes(`"${name}"`))
+      return (
+        PASSWORD_WORD.test(name) ||
+        rows.some((row) => isPassword(row) && row.toLowerCase().includes(`"${name}"`))
+      )
     }
     case 'point':
       return anyPassword()
@@ -2878,11 +4064,16 @@ function typesPassword(action: AgentAction, snapshot: string, focusRef?: string)
 /** The note's words that name a control, for matching it to the page. */
 function noteWords(line: string): string[] {
   const note = /\)\s+#\s(.*)$/s.exec(line)?.[1] ?? ''
-  return (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !NOTE_STOP.has(w))
+  return (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
+    (w) => w.length > 2 && !NOTE_STOP.has(w)
+  )
 }
 
 /** The control whose name shares the most note words (two at least, and more than any other). */
-function bestByNote(words: readonly string[], snapshot: string): { ref: string; score: number } | null {
+function bestByNote(
+  words: readonly string[],
+  snapshot: string
+): { ref: string; score: number } | null {
   let best = ''
   let bestScore = 0
   let tie = false
@@ -2914,7 +4105,11 @@ export function noteTarget(line: string, snapshot: string): string | null {
   const name = row ? /"([^"]+)"/.exec(row)?.[1]?.toLowerCase() : undefined
   // A note's word stem in the name agrees with it: "moves" for the "Move" button (26 Nov,
   // crm_from_email run m moved the click to a table cell).
-  if (!name || words.some((w) => name.includes(w) || (w.length > 3 && name.includes(w.slice(0, 4))))) return null
+  if (
+    !name ||
+    words.some((w) => name.includes(w) || (w.length > 3 && name.includes(w.slice(0, 4))))
+  )
+    return null
   // A name with no word in it (a seat "11C", a size "XL", a date "12") cannot disagree with a note:
   // the rule moved clicks on aisle seat 11C to another control, and a window seat was booked (25 Nov).
   if (!/[a-z]{3,}/.test(name)) return null
@@ -2923,12 +4118,21 @@ export function noteTarget(line: string, snapshot: string): string | null {
   // Only to a control the action can use: a click never lands on a cell or text, a type only in a box.
   const target = snapshot.split('\n').find((r) => r.includes(`[ref=${best.ref}]`)) ?? ''
   const role = /^\s*- '?([a-z]+)/.exec(target)?.[1] ?? ''
-  const fits = call[1] === 'type' || call[1] === 'fill' ? /^(textbox|searchbox|combobox|spinbutton)$/.test(role) : /^(button|link|checkbox|radio|tab|menuitem|option|combobox|switch|menuitemcheckbox|menuitemradio)$/.test(role)
+  const fits =
+    call[1] === 'type' || call[1] === 'fill'
+      ? /^(textbox|searchbox|combobox|spinbutton)$/.test(role)
+      : /^(button|link|checkbox|radio|tab|menuitem|option|combobox|switch|menuitemcheckbox|menuitemradio)$/.test(
+          role
+        )
   if (!fits) return null
   return line.replace(/\)\s+#\s.*$/s, ')').replace(ref, best.ref)
 }
 
-const NOTE_STOP = new Set('the a an to of in on for and or is be by with this that it at as from opens open click clicking go page tab'.split(' '))
+const NOTE_STOP = new Set(
+  'the a an to of in on for and or is be by with this that it at as from opens open click clicking go page tab'.split(
+    ' '
+  )
+)
 
 /**
  * A stale ref's fix: the same element number under another frame prefix when exactly one exists
@@ -2944,7 +4148,9 @@ export function staleRefFix(line: string, snapshot: string): string | null {
   const sameNumber = refs.filter((r) => r !== ref && new RegExp(`^(?:f\\d+)?e${num}$`).test(r))
   if (sameNumber.length === 1) return bare.replace(ref!, sameNumber[0]!)
   const note = /\)\s+#\s(.*)$/s.exec(line)?.[1] ?? ''
-  const words = (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !NOTE_STOP.has(w))
+  const words = (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
+    (w) => w.length > 2 && !NOTE_STOP.has(w)
+  )
   if (!words.length) return null
   let best = ''
   let bestScore = 0

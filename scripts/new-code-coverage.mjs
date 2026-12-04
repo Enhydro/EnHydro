@@ -9,7 +9,9 @@ const coarseReports = args
   .filter((arg) => arg.startsWith('--coarse='))
   .map((arg) => arg.slice('--coarse='.length))
 if (!scope || reports.length === 0) {
-  throw new Error('Usage: node scripts/new-code-coverage.mjs <directory> <report>... [--coarse=<report>]')
+  throw new Error(
+    'Usage: node scripts/new-code-coverage.mjs <directory> <report>... [--coarse=<report>]'
+  )
 }
 
 function git(...args) {
@@ -87,7 +89,9 @@ for (const report of coarseReports) {
   for (const entry of readCoverage(report)) {
     if (!changed.has(entry.path)) continue
     const lines = coarseCovered.get(entry.path) ?? new Set()
-    for (const [line, hits] of Object.entries(istanbul.createFileCoverage(entry).getLineCoverage())) {
+    for (const [line, hits] of Object.entries(
+      istanbul.createFileCoverage(entry).getLineCoverage()
+    )) {
       if (hits > 0) lines.add(Number(line))
     }
     coarseCovered.set(entry.path, lines)

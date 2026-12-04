@@ -77,10 +77,9 @@ describe('remote media choices in Desktop Settings', () => {
     })
     await new Promise<void>((resolve) => provider!.listen(0, '127.0.0.1', resolve))
     const address = provider.address()
-    if (!address || typeof address === 'string')
-      throw new Error('Provider has no port')
+    if (!address || typeof address === 'string') throw new Error('Provider has no port')
 
-      // Electron IPC is the external boundary; Settings and its main-process owner stay real.
+    // Electron IPC is the external boundary; Settings and its main-process owner stay real.
     ;(window as unknown as { api: Record<string, unknown> }).api = {
       getRemoteVisionServer: async () => getRemoteVisionServerSettings(),
       testRemoteVisionServer,

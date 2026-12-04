@@ -45,10 +45,7 @@ export function createWebUseTask(input: CreateWebUseTaskInput): WebUseTaskSnapsh
 }
 
 /** True only when the caller still owns the current agent input lease. */
-export function canAgentAct(
-  snapshot: AutomationTaskSnapshot,
-  leaseEpoch: number
-): boolean {
+export function canAgentAct(snapshot: AutomationTaskSnapshot, leaseEpoch: number): boolean {
   return (
     (snapshot.status === 'running' || snapshot.status === 'verifying') &&
     snapshot.inputLease.owner === 'agent' &&
@@ -105,18 +102,30 @@ function reduce(
   now: number
 ): AutomationTaskSnapshot | string {
   switch (command.type) {
-    case 'START': return start(snapshot)
-    case 'OBSERVATION_READY': return acceptObservation(snapshot, command.leaseEpoch)
-    case 'SET_CHECKPOINT': return setCheckpoint(snapshot, command.checkpointId)
-    case 'PAUSE': return pause(snapshot)
-    case 'RESUME': return resume(snapshot)
-    case 'REQUIRE_USER': return requireUser(snapshot, command, now)
-    case 'TAKE_OVER': return takeOver(snapshot)
-    case 'CONTINUE': return continueAgent(snapshot)
-    case 'BEGIN_VERIFICATION': return beginVerification(snapshot)
-    case 'COMPLETE': return complete(snapshot)
-    case 'FAIL': return fail(snapshot, command.message)
-    case 'STOP': return finish(snapshot, 'stopped')
+    case 'START':
+      return start(snapshot)
+    case 'OBSERVATION_READY':
+      return acceptObservation(snapshot, command.leaseEpoch)
+    case 'SET_CHECKPOINT':
+      return setCheckpoint(snapshot, command.checkpointId)
+    case 'PAUSE':
+      return pause(snapshot)
+    case 'RESUME':
+      return resume(snapshot)
+    case 'REQUIRE_USER':
+      return requireUser(snapshot, command, now)
+    case 'TAKE_OVER':
+      return takeOver(snapshot)
+    case 'CONTINUE':
+      return continueAgent(snapshot)
+    case 'BEGIN_VERIFICATION':
+      return beginVerification(snapshot)
+    case 'COMPLETE':
+      return complete(snapshot)
+    case 'FAIL':
+      return fail(snapshot, command.message)
+    case 'STOP':
+      return finish(snapshot, 'stopped')
   }
 }
 
@@ -208,7 +217,9 @@ function complete(snapshot: AutomationTaskSnapshot): AutomationTaskSnapshot | st
 
 function fail(snapshot: AutomationTaskSnapshot, value: string): AutomationTaskSnapshot | string {
   const message = value.trim()
-  return message ? { ...finish(snapshot, 'failed'), failure: message } : 'a failure must explain what happened'
+  return message
+    ? { ...finish(snapshot, 'failed'), failure: message }
+    : 'a failure must explain what happened'
 }
 
 function withAgentLease(
@@ -261,9 +272,6 @@ function createEvent(
   }
 }
 
-function reject(
-  snapshot: AutomationTaskSnapshot,
-  reason: string
-): AutomationTransitionResult {
+function reject(snapshot: AutomationTaskSnapshot, reason: string): AutomationTransitionResult {
   return { accepted: false, snapshot, reason }
 }

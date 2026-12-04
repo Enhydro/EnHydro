@@ -72,7 +72,9 @@ export function NotesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element
   return (
     <PageShell
       title="Notes"
-      description={vaultDir ? `Markdown library · ${vaultDir}` : 'Your notes as plain Markdown files.'}
+      description={
+        vaultDir ? `Markdown library · ${vaultDir}` : 'Your notes as plain Markdown files.'
+      }
       actions={
         <div className="flex items-center gap-2">
           <Button

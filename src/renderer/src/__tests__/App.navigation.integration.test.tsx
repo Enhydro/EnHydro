@@ -320,7 +320,9 @@ describe('<App/> desktop navigation integration', () => {
     expect(screen.getByLabelText('10 unread notifications').textContent).toBe('9+')
 
     await user.hover(navigation)
-    expect(screen.getByRole('button', { name: 'Projects' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Projects' }).getAttribute('aria-current')).toBe(
+      'page'
+    )
     expect(screen.getByLabelText('10 unread notifications').textContent).toBe('9+')
   })
 

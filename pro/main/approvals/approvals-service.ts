@@ -109,7 +109,10 @@ export function registerApprovalsService(api: ProMainApi): void {
   const proposeApproval = (request: unknown): boolean | undefined => {
     if (typeof request !== 'object' || request === null) return undefined
     const v = request as Record<string, unknown>
-    const actionId = typeof v.actionId === 'string' ? v.actionId : `act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const actionId =
+      typeof v.actionId === 'string'
+        ? v.actionId
+        : `act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const title = typeof v.title === 'string' ? v.title : 'Pending action'
     const detail = typeof v.detail === 'string' ? v.detail : ''
     const source = typeof v.source === 'string' ? v.source : 'assistant'
@@ -138,7 +141,18 @@ export function registerApprovalsService(api: ProMainApi): void {
           (action_id, kind, title, detail, source, connector, connector_id, tool, args_json, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
       )
-      .run(actionId, kind, title, detail, source, connector, connectorId, tool, JSON.stringify(args), now)
+      .run(
+        actionId,
+        kind,
+        title,
+        detail,
+        source,
+        connector,
+        connectorId,
+        tool,
+        JSON.stringify(args),
+        now
+      )
 
     if (info.changes > 0) {
       logAudit(Number(info.lastInsertRowid), 'proposed', title)
@@ -168,7 +182,10 @@ export function registerApprovalsService(api: ProMainApi): void {
 
   api.registerHook(
     HOOKS.actionsObserveChatToolResult,
-    (_conversationId: string, call?: { name?: string; status?: string; result?: string } | null) => {
+    (
+      _conversationId: string,
+      call?: { name?: string; status?: string; result?: string } | null
+    ) => {
       if (!call?.name) return
       const pending = db()
         .prepare(
@@ -234,9 +251,8 @@ export function registerApprovalsService(api: ProMainApi): void {
   })
 
   api.registerIpcHandler('approvals:provenance', (_e, id: unknown) => {
-    const row = db()
-      .prepare('SELECT * FROM pro_approvals WHERE id = ?')
-      .get(Number(id)) as Record<string, unknown> | undefined
+    const row = db().prepare('SELECT * FROM pro_approvals WHERE id = ?').get(Number(id)) as
+      Record<string, unknown> | undefined
     if (!row) return null
     const audit = db()
       .prepare('SELECT * FROM pro_approval_audit WHERE approval_id = ? ORDER BY created_at ASC')
@@ -258,7 +274,9 @@ export function registerApprovalsService(api: ProMainApi): void {
       .get(numId) as { id: number; action_id: string } | undefined
     if (!row) return false
     const res = db()
-      .prepare(`UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`)
+      .prepare(
+        `UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`
+      )
       .run(Date.now(), numId)
     if (res.changes !== 1) return false
     resolveActionGate(row.action_id, { kind: 'approve' })
@@ -272,12 +290,13 @@ export function registerApprovalsService(api: ProMainApi): void {
     const numId = Number(id)
     if (!Number.isFinite(numId)) return false
     const res = db()
-      .prepare(`UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`)
+      .prepare(
+        `UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`
+      )
       .run(Date.now(), numId)
     if (res.changes !== 1) return false
-    const row = db()
-      .prepare('SELECT action_id FROM pro_approvals WHERE id = ?')
-      .get(numId) as { action_id: string } | undefined
+    const row = db().prepare('SELECT action_id FROM pro_approvals WHERE id = ?').get(numId) as
+      { action_id: string } | undefined
     if (row) {
       resolveActionGate(row.action_id, { kind: 'approve' })
     }
@@ -288,7 +307,8 @@ export function registerApprovalsService(api: ProMainApi): void {
 
   api.registerIpcHandler('approvals:reject', (_e, id: unknown, reason?: unknown) => {
     const numId = Number(id)
-    const cleanReason = typeof reason === 'string' && reason.trim() ? reason.trim() : 'Rejected by user.'
+    const cleanReason =
+      typeof reason === 'string' && reason.trim() ? reason.trim() : 'Rejected by user.'
     const row = db()
       .prepare(`SELECT id, action_id FROM pro_approvals WHERE id = ? AND status = 'pending'`)
       .get(numId) as { id: number; action_id: string } | undefined
@@ -331,7 +351,9 @@ export function registerApprovalsService(api: ProMainApi): void {
 
   api.registerIpcHandler('secretary:prefs:distill', () => {
     const rejected = db()
-      .prepare(`SELECT title, reason FROM pro_approvals WHERE status = 'rejected' ORDER BY resolved_at DESC LIMIT 10`)
+      .prepare(
+        `SELECT title, reason FROM pro_approvals WHERE status = 'rejected' ORDER BY resolved_at DESC LIMIT 10`
+      )
       .all() as Array<{ title: string; reason: string | null }>
     const existing = getProKv<string>(api, SECRETARY_PREFS_KEY, '')
     if (rejected.length === 0) return { ok: true, doc: existing }

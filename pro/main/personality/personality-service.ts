@@ -44,7 +44,9 @@ export function registerPersonalityService(api: ProMainApi): void {
 
   const db = (): ReturnType<ProMainApi['getDB']> => api.getDB()
 
-  const getScope = (conversationId?: string): { mode: PersonalityScopeMode; customAddendum: string } => {
+  const getScope = (
+    conversationId?: string
+  ): { mode: PersonalityScopeMode; customAddendum: string } => {
     if (!conversationId) {
       const enabled = getProKv<boolean>(api, GLOBAL_ENABLED_KEY, true)
       return {
@@ -53,7 +55,9 @@ export function registerPersonalityService(api: ProMainApi): void {
       }
     }
     const row = db()
-      .prepare('SELECT mode, custom_addendum FROM chat_personality_scopes WHERE conversation_id = ?')
+      .prepare(
+        'SELECT mode, custom_addendum FROM chat_personality_scopes WHERE conversation_id = ?'
+      )
       .get(conversationId) as { mode: PersonalityScopeMode; custom_addendum: string } | undefined
     if (row) return { mode: row.mode, customAddendum: row.custom_addendum }
     const enabled = getProKv<boolean>(api, GLOBAL_ENABLED_KEY, true)
@@ -188,7 +192,14 @@ export function registerPersonalityService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'pro:personality:set-scope',
-    (_e, input?: { conversationId?: string; mode?: PersonalityScopeMode; customAddendum?: string } | null) => {
+    (
+      _e,
+      input?: {
+        conversationId?: string
+        mode?: PersonalityScopeMode
+        customAddendum?: string
+      } | null
+    ) => {
       const mode: PersonalityScopeMode =
         input?.mode === 'chat-only' || input?.mode === 'off' ? input.mode : 'global'
       if (input?.conversationId) {
@@ -247,14 +258,20 @@ export function registerPersonalityService(api: ProMainApi): void {
           conversationId: targetConv
         })
       }
-      if (signal?.verbosity === 'concise' || /\b(concise|short|brief|tl;dr|diff only)\b/i.test(raw)) {
+      if (
+        signal?.verbosity === 'concise' ||
+        /\b(concise|short|brief|tl;dr|diff only)\b/i.test(raw)
+      ) {
         upsertTrait({
           category: 'style',
           label: 'Response style',
           value: 'Concise, direct, diff-first answers',
           conversationId: targetConv
         })
-      } else if (signal?.verbosity === 'detailed' || /\b(deep dive|explain thoroughly|step by step)\b/i.test(raw)) {
+      } else if (
+        signal?.verbosity === 'detailed' ||
+        /\b(deep dive|explain thoroughly|step by step)\b/i.test(raw)
+      ) {
         upsertTrait({
           category: 'style',
           label: 'Response style',
@@ -293,7 +310,8 @@ export function registerPersonalityService(api: ProMainApi): void {
         value: String(input?.value || '').trim(),
         pinned: input?.pinned ?? true,
         confidence: 1,
-        conversationId: scope.mode === 'chat-only' && input?.conversationId ? input.conversationId : null
+        conversationId:
+          scope.mode === 'chat-only' && input?.conversationId ? input.conversationId : null
       })
       return { ok: true, traits: listTraits(input?.conversationId) }
     }
@@ -307,7 +325,9 @@ export function registerPersonalityService(api: ProMainApi): void {
   })
 
   api.registerIpcHandler('pro:personality:remove', (_e, id: unknown) => {
-    db().prepare('DELETE FROM learned_personality_traits WHERE id = ?').run(String(id ?? ''))
+    db()
+      .prepare('DELETE FROM learned_personality_traits WHERE id = ?')
+      .run(String(id ?? ''))
     return { ok: true }
   })
 

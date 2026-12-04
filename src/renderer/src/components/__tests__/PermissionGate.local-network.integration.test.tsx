@@ -139,9 +139,7 @@ describe('<PermissionGate/> Local Network recovery', () => {
     expect(requestScreenRecordingPermission).toHaveBeenCalledOnce()
     expect(openScreenRecordingSettings).toHaveBeenCalledOnce()
     expect(await screen.findByText('Restart required')).toBeTruthy()
-    expect(
-      screen.getByText('Turned it on in System Settings? Relaunch to apply it.')
-    ).toBeTruthy()
+    expect(screen.getByText('Turned it on in System Settings? Relaunch to apply it.')).toBeTruthy()
 
     await user.click(
       screen.getByRole('button', {

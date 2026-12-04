@@ -178,7 +178,10 @@ function decodeBase32(input: string): Buffer {
   return Buffer.from(bytes)
 }
 
-export function generateTotpCode(secret: string, nowMs = Date.now()): {
+export function generateTotpCode(
+  secret: string,
+  nowMs = Date.now()
+): {
   code: string
   remainingSec: number
   periodSec: number
@@ -256,7 +259,11 @@ class VaultService {
     fs.renameSync(tmpPath, filePath)
   }
 
-  private allEntries(): Array<{ entry: kdbxweb.KdbxEntry; folder: string; group: kdbxweb.KdbxGroup }> {
+  private allEntries(): Array<{
+    entry: kdbxweb.KdbxEntry
+    folder: string
+    group: kdbxweb.KdbxGroup
+  }> {
     if (!this.db) return []
     const root = this.db.getDefaultGroup()
     const result: Array<{ entry: kdbxweb.KdbxEntry; folder: string; group: kdbxweb.KdbxGroup }> = []
@@ -316,11 +323,7 @@ class VaultService {
       kdbxweb.VarDictionary.ValueType.UInt64,
       kdbxweb.Int64.from(16 * 1024 * 1024)
     )
-    db.header.kdfParameters?.set(
-      'I',
-      kdbxweb.VarDictionary.ValueType.UInt64,
-      kdbxweb.Int64.from(2)
-    )
+    db.header.kdfParameters?.set('I', kdbxweb.VarDictionary.ValueType.UInt64, kdbxweb.Int64.from(2))
     db.header.kdfParameters?.set('P', kdbxweb.VarDictionary.ValueType.UInt32, 1)
 
     this.db = db
@@ -381,10 +384,7 @@ class VaultService {
     return { ok: true, recoveryPhrase }
   }
 
-  async recover(
-    phrase: string | string[],
-    newPassword: string
-  ): Promise<VaultOperationResult> {
+  async recover(phrase: string | string[], newPassword: string): Promise<VaultOperationResult> {
     ensureArgon2Configured()
     if (!newPassword || newPassword.length < 1) {
       return { ok: false, error: 'New password is required.' }
@@ -427,9 +427,7 @@ class VaultService {
 
   private applyInputToEntry(entry: kdbxweb.KdbxEntry, input: VaultEntryInput): void {
     const kind: VaultEntryKind = normalizeVaultKind(input.kind ?? input.type)
-    const urls = (input.urls ?? (input.url ? [input.url] : []))
-      .map((u) => u.trim())
-      .filter(Boolean)
+    const urls = (input.urls ?? (input.url ? [input.url] : [])).map((u) => u.trim()).filter(Boolean)
 
     setPlainField(entry, 'OG_Kind', kind)
     setPlainField(entry, 'Title', input.title.trim())

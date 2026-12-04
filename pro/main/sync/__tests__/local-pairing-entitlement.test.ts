@@ -53,7 +53,9 @@ describe('local mesh invitations', () => {
     expect(phone.restart().allowsPeer('owner')).toBe(true)
     expect(phone.restart().allowsPeer('imposter')).toBe(false)
     await expect(phone.restart().prepareExport(registration('other'))).rejects.toThrow()
-    await expect(phone.restart().prepareImport(issued.credential, registration('phone'))).rejects.toThrow()
+    await expect(
+      phone.restart().prepareImport(issued.credential, registration('phone'))
+    ).rejects.toThrow()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(issued.credential.verifiedAt + 30 * 60_000)
     try {
       expect(phone.restart().allowsPeer('owner')).toBe(true)
@@ -78,7 +80,9 @@ describe('local mesh invitations', () => {
     }
     payload.signature = Buffer.alloc(64, 1).toString('base64url')
     const secret = Buffer.from(JSON.stringify(payload)).toString('base64url')
-    await expect(phone.prepareImport({ ...credential, secret }, registration('phone'))).rejects.toThrow()
+    await expect(
+      phone.prepareImport({ ...credential, secret }, registration('phone'))
+    ).rejects.toThrow()
 
     const clock = vi.spyOn(Date, 'now').mockReturnValue(credential.verifiedAt + 11 * 60_000)
     try {

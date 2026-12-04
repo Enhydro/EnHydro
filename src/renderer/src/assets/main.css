@@ -307,7 +307,11 @@ button:disabled,
    a beamed slot draw no outline; buttons inside the slot (attach, model, mic) keep the ring above,
    since the beam does not mark them. Slots: operator-ui alive/field-slots. */
 :root[data-user-modality='keyboard']
-  :is([data-slot='input-control'], [data-slot='textarea-control'], [data-slot='select-trigger']):focus-visible,
+  :is(
+    [data-slot='input-control'],
+    [data-slot='textarea-control'],
+    [data-slot='select-trigger']
+  ):focus-visible,
 :root[data-user-modality='keyboard']
   :is(
     [data-slot='input-group'],
@@ -334,7 +338,10 @@ button:disabled,
     [data-slot='autocomplete-input-group'],
     [data-slot='number-field-group'],
     [data-slot='input-group']
-  ):is(:focus-visible, :has(:focus-visible)):not([aria-invalid='true'], :has([aria-invalid='true'])) {
+  ):is(:focus-visible, :has(:focus-visible)):not(
+    [aria-invalid='true'],
+    :has([aria-invalid='true'])
+  ) {
   box-shadow: none;
   border-color: var(--color-input);
 }
@@ -354,8 +361,8 @@ button:disabled,
    radius, so the beam traced a square box round a rounded field. Give the group the control's
    corners, so the beam follows the field it marks. */
 :is([data-slot='combobox-input-group'], [data-slot='autocomplete-input-group']):has(
-    > [data-slot='input-control']
-  ) {
+  > [data-slot='input-control']
+) {
   border-radius: var(--radius-lg);
 }
 
@@ -593,9 +600,11 @@ code {
 
 .workspace-sidebar {
   border-color: var(--og-border-light);
-  background: linear-gradient(180deg,
+  background: linear-gradient(
+    180deg,
     color-mix(in srgb, var(--og-primary) 6%, var(--og-surface)),
-    var(--og-surface) 11rem);
+    var(--og-surface) 11rem
+  );
 }
 
 .workspace-sidebar .sidebar-section-heading {
@@ -632,8 +641,11 @@ code {
 
 .ogad-model-recommendations .ogad-model-card[data-model-pick='best'] {
   border-color: color-mix(in srgb, var(--og-primary) 48%, var(--og-border-light));
-  background-image: linear-gradient(140deg,
-    color-mix(in srgb, var(--og-primary) 9%, transparent), transparent 70%);
+  background-image: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--og-primary) 9%, transparent),
+    transparent 70%
+  );
 }
 
 .model-recommendations-list {

@@ -110,11 +110,7 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
       description="Sync tasks with an EnHydro-compatible device over your local network."
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setJoinOpen(true)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => setJoinOpen(true)}>
             <Devices className="h-4 w-4" />
             Join a device
           </Button>
@@ -154,7 +150,11 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
         ))}
       </nav>
 
-      {pairingError ? <p role="alert" className="mb-4 text-sm text-red-300">{pairingError}</p> : null}
+      {pairingError ? (
+        <p role="alert" className="mb-4 text-sm text-red-300">
+          {pairingError}
+        </p>
+      ) : null}
 
       {joinOpen ? (
         <form
@@ -162,28 +162,65 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
           className="mb-6 max-w-md space-y-3 rounded-xl border border-neutral-700 bg-neutral-900 p-5"
           onSubmit={async (event) => {
             event.preventDefault()
-            if (await pairingAction('pro:sync:pair', { host: joinHost, port: joinPort, code: joinCode })) {
+            if (
+              await pairingAction('pro:sync:pair', {
+                host: joinHost,
+                port: joinPort,
+                code: joinCode
+              })
+            ) {
               setJoinOpen(false)
               setJoinCode('')
             }
           }}
         >
-          <p className="text-sm text-neutral-300">Enter the address and code shown on the device sending the invitation.</p>
+          <p className="text-sm text-neutral-300">
+            Enter the address and code shown on the device sending the invitation.
+          </p>
           <label className="block text-sm">
             Device address
-            <input required value={joinHost} onChange={(event) => setJoinHost(event.target.value)} className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2" />
+            <input
+              required
+              value={joinHost}
+              onChange={(event) => setJoinHost(event.target.value)}
+              className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2"
+            />
           </label>
           <label className="block text-sm">
             Port
-            <input required inputMode="numeric" value={joinPort} onChange={(event) => setJoinPort(event.target.value)} className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2" />
+            <input
+              required
+              inputMode="numeric"
+              value={joinPort}
+              onChange={(event) => setJoinPort(event.target.value)}
+              className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2"
+            />
           </label>
           <label className="block text-sm">
             Pairing code
-            <input required autoComplete="off" value={joinCode} onChange={(event) => setJoinCode(event.target.value)} className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2" />
+            <input
+              required
+              autoComplete="off"
+              value={joinCode}
+              onChange={(event) => setJoinCode(event.target.value)}
+              className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2"
+            />
           </label>
           <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={pairingBusy}>Pair</Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => { setJoinCode(''); setJoinOpen(false) }}>Cancel</Button>
+            <Button type="submit" size="sm" disabled={pairingBusy}>
+              Pair
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setJoinCode('')
+                setJoinOpen(false)
+              }}
+            >
+              Cancel
+            </Button>
           </div>
         </form>
       ) : null}
@@ -297,23 +334,40 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
                 {status.pairingCode.code ? 'Refresh' : 'Generate code'}
               </Button>
             </div>
-            {status.pairingCode.code ? <div className="flex items-center gap-4">
-              {status.pairingQr ? <div className="rounded-lg bg-white p-2">
-                <QRCodeSVG title="Pairing QR code" value={status.pairingQr} size={96} marginSize={4} />
-              </div> : null}
-              <div className="space-y-2">
-                <div className="font-mono text-2xl tracking-widest text-emerald-300">
-                  {status.pairingCode.code}
+            {status.pairingCode.code ? (
+              <div className="flex items-center gap-4">
+                {status.pairingQr ? (
+                  <div className="rounded-lg bg-white p-2">
+                    <QRCodeSVG
+                      title="Pairing QR code"
+                      value={status.pairingQr}
+                      size={96}
+                      marginSize={4}
+                    />
+                  </div>
+                ) : null}
+                <div className="space-y-2">
+                  <div className="font-mono text-2xl tracking-widest text-emerald-300">
+                    {status.pairingCode.code}
+                  </div>
+                  {(status.pairingAddresses ?? []).map((address) => (
+                    <p className="text-sm text-neutral-300" key={address}>
+                      {address}:{status.port}
+                    </p>
+                  ))}
+                  {status.pairingQr ? (
+                    <Button size="sm" variant="secondary" onClick={() => setQrOpen(true)}>
+                      <QrCode className="h-4 w-4" />
+                      Show larger QR code
+                    </Button>
+                  ) : null}
                 </div>
-                {(status.pairingAddresses ?? []).map((address) => (
-                  <p className="text-sm text-neutral-300" key={address}>{address}:{status.port}</p>
-                ))}
-                {status.pairingQr ? <Button size="sm" variant="secondary" onClick={() => setQrOpen(true)}>
-                  <QrCode className="h-4 w-4" />
-                  Show larger QR code
-                </Button> : null}
               </div>
-            </div> : <p className="text-sm text-neutral-400">Generate a one-time code to pair another device.</p>}
+            ) : (
+              <p className="text-sm text-neutral-400">
+                Generate a one-time code to pair another device.
+              </p>
+            )}
           </section>
 
           <section
@@ -344,15 +398,13 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => void window.api.proInvoke?.('pro:sync:send-model', dev.id, '')}
+                        onClick={() =>
+                          void window.api.proInvoke?.('pro:sync:send-model', dev.id, '')
+                        }
                       >
                         Send model
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setEvictTarget(dev)}
-                      >
+                      <Button size="sm" variant="ghost" onClick={() => setEvictTarget(dev)}>
                         <Trash className="h-3.5 w-3.5" />
                         Evict
                       </Button>
@@ -401,9 +453,7 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
               </Button>
             </div>
             {status.availableDevices.length === 0 ? (
-              <p className="text-xs text-neutral-500">
-                No nearby EnHydro devices discovered yet.
-              </p>
+              <p className="text-xs text-neutral-500">No nearby EnHydro devices discovered yet.</p>
             ) : (
               <ul className="space-y-2">
                 {status.availableDevices.map((dev) => (

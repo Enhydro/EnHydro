@@ -50,8 +50,12 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
   const load = useCallback(async (): Promise<void> => {
     try {
       const [todoRes, appRes] = await Promise.all([
-        availableDesktopApi().crmListActions?.().catch(() => []),
-        availableDesktopApi().approvalsList?.().catch(() => [])
+        availableDesktopApi()
+          .crmListActions?.()
+          .catch(() => []),
+        availableDesktopApi()
+          .approvalsList?.()
+          .catch(() => [])
       ])
       setTodos(Array.isArray(todoRes) ? (todoRes as ActionItem[]) : [])
       setApprovals(Array.isArray(appRes) ? (appRes as ApprovalItem[]) : [])
@@ -94,7 +98,10 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
     )
   }, [approvals, approvalFilter])
 
-  const setTodoStatus = async (id: number, status: 'open' | 'done' | 'dismissed'): Promise<void> => {
+  const setTodoStatus = async (
+    id: number,
+    status: 'open' | 'done' | 'dismissed'
+  ): Promise<void> => {
     await availableDesktopApi().crmSetActionStatus?.(id, status)
     await load()
   }
@@ -455,7 +462,10 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
                             size="sm"
                             variant="secondary"
                             onClick={async () => {
-                              await availableDesktopApi().approvalsReject?.(app.id, 'Rejected in Actions')
+                              await availableDesktopApi().approvalsReject?.(
+                                app.id,
+                                'Rejected in Actions'
+                              )
                               await load()
                             }}
                           >

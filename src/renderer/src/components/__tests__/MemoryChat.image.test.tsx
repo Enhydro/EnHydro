@@ -528,17 +528,6 @@ describe('<MemoryChat/> image mode — the generateImage payload is the terminal
     expect(await screen.findByRole('button', { name: 'Image options' })).toBeTruthy()
   })
 
-  it('reserves the model slot while the model catalog is still loading', async () => {
-    installApi({ active: FULL, models: [FULL] })
-    // The catalog read stays pending, as it can for a moment after the chat remounts.
-    Object.assign(window.api, { getModelCatalog: vi.fn(() => new Promise(() => {})) })
-    renderChat()
-
-    const slot = await screen.findByTestId('model-chip-loading')
-    expect(slot).toHaveProperty('disabled', true)
-    expect(screen.getByRole('button', { name: /^image$/i })).toBeTruthy()
-  })
-
   it('shows bundled style previews without a runtime generation control', async () => {
     const user = userEvent.setup()
     installApi({

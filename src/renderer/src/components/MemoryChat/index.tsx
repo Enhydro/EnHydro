@@ -6236,7 +6236,7 @@ export function MemoryChat({
                                   variant="outline"
                                   size="sm"
                                   title="Choose what this chat can draw on: your memory, nothing, or a project"
-                                  className={`h-8 w-52 gap-1.5 rounded-full ${activeProjectId || (isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
+                                  className={`h-8 gap-1.5 rounded-full${activeProjectId || (isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   {activeProjectId ? (
                                     <FolderOpen className="h-3.5 w-3.5" />
@@ -6339,20 +6339,6 @@ export function MemoryChat({
 <>{/* Active model + context window — click to change (opens the same
                         ModelPicker as the header). Mirrors what the Active-models panel shows. A split
                         pane picks its model in its own header, so it has no chip here. */}
-                            {/* The model slot keeps one width from the first paint until the catalog
-                                read returns, so the controls after it do not move under the pointer. */}
-                            {!modelSummary.known && !paneKey && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled
-                                data-testid="model-chip-loading"
-                                className="h-8 w-56 gap-1.5 rounded-full text-neutral-500"
-                              >
-                                <Cpu className="h-3.5 w-3.5 shrink-0" /> Loading model…
-                              </Button>
-                            )}
                             {!modelSummary.name && modelSummary.known && !paneKey && (
                               <Button
                                 type="button"
@@ -6360,7 +6346,7 @@ export function MemoryChat({
                                 size="sm"
                                 onClick={() => openModelsTab('chat')}
                                 title="No chat model yet."
-                                className="h-8 w-56 gap-1.5 rounded-full border-amber-500/40 text-amber-300"
+                                className="h-8 gap-1.5 rounded-full border-amber-500/40 text-amber-300"
                               >
                                 <Cpu className="h-3.5 w-3.5 shrink-0" /> Get a model
                               </Button>
@@ -6373,7 +6359,7 @@ export function MemoryChat({
                                     variant="outline"
                                     size="sm"
                                     onClick={() => setModelPickerOpen(true)}
-                                    className="h-8 w-56 max-w-[14rem] gap-1.5 rounded-full text-neutral-400"
+                                    className="h-8 max-w-[14rem] gap-1.5 rounded-full text-neutral-400"
                                   >
                                     <Cpu className="h-3.5 w-3.5 shrink-0" />
                                     <span className="truncate">{modelSummary.name}</span>
@@ -6614,10 +6600,7 @@ export function MemoryChat({
                             )}
                           </div>
 
-                          {/* Record, Stop and Send are three 32px buttons with gaps (6.75rem). The group keeps
-                              that width whichever of them is shown, so the toolbar beside it does not rewrap
-                              when a reply starts or ends. */}
-                          <div className={`flex min-w-[6.75rem] shrink-0 items-center justify-end gap-1.5 ${voiceMode ? 'mr-10' : ''}`}>
+                          <div className={`flex shrink-0 items-center gap-1.5 ${voiceMode ? 'mr-10' : ''}`}>
                             {!voiceMode && (
                               <Tooltip>
                                 <TooltipTrigger asChild>

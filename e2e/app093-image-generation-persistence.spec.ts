@@ -70,6 +70,14 @@ const enterChat = async (newChat = false): Promise<void> => {
     await page.getByRole('button', { name: 'New chat', exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible()
   }
+  // The primary rail stays expanded while the pointer rests where "Chat" was clicked, and its
+  // collapse moves the whole chat. Leave it first, as a travelling mouse does, or the next click
+  // is released after the composer has slid out from under it.
+  await page.locator('textarea').hover()
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveAttribute(
+    'aria-expanded',
+    'false'
+  )
 }
 
 const scopedImages = async (): Promise<{

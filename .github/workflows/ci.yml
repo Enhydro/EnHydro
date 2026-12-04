@@ -242,9 +242,9 @@ jobs:
 
   native-desktop:
     name: Native recording (${{ matrix.os }})
-    # The Linux leg runs on the repo variable LINUX_RUNNER_LABEL when it is set (for example a
-    # self-hosted runner's label); unset, it runs on GitHub's ubuntu-latest as before.
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.LINUX_RUNNER_LABEL || matrix.os }}
+    # The Windows leg runs on the larger runner The-Big-Boy. The Linux leg runs on the repo variable
+    # LINUX_RUNNER_LABEL when it is set; unset, it runs on GitHub's ubuntu-latest as before.
+    runs-on: ${{ matrix.os == 'windows-2022' && 'The-Big-Boy' || matrix.os == 'ubuntu-latest' && vars.LINUX_RUNNER_LABEL || matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

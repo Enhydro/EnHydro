@@ -426,8 +426,10 @@ jobs:
         with:
           name: e2e-coverage
           path: coverage-e2e
-      # c8 turns the worker's raw V8 output into an Istanbul report.
+      # c8 turns the worker's raw V8 output into an Istanbul report. A checkout without the worker
+      # skips its test, so there is no output to convert; with the worker, missing output still fails.
       - name: Convert native recording worker coverage
+        if: ${{ hashFiles('pro/main/meeting-recorder-preload.ts') != '' }}
         run: |
           mkdir -p coverage-native-raw
           cp coverage-reports/coverage-native-raw-*/* coverage-native-raw/
@@ -453,7 +455,10 @@ jobs:
               exit 1
             fi
           done
-          coarse="--coarse=coverage-native/coverage-final.json"
+          coarse=""
+          if [ -f coverage-native/coverage-final.json ]; then
+            coarse="--coarse=coverage-native/coverage-final.json"
+          fi
           if [ -f coverage-e2e/coverage-final.json ]; then
             coarse="$coarse --coarse=coverage-e2e/coverage-final.json"
           fi

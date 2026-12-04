@@ -74,6 +74,15 @@ describe('CONNECTOR_CATALOG', () => {
     }
   })
 
+  it('Context7 connects to its hosted endpoint without a sign-in or key', () => {
+    expect(CONNECTOR_CATALOG.find((e) => e.id === 'context7')).toMatchObject({
+      transport: 'http',
+      url: 'https://mcp.context7.com/mcp',
+      auth: 'none',
+      ready: true
+    })
+  })
+
   // The Gmail + Google Calendar connectors are enabled (`ready: true`) so a user
   // can actually run the OAuth flow — a preview/`ready:false` entry renders
   // "disabled · preview" and blocks Connect. The token that flow stores is what

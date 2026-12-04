@@ -1,17 +1,20 @@
 import { Trash } from '@phosphor-icons/react'
 import { Button } from '@renderer/components/ui/button'
 import type { AgentDraft, AgentSetup } from './agentDrafts'
+import { CUSTOM_JOB_ID, JOBS } from './jobs'
 import { FIELD_CLASS, PANEL_CLASS } from './styles'
 
 export function AgentFields({
   position,
   draft,
   onChange,
+  onPickJob,
   onRemove
 }: {
   position: number
   draft: AgentDraft
   onChange: (change: Partial<AgentSetup>) => void
+  onPickJob: (jobId: string) => void
   /** Absent when the run cannot do with fewer agents. */
   onRemove?: () => void
 }): React.JSX.Element {
@@ -20,6 +23,22 @@ export function AgentFields({
     <fieldset className={`space-y-2 p-3 ${PANEL_CLASS}`}>
       <legend className="px-1 text-xs text-neutral-400">Agent {position}</legend>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label htmlFor={`${id}-job`} className="space-y-1 text-xs text-neutral-300">
+          <span className="block">Job</span>
+          <select
+            id={`${id}-job`}
+            value={draft.jobId}
+            onChange={(event) => onPickJob(event.target.value)}
+            className={FIELD_CLASS}
+          >
+            {JOBS.map((job) => (
+              <option key={job.id} value={job.id}>
+                {job.title}
+              </option>
+            ))}
+            <option value={CUSTOM_JOB_ID}>Custom job…</option>
+          </select>
+        </label>
         <label htmlFor={`${id}-name`} className="space-y-1 text-xs text-neutral-300">
           <span className="block">Name</span>
           <input
@@ -31,17 +50,18 @@ export function AgentFields({
             className={FIELD_CLASS}
           />
         </label>
-        <label htmlFor={`${id}-role`} className="space-y-1 text-xs text-neutral-300">
-          <span className="block">Role</span>
-          <input
-            id={`${id}-role`}
-            type="text"
-            value={draft.role}
-            onChange={(event) => onChange({ role: event.target.value })}
-            className={FIELD_CLASS}
-          />
-        </label>
       </div>
+      <label htmlFor={`${id}-role`} className="block space-y-1 text-xs text-neutral-300">
+        <span className="block">Job description</span>
+        <input
+          id={`${id}-role`}
+          type="text"
+          value={draft.role}
+          onChange={(event) => onChange({ role: event.target.value })}
+          placeholder="What does this agent do?"
+          className={FIELD_CLASS}
+        />
+      </label>
       <label htmlFor={`${id}-instructions`} className="block space-y-1 text-xs text-neutral-300">
         <span className="block">Instructions</span>
         <textarea

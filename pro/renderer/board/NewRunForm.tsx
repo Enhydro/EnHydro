@@ -9,6 +9,7 @@ import {
   MAX_AGENTS,
   MIN_AGENTS,
   toAgentSetups,
+  withJob,
   type AgentDraft,
   type AgentSetup
 } from './agentDrafts'
@@ -117,6 +118,13 @@ export function NewRunForm({
           position={index + 1}
           draft={draft}
           onChange={(change) => changeDraft(draft.key, change)}
+          onPickJob={(jobId) =>
+            setDrafts((current) =>
+              current.map((other) =>
+                other.key === draft.key ? withJob(other, jobId, current) : other
+              )
+            )
+          }
           onRemove={
             drafts.length > MIN_AGENTS
               ? () => setDrafts(drafts.filter((other) => other.key !== draft.key))

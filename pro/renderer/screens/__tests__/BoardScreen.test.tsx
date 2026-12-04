@@ -135,6 +135,44 @@ describe('BoardScreen', () => {
     })
   })
 
+  it('offers ready-made jobs and a custom one the user writes', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    render(<BoardScreen />)
+
+    await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
+    const first = within(screen.getByRole('group', { name: 'Agent 1' }))
+    const second = within(screen.getByRole('group', { name: 'Agent 2' }))
+    expect(first.getAllByRole('option').length).toBe(21) // 20 ready-made jobs and Custom
+
+    await user.selectOptions(first.getByLabelText('Job'), 'Reviewer')
+    expect(first.getByLabelText('Name')).toHaveProperty('value', 'Reviewer-2')
+
+    await user.selectOptions(second.getByLabelText('Job'), 'Custom job…')
+    expect(second.getByLabelText('Job description')).toHaveProperty('value', '')
+    await user.type(second.getByLabelText('Name'), 'Librarian')
+    await user.type(second.getByLabelText('Job description'), 'Finds the sources')
+    await user.type(second.getByLabelText('Instructions'), 'Name where each claim comes from.')
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({
+        agents: [
+          expect.objectContaining({
+            name: 'Reviewer-2',
+            role: 'Checks proposals for gaps, risks and mistakes'
+          }),
+          {
+            name: 'Librarian',
+            role: 'Finds the sources',
+            instructions: 'Name where each claim comes from.'
+          }
+        ]
+      })
+    )
+  })
+
   it('does not start a run whose agents share a name, and allows at most four', async () => {
     const user = userEvent.setup()
     const { proInvoke } = installBoard()

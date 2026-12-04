@@ -1,11 +1,14 @@
 /** The agents being set up for a new run, and what makes them valid. */
 import { DEFAULT_RUN_LIMITS, type StartBoardInput } from '../../shared/board'
+import { CUSTOM_JOB_ID, findJob, JOBS } from './jobs'
 
 export type AgentSetup = StartBoardInput['agents'][number]
 
 export interface AgentDraft extends AgentSetup {
   /** Identifies the row while it is edited. */
   key: number
+  /** The ready-made job picked, or CUSTOM_JOB_ID. */
+  jobId: string
 }
 
 export const MIN_AGENTS = 2
@@ -13,24 +16,56 @@ export const MAX_AGENTS = DEFAULT_RUN_LIMITS.maxAgents
 
 const AGENT_NAME = /^[\w-]+$/
 
-export const DEFAULT_AGENT_DRAFTS: readonly AgentDraft[] = [
-  {
-    key: 1,
-    name: 'Planner',
-    role: 'Proposes an approach',
-    instructions: 'Break the goal into steps and propose the next one. Keep replies short.'
-  },
-  {
-    key: 2,
-    name: 'Reviewer',
-    role: 'Checks the proposal',
-    instructions: 'Point out gaps, risks and mistakes, and suggest a fix for each.'
+export const DEFAULT_AGENT_DRAFTS: readonly AgentDraft[] = JOBS.slice(0, MIN_AGENTS).map(
+  (job, index) => ({
+    key: index + 1,
+    jobId: job.id,
+    name: job.title,
+    role: job.description,
+    instructions: job.instructions
+  })
+)
+
+/** The job's title, numbered if another agent already has that name. */
+function freeName(title: string, others: readonly AgentDraft[]): string {
+  const taken = new Set(others.map((draft) => draft.name.trim().toLowerCase()))
+  let name = title
+  for (let number = 2; taken.has(name.toLowerCase()); number += 1) name = `${title}-${number}`
+  return name
+}
+
+/** A name the user did not type: empty, or one a job filled in. */
+const isFilledName = (name: string): boolean =>
+  name.trim() === '' || JOBS.some((job) => name === job.title || name.startsWith(`${job.title}-`))
+
+/**
+ * The draft after picking a job. A ready-made job fills in its description and instructions;
+ * "custom" clears them for the user to write. A name the user typed is kept.
+ */
+export function withJob(
+  draft: AgentDraft,
+  jobId: string,
+  drafts: readonly AgentDraft[]
+): AgentDraft {
+  const job = findJob(jobId)
+  const others = drafts.filter((other) => other.key !== draft.key)
+  const filled = isFilledName(draft.name)
+  if (!job) {
+    const name = filled ? '' : draft.name
+    return { ...draft, jobId: CUSTOM_JOB_ID, name, role: '', instructions: '' }
   }
-]
+  return {
+    ...draft,
+    jobId: job.id,
+    name: filled ? freeName(job.title, others) : draft.name,
+    role: job.description,
+    instructions: job.instructions
+  }
+}
 
 export function emptyAgentDraft(drafts: readonly AgentDraft[]): AgentDraft {
   const key = Math.max(0, ...drafts.map((draft) => draft.key)) + 1
-  return { key, name: '', role: '', instructions: '' }
+  return { key, jobId: CUSTOM_JOB_ID, name: '', role: '', instructions: '' }
 }
 
 /** Why these agents cannot start a run, or null when they can. */

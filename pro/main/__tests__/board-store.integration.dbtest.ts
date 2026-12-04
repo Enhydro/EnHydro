@@ -13,7 +13,9 @@ const newRun = {
   projectId: 'project',
   conversationId: null,
   goal: 'Compare two designs',
-  agents: [{ id: 'a', name: 'scout', model: null, role: 'scout', instructions: 'Look.' }],
+  agents: [
+    { id: 'a', name: 'scout', model: null, role: 'scout', instructions: 'Look.', tools: [] }
+  ],
   limits: DEFAULT_RUN_LIMITS
 }
 

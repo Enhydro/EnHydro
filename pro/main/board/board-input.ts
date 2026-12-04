@@ -28,6 +28,13 @@ export function flag(value: unknown, name: string): boolean {
   return value
 }
 
+/** An agent given no list has no tools. */
+function toolNames(value: unknown): string[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error('Agent tools must be a list.')
+  return [...new Set(value.map((name) => requiredText(name, 'A tool name')))]
+}
+
 function agent(value: unknown): BoardAgent {
   const fields = record(value, 'Each agent')
   return {
@@ -35,7 +42,8 @@ function agent(value: unknown): BoardAgent {
     name: string(fields.name, 'Agent name'),
     model: null,
     role: string(fields.role, 'Agent role'),
-    instructions: string(fields.instructions, 'Agent instructions')
+    instructions: string(fields.instructions, 'Agent instructions'),
+    tools: toolNames(fields.tools)
   }
 }
 

@@ -8,9 +8,19 @@ export interface BoardAgent {
   model: string | null
   role: string
   instructions: string
+  /** Names of the tools this agent may call. Empty unless the user ticked some. */
+  tools: string[]
 }
 
-export type BoardAuthorKind = 'user' | 'agent' | 'system'
+/** 'tool' is the record of a call an agent made. */
+export type BoardAuthorKind = 'user' | 'agent' | 'system' | 'tool'
+
+export interface BoardToolInfo {
+  name: string
+  title: string
+  needsApproval: boolean
+  leavesDevice: boolean
+}
 
 export interface NewBoardMessage {
   runId: string
@@ -43,10 +53,24 @@ export const DEFAULT_RUN_LIMITS: RunLimits = {
 }
 
 export type PauseReason =
-  'turn-limit' | 'needs-user' | 'repetition' | 'no-agent-available' | 'app-closed'
+  | 'turn-limit'
+  | 'needs-user'
+  | 'needs-approval'
+  | 'repetition'
+  | 'no-agent-available'
+  | 'app-closed'
+
+/** A tool call waiting for the user's decision. */
+export interface PendingApproval {
+  actionId: string
+  agentId: string
+  /** The tool and what it was given, as the board shows it. */
+  call: string
+}
 
 /** How a pass of the run loop ended. */
-export type RunOutcome = { state: 'paused'; reason: PauseReason } | { state: 'stopped' }
+export type RunOutcome =
+  { state: 'paused'; reason: PauseReason; pending?: PendingApproval } | { state: 'stopped' }
 
 export type RunState = 'running' | RunOutcome['state']
 
@@ -79,6 +103,8 @@ export const BOARD_CHANNELS = {
   stop: 'pro:board:stop',
   /** (runId, agentId, paused) => BoardSnapshot */
   setAgentPaused: 'pro:board:set-agent-paused',
+  /** () => BoardToolInfo[], the tools an agent can be given. */
+  tools: 'pro:board:tools',
   /** Event (runId): the run's messages or state changed. */
   changed: 'pro:board:changed'
 } as const
@@ -87,7 +113,7 @@ export interface StartBoardInput {
   goal: string
   /** Set for a Project board; null for a board that belongs to no project. */
   projectId: string | null
-  agents: Array<Pick<BoardAgent, 'name' | 'role' | 'instructions'>>
+  agents: Array<Pick<BoardAgent, 'name' | 'role' | 'instructions' | 'tools'>>
 }
 
 export interface BoardSnapshot {

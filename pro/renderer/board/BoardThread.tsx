@@ -6,6 +6,7 @@ import { PANEL_CLASS } from './styles'
 const TONE_CLASSES: Record<MessageTone, string> = {
   user: 'border-emerald-500/40 bg-emerald-500/10',
   agent: 'border-neutral-800 bg-neutral-950/70',
+  tool: 'border-neutral-800 bg-neutral-900/60 text-neutral-400',
   'failed-turn': 'border-red-500/40 bg-red-500/10',
   notice: 'border-dashed border-neutral-700'
 }
@@ -60,7 +61,13 @@ export function BoardThread({
                   {new Date(message.createdAt).toLocaleTimeString()}
                 </time>
               </header>
-              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-100">
+              <p
+                className={`mt-1 whitespace-pre-wrap break-words ${
+                  tone === 'tool'
+                    ? 'max-h-32 overflow-y-auto font-mono text-xs text-neutral-400'
+                    : 'text-sm text-neutral-100'
+                }`}
+              >
                 {message.text}
               </p>
             </article>

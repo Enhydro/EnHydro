@@ -4,6 +4,7 @@ import {
   BOARD_CHANNELS,
   type BoardRun,
   type BoardSnapshot,
+  type BoardToolInfo,
   type StartBoardInput
 } from '../../shared/board'
 
@@ -15,6 +16,7 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 
 export const boardApi = {
   list: (): Promise<BoardRun[]> => invoke(BOARD_CHANNELS.list),
+  tools: (): Promise<BoardToolInfo[]> => invoke(BOARD_CHANNELS.tools),
   get: (runId: string): Promise<BoardSnapshot | null> => invoke(BOARD_CHANNELS.get, runId),
   start: (input: StartBoardInput): Promise<BoardSnapshot> => invoke(BOARD_CHANNELS.start, input),
   post: (runId: string, text: string): Promise<BoardSnapshot> =>

@@ -22,7 +22,9 @@ export const DEFAULT_AGENT_DRAFTS: readonly AgentDraft[] = JOBS.slice(0, MIN_AGE
     jobId: job.id,
     name: job.title,
     role: job.description,
-    instructions: job.instructions
+    instructions: job.instructions,
+    // An agent has no tools until the user ticks them.
+    tools: []
   })
 )
 
@@ -65,7 +67,7 @@ export function withJob(
 
 export function emptyAgentDraft(drafts: readonly AgentDraft[]): AgentDraft {
   const key = Math.max(0, ...drafts.map((draft) => draft.key)) + 1
-  return { key, jobId: CUSTOM_JOB_ID, name: '', role: '', instructions: '' }
+  return { key, jobId: CUSTOM_JOB_ID, name: '', role: '', instructions: '', tools: [] }
 }
 
 /** Why these agents cannot start a run, or null when they can. */
@@ -81,9 +83,10 @@ export function agentDraftsProblem(drafts: readonly AgentDraft[]): string | null
 }
 
 export function toAgentSetups(drafts: readonly AgentDraft[]): AgentSetup[] {
-  return drafts.map(({ name, role, instructions }) => ({
+  return drafts.map(({ name, role, instructions, tools }) => ({
     name: name.trim(),
     role: role.trim(),
-    instructions: instructions.trim()
+    instructions: instructions.trim(),
+    tools
   }))
 }

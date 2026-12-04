@@ -22,6 +22,8 @@ function pauseExplanation(reason: PauseReason, run: BoardRun): string {
           ? 'Resume to let them continue.'
           : 'Post a reply or resume to continue.'
       }`
+    case 'needs-approval':
+      return 'An agent asked to change something. Approve or decline it in Actions > Approvals.'
     case 'repetition':
       return 'An agent repeated one of its earlier replies.'
     case 'no-agent-available':
@@ -37,7 +39,7 @@ export function runStatusDetail(run: BoardRun): string {
   return run.pauseReason ? pauseExplanation(run.pauseReason, run) : 'The run is paused.'
 }
 
-export type MessageTone = 'user' | 'agent' | 'failed-turn' | 'notice'
+export type MessageTone = 'user' | 'agent' | 'tool' | 'failed-turn' | 'notice'
 
 export function messageTone(message: BoardMessage): MessageTone {
   if (message.authorKind !== 'system') return message.authorKind
@@ -52,6 +54,8 @@ export function messageAuthor(message: BoardMessage, run: BoardRun): string {
       return 'You'
     case 'agent':
       return agentName
+    case 'tool':
+      return `Tool call by ${agentName}`
     case 'failed-turn':
       return `Failed turn: ${agentName}`
     case 'notice':

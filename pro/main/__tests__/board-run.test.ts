@@ -13,7 +13,8 @@ const agent = (name: string): BoardAgent => ({
   name,
   model: `${name}-model`,
   role: 'worker',
-  instructions: ''
+  instructions: '',
+  tools: []
 })
 const scout = agent('scout')
 const worker = agent('worker')

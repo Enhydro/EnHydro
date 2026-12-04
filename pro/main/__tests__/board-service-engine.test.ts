@@ -15,7 +15,8 @@ const agent = (name: string): BoardAgent => ({
   name,
   model: null,
   role: 'worker',
-  instructions: ''
+  instructions: '',
+  tools: []
 })
 const agents = ['scout', 'worker', 'guard'].map(agent)
 

@@ -27,6 +27,7 @@ export function registerBoardService(api: ProMainApi): void {
   const loops = createBoardLoops({
     store,
     llm: api.llm,
+    tools: api.agentTools,
     runtimeSignal: api.runtimeSignal,
     changed: broadcastChanged
   })
@@ -99,6 +100,15 @@ export function registerBoardService(api: ProMainApi): void {
 
   api.registerIpcHandler(BOARD_CHANNELS.list, () => store.listRuns())
 
+  api.registerIpcHandler(BOARD_CHANNELS.tools, async () =>
+    (await api.agentTools.list()).map(({ name, title, needsApproval, leavesDevice }) => ({
+      name,
+      title,
+      needsApproval,
+      leavesDevice
+    }))
+  )
+
   api.registerIpcHandler(BOARD_CHANNELS.get, (_event, runId: unknown) =>
     snapshot(requiredText(runId, 'The board id'))
   )
@@ -117,13 +127,17 @@ export function registerBoardService(api: ProMainApi): void {
       text,
       tokens: null
     })
-    if (run.state === 'paused') proceed(run)
+    // A post waits with the run while a call is waiting for approval.
+    if (run.state === 'paused' && !loops.awaitingApproval(run.id)) proceed(run)
     return snapshot(run.id)
   })
 
   api.registerIpcHandler(BOARD_CHANNELS.resume, (_event, runId: unknown) => {
     const run = openRun(runId)
     if (run.state === 'paused') {
+      if (loops.awaitingApproval(run.id)) {
+        throw new Error('Approve or decline the waiting action in Actions > Approvals first.')
+      }
       assertTurnsLeft(run)
       // Resuming is the user's go-ahead, and the only one a board without a post box has.
       if (reachedLimit(store.listMessages(run.id), run.limits) === 'needs-user') {

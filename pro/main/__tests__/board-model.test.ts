@@ -1,6 +1,7 @@
 /** What the board sends the model for one turn. */
 import { describe, expect, it, vi } from 'vitest'
 import { createBoardGenerate, type BoardLlm } from '../board/board-model'
+import type { BoardTools } from '../board/board-tools'
 import { DEFAULT_RUN_LIMITS, type BoardMessage, type BoardRun } from '../../shared/board'
 
 const planner = {
@@ -8,14 +9,16 @@ const planner = {
   name: 'Planner',
   model: null,
   role: 'Plans',
-  instructions: 'Propose the next step.'
+  instructions: 'Propose the next step.',
+  tools: []
 }
 const reviewer = {
   id: 'r',
   name: 'Reviewer',
   model: null,
   role: 'Reviews',
-  instructions: 'Find gaps.'
+  instructions: 'Find gaps.',
+  tools: []
 }
 const run: BoardRun = {
   id: 'run',
@@ -29,6 +32,13 @@ const run: BoardRun = {
   startedAt: 0,
   endedAt: null
 }
+const noTools: BoardTools = {
+  list: async () => [],
+  run: vi.fn(),
+  whenSettled: vi.fn(),
+  decline: vi.fn()
+}
+const streamChat = vi.fn<BoardLlm['streamChat']>()
 const post = (agentId: string, text: string): BoardMessage => ({
   id: text,
   runId: 'run',
@@ -48,13 +58,48 @@ async function prompt(
 ): Promise<{ system: string; board: string }> {
   const chatMessages = vi.fn<BoardLlm['chatMessages']>().mockResolvedValue('ok')
   const generate = createBoardGenerate(
-    { chatMessages, contextWindowReport: async () => window },
+    { chatMessages, streamChat, contextWindowReport: async () => window },
+    noTools,
     run
   )
-  await generate({ agent: reviewer, history, signal: new AbortController().signal })
+  await generate({
+    agent: reviewer,
+    history,
+    signal: new AbortController().signal,
+    record: () => {}
+  })
   const [system, board] = chatMessages.mock.calls[0]![0]
   return { system: String(system!.content), board: String(board!.content) }
 }
+
+describe('createBoardGenerate with tools', () => {
+  it('tells an agent to call its tools before doing its job, in the last message', async () => {
+    const asked = vi.fn<BoardLlm['streamChat']>(async () => ({
+      content: 'Done.',
+      toolCalls: [],
+      finishReason: null
+    }))
+    const calculating = { ...planner, tools: ['calculator'] }
+    const generate = createBoardGenerate(
+      {
+        chatMessages: vi.fn(),
+        streamChat: asked,
+        contextWindowReport: async () => ({ tokens: 8_000, remote: false, reported: true })
+      },
+      { ...noTools, list: async () => [] },
+      { ...run, agents: [calculating] }
+    )
+    await generate({
+      agent: calculating,
+      history: [],
+      signal: new AbortController().signal,
+      record: () => {}
+    })
+
+    const [, turn] = asked.mock.calls[0]![0] as { content: string }[]
+    expect(turn!.content).toContain('if the goal needs calculator, call it now. Then do your job')
+  })
+})
 
 describe('board prompt', () => {
   it("marks the agent's own posts and ends by restating its job", async () => {
@@ -74,11 +119,18 @@ describe('board prompt', () => {
     const generate = createBoardGenerate(
       {
         chatMessages,
+        streamChat,
         contextWindowReport: async () => ({ tokens: 8_000, remote: false, reported: true })
       },
+      noTools,
       { ...run, agents: [planner, bare] }
     )
-    await generate({ agent: bare, history: [], signal: new AbortController().signal })
+    await generate({
+      agent: bare,
+      history: [],
+      signal: new AbortController().signal,
+      record: () => {}
+    })
 
     expect(String(chatMessages.mock.calls[0]![0][1]!.content)).toContain('Do your job now: Reviews')
   })

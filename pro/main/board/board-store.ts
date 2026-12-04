@@ -28,6 +28,9 @@ export interface BoardStore {
   listMessages(runId: string): BoardMessage[]
 }
 
+/** An agent as stored: runs saved before agents had tools have none. */
+type StoredAgent = Omit<BoardRun['agents'][number], 'tools'> & { tools?: string[] }
+
 interface RunRow {
   id: string
   project_id: string | null
@@ -94,7 +97,10 @@ function toRun(row: RunRow): BoardRun {
     projectId: row.project_id,
     conversationId: row.conversation_id,
     goal: row.goal,
-    agents: JSON.parse(row.agents_json) as BoardRun['agents'],
+    agents: (JSON.parse(row.agents_json) as StoredAgent[]).map((agent) => ({
+      ...agent,
+      tools: agent.tools ?? []
+    })),
     limits: JSON.parse(row.limits_json) as BoardRun['limits'],
     state: row.state,
     pauseReason: row.pause_reason,

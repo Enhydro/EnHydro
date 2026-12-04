@@ -20,6 +20,50 @@ vi.mock('electron', () => ({
 
 type Chat = ProMainApi['llm']['chatMessages']
 type Handler = (event: unknown, ...args: unknown[]) => unknown
+type Tools = ProMainApi['agentTools']
+type Stream = ProMainApi['llm']['streamChat']
+
+const deleteTool = {
+  name: 'mcp__1__delete_page',
+  title: 'Docs: delete_page',
+  description: 'Delete a page',
+  needsApproval: true,
+  leavesDevice: true,
+  schema: { type: 'function', function: { name: 'mcp__1__delete_page' } }
+}
+
+/** A change that waits until the test decides it. */
+function approvalTools(): Tools & { decide: (text: string) => void } {
+  let decide: (text: string) => void = () => {}
+  return {
+    decide: (text) => decide(text),
+    list: async () => [deleteTool],
+    run: vi.fn<Tools['run']>(async () => ({
+      status: 'awaiting-approval',
+      actionId: 'action-1',
+      text: 'Waiting for your approval.'
+    })),
+    whenSettled: () =>
+      new Promise((resolve) => {
+        decide = (text) => resolve({ status: 'completed', text })
+      }),
+    decline: vi.fn<Tools['decline']>()
+  }
+}
+
+/** Asks for the delete tool on the first round of the run, then only talks. */
+function askingToDelete(): Stream {
+  let asked = false
+  return async () => {
+    const toolCalls = asked ? [] : [{ id: 'c1', name: deleteTool.name, arguments: '{"id":3}' }]
+    asked = true
+    return {
+      content: toolCalls.length ? '' : `done ${(replyNumber += 1)}`,
+      toolCalls,
+      finishReason: null
+    }
+  }
+}
 
 let replyNumber = 0
 const distinctReply: Chat = async () => `reply ${(replyNumber += 1)}`
@@ -37,7 +81,11 @@ interface Harness {
   shutdown: () => Promise<void>
 }
 
-function service(reply: Chat = distinctReply, db = new Database(':memory:')): Harness {
+function service(
+  reply: Chat = distinctReply,
+  db = new Database(':memory:'),
+  extra: { tools?: Tools; stream?: Stream } = {}
+): Harness {
   const handlers = new Map<string, Handler>()
   const chat = vi.fn<Chat>(reply)
   const runtime = new AbortController()
@@ -48,8 +96,10 @@ function service(reply: Chat = distinctReply, db = new Database(':memory:')): Ha
     runMigration: (sql: string) => void db.exec(sql),
     llm: {
       chatMessages: chat,
+      streamChat: extra.stream,
       contextWindowReport: async () => ({ tokens: 8_000, remote: false, reported: true })
     },
+    agentTools: extra.tools,
     registerIpcHandler: (channel: string, handler: Handler) => void handlers.set(channel, handler),
     registerShutdownOwner: (_name: string, shutdown: () => void | Promise<void>) => {
       owner = shutdown
@@ -247,7 +297,7 @@ describe('board service', () => {
       projectId: null,
       conversationId: null,
       goal: 'Left running',
-      agents: [{ id: 'a', name: 'scout', model: null, role: '', instructions: '' }],
+      agents: [{ id: 'a', name: 'scout', model: null, role: '', instructions: '', tools: [] }],
       limits: DEFAULT_RUN_LIMITS
     })
 
@@ -260,6 +310,41 @@ describe('board service', () => {
     expect(harness.invoke(BOARD_CHANNELS.resume, interrupted.id).run.state).toBe('running')
     await generating(harness, interrupted.id)
     await harness.shutdown()
+  })
+
+  const toolBoard = {
+    ...newBoard,
+    agents: [{ ...newBoard.agents[0]!, tools: [deleteTool.name] }]
+  }
+
+  it('waits for approval, then posts the result and carries on', async () => {
+    const tools = approvalTools()
+    const harness = service(distinctReply, undefined, { tools, stream: askingToDelete() })
+    const { run } = harness.invoke(BOARD_CHANNELS.start, toolBoard)
+
+    const held = await settled(harness, run.id)
+    expect(held.run.pauseReason).toBe('needs-approval')
+    expect(held.messages).toMatchObject([{ authorKind: 'tool' }])
+    expect(() => harness.invoke(BOARD_CHANNELS.resume, run.id)).toThrow('Approve or decline')
+
+    tools.decide('Page deleted.')
+    await vi.waitFor(() =>
+      expect(harness.invoke(BOARD_CHANNELS.get, run.id).messages[1]).toMatchObject({
+        authorKind: 'tool',
+        text: 'Docs: delete_page {"id":3}\nPage deleted.'
+      })
+    )
+    await settled(harness, run.id)
+  })
+
+  it('declines the waiting change when the run is stopped', async () => {
+    const tools = approvalTools()
+    const harness = service(distinctReply, undefined, { tools, stream: askingToDelete() })
+    const { run } = harness.invoke(BOARD_CHANNELS.start, toolBoard)
+    await settled(harness, run.id)
+
+    harness.invoke(BOARD_CHANNELS.stop, run.id)
+    expect(tools.decline).toHaveBeenCalledWith('action-1', 'The board run was stopped.')
   })
 
   it('rejects bad input with a clear message', () => {

@@ -2,9 +2,10 @@
 import { Mutex } from 'async-mutex'
 import { runExclusiveAbortable } from '@offgrid/core/main/llm/abortable-exclusive'
 import { CHAT_JOB, modalityQueue } from '@offgrid/core/main/modality-queue/queue'
-import type { BoardMessage, BoardRun, NewBoardMessage } from '../../shared/board'
+import type { BoardMessage, BoardRun, NewBoardMessage, PendingApproval } from '../../shared/board'
 import { createBoardGenerate, type BoardLlm } from './board-model'
 import { runBoard, type BoardPorts } from './board-run'
+import type { BoardTools } from './board-tools'
 import type { BoardStore } from './board-store'
 
 const BOARD_JOB = Object.freeze({ ...CHAT_JOB, label: 'agent board' })
@@ -20,6 +21,7 @@ interface ActiveLoop {
 export interface BoardLoopDependencies {
   store: BoardStore
   llm: BoardLlm
+  tools: BoardTools
   runtimeSignal: AbortSignal
   /** The run's messages or state changed. */
   changed(runId: string): void
@@ -29,15 +31,19 @@ export interface BoardLoops {
   append(message: NewBoardMessage): BoardMessage
   /** Runs agent turns for a run marked running; does nothing if its loop is already going. */
   start(run: BoardRun): void
-  /** Halts generation. The caller records why. */
+  /** Halts generation and refuses a waiting call. The caller records why. */
   abort(runId: string): void
+  /** Whether a call of this run is still waiting for the user's decision. */
+  awaitingApproval(runId: string): boolean
   generatingAgentId(runId: string): string | null
   /** Halts every loop and leaves its run paused, as the app closing does. */
   shutdown(): Promise<void>
 }
 
 export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoops {
-  const { store, llm, runtimeSignal, changed } = dependencies
+  const { store, llm, tools, runtimeSignal, changed } = dependencies
+  /** The call each run is waiting on, by run id. */
+  const waiting = new Map<string, string>()
   const active = new Map<string, ActiveLoop>()
   const modelLock = new Mutex()
 
@@ -48,7 +54,7 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
   }
 
   const ports = (run: BoardRun, loop: ActiveLoop): BoardPorts => {
-    const generate = createBoardGenerate(llm, run)
+    const generate = createBoardGenerate(llm, tools, run)
     const setGenerating = (agentId: string | null): void => {
       loop.generatingAgentId = agentId
       changed(run.id)
@@ -90,6 +96,33 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
     store.setOutcome(runId, { state: 'paused', reason: 'needs-user' })
   }
 
+  /** Puts the decision's result on the board and carries on. */
+  const awaitApproval = (run: BoardRun, pending: PendingApproval): void => {
+    waiting.set(run.id, pending.actionId)
+    const settle = async (): Promise<void> => {
+      const result = await tools.whenSettled(pending.actionId)
+      if (waiting.get(run.id) !== pending.actionId || runtimeSignal.aborted) return
+      waiting.delete(run.id)
+      if (!result) return
+      append({
+        runId: run.id,
+        authorKind: 'tool',
+        agentId: pending.agentId,
+        model: null,
+        replyTo: null,
+        mentions: [],
+        text: `${pending.call}\n${result.text}`,
+        tokens: null
+      })
+      const current = store.getRun(run.id)
+      if (current?.pauseReason !== 'needs-approval') return
+      store.markRunning(run.id)
+      start({ ...current, state: 'running', pauseReason: null })
+      changed(run.id)
+    }
+    settle().catch((error) => console.error(`[board] run ${run.id} lost an approval`, error))
+  }
+
   const drive = async (run: BoardRun, loop: ActiveLoop): Promise<void> => {
     const signal = AbortSignal.any([loop.stop.signal, runtimeSignal])
     try {
@@ -103,7 +136,10 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
         replyTimeoutMs: REPLY_TIMEOUT_MS
       })
       // Whoever aborted the loop has already recorded the run's state.
-      if (!signal.aborted) store.setOutcome(run.id, outcome)
+      if (!signal.aborted) {
+        store.setOutcome(run.id, outcome)
+        if (outcome.state === 'paused' && outcome.pending) awaitApproval(run, outcome.pending)
+      }
     } catch (error) {
       if (!signal.aborted) recordFailure(run.id, error)
     } finally {
@@ -112,22 +148,29 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
     }
   }
 
+  function start(run: BoardRun): void {
+    if (active.has(run.id) || runtimeSignal.aborted) return
+    const loop: ActiveLoop = {
+      stop: new AbortController(),
+      generatingAgentId: null,
+      done: Promise.resolve()
+    }
+    active.set(run.id, loop)
+    loop.done = drive(run, loop).catch((error) => {
+      console.error(`[board] run ${run.id} could not record its state`, error)
+    })
+  }
+
   return {
     append,
-    start(run) {
-      if (active.has(run.id) || runtimeSignal.aborted) return
-      const loop: ActiveLoop = {
-        stop: new AbortController(),
-        generatingAgentId: null,
-        done: Promise.resolve()
-      }
-      active.set(run.id, loop)
-      loop.done = drive(run, loop).catch((error) => {
-        console.error(`[board] run ${run.id} could not record its state`, error)
-      })
-    },
+    start,
+    awaitingApproval: (runId) => waiting.has(runId),
     abort(runId) {
       active.get(runId)?.stop.abort()
+      const actionId = waiting.get(runId)
+      if (!actionId) return
+      waiting.delete(runId)
+      tools.decline(actionId, 'The board run was stopped.')
     },
     generatingAgentId(runId) {
       const loop = active.get(runId)

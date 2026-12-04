@@ -6,6 +6,7 @@ import type {
   BoardAgent,
   BoardMessage,
   NewBoardMessage,
+  PendingApproval,
   RunLimits,
   RunOutcome
 } from '../../shared/board'
@@ -13,6 +14,8 @@ import type {
 export interface AgentReply {
   text: string
   tokens: number | null
+  /** The turn stopped at a call that waits for the user. */
+  pending?: PendingApproval
 }
 
 export interface BoardPorts {
@@ -21,6 +24,8 @@ export interface BoardPorts {
     agent: BoardAgent
     history: readonly BoardMessage[]
     signal: AbortSignal
+    /** Puts what a tool call did on the board, as it happens. */
+    record(text: string): void
   }): Promise<AgentReply>
   /** Read before every turn, so the user can pause an agent mid-run. */
   isAgentPaused(agentId: string): boolean
@@ -120,8 +125,9 @@ export function reachedLimit(
   history: readonly BoardMessage[],
   limits: RunLimits
 ): 'turn-limit' | 'needs-user' | null {
+  // A tool call is part of its agent's turn, not a turn of its own.
   const agentTurns = (messages: readonly BoardMessage[]): number =>
-    messages.filter((message) => message.agentId !== null).length
+    messages.filter((message) => message.agentId !== null && message.authorKind !== 'tool').length
   if (agentTurns(history) >= limits.maxTurns) return 'turn-limit'
   // A user post, or a board notice such as the user's resume, starts the count again.
   const sinceUser = history.slice(history.findLastIndex((message) => message.agentId === null) + 1)
@@ -143,12 +149,20 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 async function replyWithRetry(
   request: BoardRunRequest,
   agent: BoardAgent,
-  history: readonly BoardMessage[]
+  history: readonly BoardMessage[],
+  record: (text: string) => void
 ): Promise<AgentReply | { failure: string }> {
   const generate = async (): Promise<AgentReply> => {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.replyTimeoutMs)])
-    const reply = await unlessAborted(request.ports.generate({ agent, history, signal }), signal)
-    if (!reply.text.trim()) throw new Error('The model returned an empty reply.')
+    // Nothing from an abandoned attempt reaches the board.
+    const recordWhileLive = (text: string): void => {
+      if (!signal.aborted) record(text)
+    }
+    const reply = await unlessAborted(
+      request.ports.generate({ agent, history, signal, record: recordWhileLive }),
+      signal
+    )
+    if (!reply.pending && !reply.text.trim()) throw new Error('The model returned an empty reply.')
     return reply
   }
   let failure = ''
@@ -181,7 +195,21 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     const agent = nextSpeaker(agents, history, (id) => ports.isAgentPaused(id))
     if (!agent) return { state: 'paused', reason: 'no-agent-available' }
 
-    const reply = await replyWithRetry(request, agent, history)
+    const record = (text: string): void => {
+      appended.push(
+        ports.append({
+          runId,
+          authorKind: 'tool',
+          agentId: agent.id,
+          model: agent.model,
+          replyTo: null,
+          mentions: [],
+          text,
+          tokens: null
+        })
+      )
+    }
+    const reply = await replyWithRetry(request, agent, history, record)
     // A reply that lands after stop is dropped; the messages already saved stay.
     if (stopRequested(signal)) break
 
@@ -191,18 +219,24 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     const userPosted = board()
       .slice(history.length)
       .some((message) => message.authorKind === 'user')
-    appended.push(
-      ports.append({
-        runId,
-        authorKind: failed ? 'system' : 'agent',
-        agentId: agent.id,
-        model: agent.model,
-        replyTo: history.at(-1)?.id ?? null,
-        mentions: failed ? [] : mentionedAgentIds(reply.text, agents),
-        text: failed ? `${agent.name}'s turn failed: ${reply.failure}` : reply.text,
-        tokens: failed ? null : reply.tokens
-      })
-    )
+    // A turn that stopped for approval may have said nothing yet.
+    if (failed || reply.text.trim()) {
+      appended.push(
+        ports.append({
+          runId,
+          authorKind: failed ? 'system' : 'agent',
+          agentId: agent.id,
+          model: agent.model,
+          replyTo: history.at(-1)?.id ?? null,
+          mentions: failed ? [] : mentionedAgentIds(reply.text, agents),
+          text: failed ? `${agent.name}'s turn failed: ${reply.failure}` : reply.text,
+          tokens: failed ? null : reply.tokens
+        })
+      )
+    }
+    if (!failed && reply.pending) {
+      return { state: 'paused', reason: 'needs-approval', pending: reply.pending }
+    }
     if (repeated && !userPosted) return { state: 'paused', reason: 'repetition' }
   }
   return { state: 'stopped' }

@@ -1,18 +1,22 @@
 import { Trash } from '@phosphor-icons/react'
 import { Button } from '@renderer/components/ui/button'
+import type { BoardToolInfo } from '../../shared/board'
 import type { AgentDraft, AgentSetup } from './agentDrafts'
 import { CUSTOM_JOB_ID, JOBS } from './jobs'
+import { ToolPicker } from './ToolPicker'
 import { FIELD_CLASS, PANEL_CLASS } from './styles'
 
 export function AgentFields({
   position,
   draft,
+  tools,
   onChange,
   onPickJob,
   onRemove
 }: {
   position: number
   draft: AgentDraft
+  tools: readonly BoardToolInfo[]
   onChange: (change: Partial<AgentSetup>) => void
   onPickJob: (jobId: string) => void
   /** Absent when the run cannot do with fewer agents. */
@@ -72,6 +76,11 @@ export function AgentFields({
           className={`resize-y ${FIELD_CLASS}`}
         />
       </label>
+      <ToolPicker
+        tools={tools}
+        picked={draft.tools}
+        onChange={(picked) => onChange({ tools: picked })}
+      />
       {onRemove ? (
         <Button
           type="button"

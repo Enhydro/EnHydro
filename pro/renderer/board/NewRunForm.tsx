@@ -18,6 +18,7 @@ import { boardApi, boardErrorMessage } from './boardApi'
 import { BoardError } from './BoardError'
 import { FIELD_CLASS } from './styles'
 import type { ProjectOption } from './useProjects'
+import { useBoardTools } from './useBoardTools'
 
 export function NewRunForm({
   projects,
@@ -35,6 +36,7 @@ export function NewRunForm({
   const [drafts, setDrafts] = useState<readonly AgentDraft[]>(DEFAULT_AGENT_DRAFTS)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { tools, error: toolsError } = useBoardTools()
 
   const changeDraft = (key: number, change: Partial<AgentSetup>): void =>
     setDrafts((current) =>
@@ -117,6 +119,7 @@ export function NewRunForm({
           key={draft.key}
           position={index + 1}
           draft={draft}
+          tools={tools}
           onChange={(change) => changeDraft(draft.key, change)}
           onPickJob={(jobId) =>
             setDrafts((current) =>
@@ -133,6 +136,7 @@ export function NewRunForm({
         />
       ))}
 
+      {toolsError ? <BoardError message={`Could not list tools. ${toolsError}`} /> : null}
       {error ? <BoardError message={error} /> : null}
 
       <div className="flex flex-wrap gap-2">

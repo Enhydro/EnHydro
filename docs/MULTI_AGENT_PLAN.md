@@ -21,9 +21,10 @@ Each phase ends with something a user can try, with tests.
 
 1. **Message board.**
    - 1a. Run engine and storage in `pro/main/board` (done).
-   - 1b. Model adapter, IPC and run lifecycle: start, stop, pause an agent, reopen paused.
-   - 1c. Board screen: Chat boards (view only, stop outside the thread) and Project boards (post, mention, pin).
-2. **Tools and skills per agent.** Per-agent allowlist (empty by default), read-only runs on its own,
+   - 1b. Model adapter, IPC and run lifecycle: start, stop, pause an agent, reopen paused (done).
+   - 1c. Board screen: Chat boards (view only, stop outside the thread) and Project boards (post, mention, pin) (done, except pin).
+2. **Tools and skills per agent.** Tools done (`superpowers/specs/2026-12-04-agent-tools-design.md`);
+   skills and one writer per file still to do. Per-agent allowlist (empty by default), read-only runs on its own,
    writes go to the existing approval gate, every call recorded on the board, one writer per file.
    Required test: an agent cannot call a tool outside its list.
 3. **Several models.** Shared first, then Small team, Relay and Mixed, with a free-memory check that

@@ -8,6 +8,7 @@ import {
   type BoardMessage,
   type BoardRun,
   type BoardSnapshot,
+  type BoardToolInfo,
   type StartBoardInput
 } from '../../../shared/board'
 import { BoardScreen } from '../BoardScreen'
@@ -19,8 +20,8 @@ function boardRun(overrides: Partial<BoardRun> = {}): BoardRun {
     conversationId: null,
     goal: 'Plan the launch',
     agents: [
-      { id: 'a1', name: 'Planner', model: null, role: 'Plans', instructions: '' },
-      { id: 'a2', name: 'Reviewer', model: null, role: 'Reviews', instructions: '' }
+      { id: 'a1', name: 'Planner', model: null, role: 'Plans', instructions: '', tools: [] },
+      { id: 'a2', name: 'Reviewer', model: null, role: 'Reviews', instructions: '', tools: [] }
     ],
     limits: DEFAULT_RUN_LIMITS,
     state: 'running',
@@ -61,6 +62,16 @@ interface FakeBoard {
   change: (next: BoardSnapshot) => void
 }
 
+const TOOLS: BoardToolInfo[] = [
+  { name: 'calculator', title: 'Calculator', needsApproval: false, leavesDevice: false },
+  {
+    name: 'mcp__1__delete_page',
+    title: 'Docs: delete_page',
+    needsApproval: true,
+    leavesDevice: true
+  }
+]
+
 /** The preload boundary: the board's IPC channels answered from memory. */
 function installBoard(initial: BoardSnapshot | null = null): FakeBoard {
   const board = { snapshot: initial }
@@ -71,6 +82,8 @@ function installBoard(initial: BoardSnapshot | null = null): FakeBoard {
   }
   const proInvoke = vi.fn(async (channel: string, ...args: unknown[]): Promise<unknown> => {
     switch (channel) {
+      case BOARD_CHANNELS.tools:
+        return TOOLS
       case BOARD_CHANNELS.list:
         return board.snapshot ? [board.snapshot.run] : []
       case BOARD_CHANNELS.get:
@@ -166,8 +179,33 @@ describe('BoardScreen', () => {
           {
             name: 'Librarian',
             role: 'Finds the sources',
-            instructions: 'Name where each claim comes from.'
+            instructions: 'Name where each claim comes from.',
+            tools: []
           }
+        ]
+      })
+    )
+  })
+
+  it('gives an agent only the tools the user ticks, and says what each one risks', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    render(<BoardScreen />)
+
+    await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
+    const first = within(screen.getByRole('group', { name: 'Agent 1' }))
+    await user.click(await first.findByText('Tools (none)'))
+    expect(first.getByText('needs your approval, sends text off this computer')).toBeTruthy()
+    await user.click(first.getByRole('checkbox', { name: /Calculator/ }))
+    expect(first.getByText('Tools (1)')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({
+        agents: [
+          expect.objectContaining({ name: 'Planner', tools: ['calculator'] }),
+          expect.objectContaining({ name: 'Reviewer', tools: [] })
         ]
       })
     )

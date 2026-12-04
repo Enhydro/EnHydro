@@ -1,6 +1,5 @@
 import crypto from 'node:crypto'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
-import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
 import { isGodPersonalityId } from '../../shared/god-personalities'
 import { startGodRoutineScheduler } from './god-routine-scheduler'
@@ -24,7 +23,7 @@ export function registerGodService(api: ProMainApi): void {
 
   api.registerIpcHandler('god:settings:get', () => getSettings())
 
-  api.registerIpcHandler('god:settings:set', (_e, patch: Partial<GodSettings>) => {
+  api.registerIpcHandler('god:settings:set', (_e, patch?: Partial<GodSettings> | null) => {
     const next = getSettings()
     if (typeof patch?.name === 'string') next.name = patch.name.trim() || DEFAULT_GOD_SETTINGS.name
     if (isGodPersonalityId(patch?.personality)) next.personality = patch.personality
@@ -35,7 +34,7 @@ export function registerGodService(api: ProMainApi): void {
     if (typeof patch?.wakeWord === 'string') next.wakeWord = patch.wakeWord
     if (typeof patch?.proactiveEnabled === 'boolean') next.proactiveEnabled = patch.proactiveEnabled
     if (typeof patch?.morningBriefTime === 'string') next.morningBriefTime = patch.morningBriefTime
-    if (Number.isFinite(patch?.meetingPrepMinutes) && patch.meetingPrepMinutes !== undefined) {
+    if (Number.isFinite(patch?.meetingPrepMinutes) && patch?.meetingPrepMinutes !== undefined) {
       next.meetingPrepMinutes = patch.meetingPrepMinutes
     }
     setProKv(api, GOD_SETTINGS_KEY, next)
@@ -44,7 +43,7 @@ export function registerGodService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'god:settings:customize',
-    (_e, id: unknown, input: { name?: unknown; notes?: unknown }) => {
+    (_e, id: unknown, input?: { name?: unknown; notes?: unknown } | null) => {
       if (
         !isGodPersonalityId(id) ||
         typeof input?.notes !== 'string' ||
@@ -64,7 +63,7 @@ export function registerGodService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'god:routines:add',
-    (_e, input: { name?: string; prompt?: string; schedule?: string; daily?: boolean }) => {
+    (_e, input?: { name?: string; prompt?: string; schedule?: string; daily?: boolean } | null) => {
       const name = String(input?.name ?? '').trim()
       const prompt = String(input?.prompt ?? '').trim()
       if (!name || name.length > 100 || !prompt || prompt.length > 8000) return null
@@ -76,7 +75,7 @@ export function registerGodService(api: ProMainApi): void {
         prompt,
         schedule,
         enabled: true,
-        daily: input.daily === true,
+        daily: input?.daily === true,
         lastRunAt: null
       }
       const next = [...getRoutines(), routine]
@@ -87,12 +86,12 @@ export function registerGodService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'god:routines:set-schedule',
-    (_e, input: { id?: string; daily?: boolean; schedule?: string }) => {
+    (_e, input?: { id?: string; daily?: boolean; schedule?: string } | null) => {
       const current = getRoutines()
       const routine = current.find(({ id }) => id === input?.id)
       if (
         !routine ||
-        typeof input.daily !== 'boolean' ||
+        typeof input?.daily !== 'boolean' ||
         typeof input.schedule !== 'string' ||
         !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.schedule)
       )
@@ -119,11 +118,6 @@ export function registerGodService(api: ProMainApi): void {
     const next = routines.map((r) => (r.id === target ? { ...r, lastRunAt: now } : r))
     storeRoutines(next)
     return { ok: true, routine: { ...found, lastRunAt: now } }
-  })
-
-  api.registerHook(HOOKS.extensionChatRequest, async (request: unknown) => {
-    if (!request || typeof request !== 'object') return { ok: false, error: 'Invalid chat request' }
-    return { ok: true, handled: true }
   })
 
   startGodRoutineScheduler(api, getSettings, getRoutines, storeRoutines)

@@ -26,7 +26,14 @@ function initializeUserData(): void {
   }
 
   const appData = app.getPath('appData')
-  const production = join(appData, 'Off Grid AI Desktop')
+  // A profile created under the product's earlier name stays where it is: its database holds
+  // absolute paths into that folder. Only an install without one gets the current name.
+  const profileDir = (suffix = ''): string => {
+    const current = join(appData, `EnHydro Desktop${suffix}`)
+    const earlier = join(appData, `Off Grid AI Desktop${suffix}`)
+    return !fs.existsSync(current) && fs.existsSync(earlier) ? earlier : current
+  }
+  const production = profileDir()
   // Moves an old profile's file or folder into the real profile, once, never over one already there.
   // The real profile is created only when something moves into it, so a dev build leaves it alone.
   const move = (fromDir: string, name: string): void => {
@@ -48,7 +55,7 @@ function initializeUserData(): void {
   // Dev builds keep their own database, secrets and settings, so testing never touches the
   // real profile (passwords, meetings, notes). Models are shared: no second multi-GB download.
   if (!app.isPackaged) {
-    const dev = join(appData, 'Off Grid AI Desktop Dev')
+    const dev = profileDir(' Dev')
     fs.mkdirSync(dev, { recursive: true })
     app.setPath('userData', dev)
     configureRuntime({

@@ -65,7 +65,7 @@ describe('<MemoryChat/> microphone permission recovery', () => {
     await user.click(await screen.findByRole('button', { name: 'Record voice' }))
 
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Microphone access is off. Allow Off Grid AI Desktop in System Settings, then try again.'
+      'Microphone access is off. Allow EnHydro Desktop in System Settings, then try again.'
     )
     await user.click(screen.getByRole('button', { name: 'Open System Settings' }))
     expect(openMicrophoneSettings).toHaveBeenCalledOnce()

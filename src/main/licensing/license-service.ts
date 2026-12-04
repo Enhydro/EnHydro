@@ -31,17 +31,17 @@ export interface ProLicensedDevice {
  * this product-level interface for gating and the existing activation UI.
  */
 export interface ProEntitlementProvider {
-  initialize(): void
-  refreshCachedState(): void
-  revalidate(reason: PersonalMeshReconciliationReason): Promise<void>
+  initialize?(): void
+  refreshCachedState?(): void
+  revalidate?(reason: PersonalMeshReconciliationReason): Promise<void>
   isEntitled(): boolean
   getInfo(): ProLicenseInfo
   activate(rawCredential: string): Promise<ActivateResult>
   listDevices(): Promise<ProLicensedDevice[]>
   deactivateDevice(deviceId: string): Promise<boolean>
   resetCurrentDevice(): Promise<boolean>
-  clear(): void
-  setChangeNotifier(notifier: (info: ProLicenseInfo) => void): void
+  clear?(): void
+  setChangeNotifier?(notifier: (info: ProLicenseInfo) => void): void
 }
 
 const EMPTY_INFO: ProLicenseInfo = {
@@ -56,7 +56,7 @@ let pendingNotifier: ((info: ProLicenseInfo) => void) | undefined
 
 export function registerProEntitlementProvider(next: ProEntitlementProvider): () => void {
   provider = next
-  if (pendingNotifier) next.setChangeNotifier(pendingNotifier)
+  if (pendingNotifier) next.setChangeNotifier?.(pendingNotifier)
   return () => {
     if (provider === next) provider = undefined
   }
@@ -71,26 +71,21 @@ export function registerBundledProEntitlement(): () => void {
     verifiedAt: Date.now()
   }
   return registerProEntitlementProvider({
-    initialize() {},
-    refreshCachedState() {},
-    async revalidate() {},
     isEntitled: () => true,
     getInfo: () => ({ ...included }),
     activate: async () => ({ ok: true }),
     listDevices: async () => [],
     deactivateDevice: async () => false,
-    resetCurrentDevice: async () => false,
-    clear() {},
-    setChangeNotifier() {}
+    resetCurrentDevice: async () => false
   })
 }
 
 export function initLicensing(): void {
-  provider?.initialize()
+  provider?.initialize?.()
 }
 
 export function refreshCachedProEntitlement(): void {
-  provider?.refreshCachedState()
+  provider?.refreshCachedState?.()
 }
 
 // Launch, interval and window-focus triggers can fire together. One check runs at a time, and a
@@ -99,7 +94,7 @@ let inflightRevalidation: { provider: ProEntitlementProvider; promise: Promise<v
 
 export function revalidateProEntitlement(reason: PersonalMeshReconciliationReason): Promise<void> {
   const current = provider
-  if (!current) return Promise.resolve()
+  if (!current?.revalidate) return Promise.resolve()
   if (inflightRevalidation?.provider === current) return inflightRevalidation.promise
   const entry = {
     provider: current,
@@ -147,10 +142,10 @@ export function resetProCurrentDevice(): Promise<boolean> {
 }
 
 export function clearPro(): void {
-  provider?.clear()
+  provider?.clear?.()
 }
 
 export function setLicenseChangeNotifier(notifier: (info: ProLicenseInfo) => void): void {
   pendingNotifier = notifier
-  provider?.setChangeNotifier(notifier)
+  provider?.setChangeNotifier?.(notifier)
 }

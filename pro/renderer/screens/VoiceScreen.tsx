@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { Copy, Trash, UploadSimple, Waveform } from '@phosphor-icons/react'
 import { PageShell } from '@renderer/components/PageShell'
@@ -64,7 +65,7 @@ export function VoiceScreen(): React.JSX.Element {
       let status: 'done' | 'error' = 'done'
       let error: string | null = null
       try {
-        const res = (await window.api.transcribeAudio?.(
+        const res = (await availableDesktopApi().transcribeAudio?.(
           buf,
           ext,
           `voice-file-${Date.now()}`
@@ -190,7 +191,7 @@ export function VoiceScreen(): React.JSX.Element {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => void window.api.writeClipboardText?.(rec.transcript)}
+                        onClick={() => void availableDesktopApi().writeClipboardText?.(rec.transcript)}
                       >
                         <Copy className="h-3.5 w-3.5" />
                         Copy

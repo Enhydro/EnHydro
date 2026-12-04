@@ -105,7 +105,7 @@ export const FEATURE_PARTS: Array<FeaturePart & { feature: string }> = FEATURES.
   (f.parts ?? []).map((p) => ({ ...p, feature: f.key })),
 );
 
-export const partById = (id: string) => FEATURE_PARTS.find((p) => p.id === id);
+export const partById = (id: string): (FeaturePart & { feature: string }) | undefined => FEATURE_PARTS.find((p) => p.id === id);
 
 export const tierOf = (part: FeaturePart, platform: OnboardingPlatform): Tier =>
   typeof part.tier === 'string' ? part.tier : (part.tier[platform] ?? 'pro');
@@ -115,7 +115,10 @@ export const onboardingGroups = (platform: OnboardingPlatform): OnboardingGroup[
   ONBOARDING_GROUPS.filter((g) => FEATURE_PARTS.some((p) => p.intent === g.id && p.platforms[platform]));
 
 // The parts to offer for the picked groups on an app, in group order.
-export const partsFor = (groups: readonly string[], platform: OnboardingPlatform) =>
+export const partsFor = (
+  groups: readonly string[],
+  platform: OnboardingPlatform,
+): Array<FeaturePart & { feature: string }> =>
   ONBOARDING_GROUPS.filter((g) => groups.includes(g.id)).flatMap((g) =>
     FEATURE_PARTS.filter((p) => p.intent === g.id && p.platforms[platform]).map((p) => ({
       ...p,
@@ -189,7 +192,7 @@ export const guideTopicsFor = (parts: readonly string[], platform: OnboardingPla
 
 export const featureByKey = (key: string): Feature | undefined => FEATURES.find((f) => f.key === key);
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const MATCHERS = FEATURES.map((f) => ({ key: f.key, re: new RegExp('(^|[^a-z0-9])(' + f.keywords.map(escape).join('|') + ')($|[^a-z0-9])') }));
 
 // Every feature a piece of text is about, by its keywords. For text with no declared feature (a search, a mention);

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { availableDesktopApi } from '../../available-desktop-api'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   closeTaskWorkspace,
   onOpenTaskSidePanel,
@@ -7,11 +8,16 @@ import {
   useTaskWorkspaceOpen
 } from '@offgrid/core/renderer/src/lib/task-side-panel'
 import {
+  getTaskSessionState,
+  subscribeTaskSessions,
   taskSessionsForJourney,
   useTaskSessions,
   type TaskSession,
   type TaskSessionStatus
 } from '@offgrid/core/renderer/src/lib/task-session-store'
+import { TaskControls } from './tasks/TaskControls'
+import { TaskGuideComposer } from './tasks/TaskGuideComposer'
+import { TaskHistoryList } from './tasks/TaskHistoryList'
 
 interface BrowserSessionItem {
   sessionId: string
@@ -69,11 +75,14 @@ export function WatchedBrowserPane({
     Array<{ historyId: string; title: string; url: string; updatedAt: number }>
   >([])
 
+  // Latest values for effects that must not resubscribe when these change. Written before the
+  // passive effects below run.
   const onDetailModeChangeRef = useRef(onDetailModeChange)
-  onDetailModeChangeRef.current = onDetailModeChange
-
   const selectedTaskIdRef = useRef(selectedTaskId)
-  selectedTaskIdRef.current = selectedTaskId
+  useLayoutEffect(() => {
+    onDetailModeChangeRef.current = onDetailModeChange
+    selectedTaskIdRef.current = selectedTaskId
+  })
 
   const prevStatusByTaskIdRef = useRef<Map<string, TaskSessionStatus>>(new Map())
   const viewportRef = useRef<HTMLDivElement | null>(null)
@@ -81,7 +90,7 @@ export function WatchedBrowserPane({
 
   // Always subscribe to browser sessions while mounted so live Web Use attempts can reveal the pane.
   useEffect(() => {
-    const browserApi = window.api?.browser
+    const browserApi = availableDesktopApi().browser
     let alive = true
 
     const applySnapshot = (snapshot: unknown): void => {
@@ -139,43 +148,56 @@ export function WatchedBrowserPane({
 
   // Track each local Web Use / live task attempt so every new running attempt gets one detail reveal.
   useEffect(() => {
-    const prevMap = prevStatusByTaskIdRef.current
-    const scopedTasks = standalone ? tasks : taskSessionsForJourney(tasks, conversationId)
-    const candidateList = scopedTasks.length > 0 ? scopedTasks : tasks
+    let active = true
+    const syncSelection = (): void => {
+      if (!active) return
+      const { tasks } = getTaskSessionState()
+      const prevMap = prevStatusByTaskIdRef.current
+      const scopedTasks = standalone ? tasks : taskSessionsForJourney(tasks, conversationId)
+      const candidateList = scopedTasks.length > 0 ? scopedTasks : tasks
 
-    let newlyRunningTask: TaskSession | null = null
-    let finishedSelectedTask = false
+      let newlyRunningTask: TaskSession | null = null
+      let finishedSelectedTask = false
 
-    for (const task of candidateList) {
-      const prevStatus = prevMap.get(task.taskId)
-      const isLocal = !task.executionDeviceId
-      if (isLocal && task.status === 'running' && prevStatus !== 'running') {
-        if (!newlyRunningTask || task.updatedAt > newlyRunningTask.updatedAt) {
-          newlyRunningTask = task
+      for (const task of candidateList) {
+        const prevStatus = prevMap.get(task.taskId)
+        const isLocal = !task.executionDeviceId
+        if (isLocal && task.status === 'running' && prevStatus !== 'running') {
+          if (!newlyRunningTask || task.updatedAt > newlyRunningTask.updatedAt) {
+            newlyRunningTask = task
+          }
+        }
+        if (
+          selectedTaskIdRef.current === task.taskId &&
+          prevStatus &&
+          LIVE_STATUSES.has(prevStatus) &&
+          TERMINAL_STATUSES.has(task.status)
+        ) {
+          finishedSelectedTask = true
         }
       }
-      if (
-        selectedTaskIdRef.current === task.taskId &&
-        prevStatus &&
-        LIVE_STATUSES.has(prevStatus) &&
-        TERMINAL_STATUSES.has(task.status)
-      ) {
-        finishedSelectedTask = true
+
+      for (const task of tasks) {
+        prevMap.set(task.taskId, task.status)
+      }
+
+      if (newlyRunningTask) {
+        if (!standalone) showTaskWorkspace()
+        selectedTaskIdRef.current = newlyRunningTask.taskId
+        setSelectedTaskId(newlyRunningTask.taskId)
+        onDetailModeChangeRef.current?.(true)
+      } else if (finishedSelectedTask) {
+        onDetailModeChangeRef.current?.(false)
       }
     }
 
-    for (const task of tasks) {
-      prevMap.set(task.taskId, task.status)
+    const unsubscribe = subscribeTaskSessions(syncSelection)
+    queueMicrotask(syncSelection)
+    return () => {
+      active = false
+      unsubscribe()
     }
-
-    if (newlyRunningTask) {
-      if (!standalone) showTaskWorkspace()
-      setSelectedTaskId(newlyRunningTask.taskId)
-      onDetailModeChangeRef.current?.(true)
-    } else if (finishedSelectedTask) {
-      onDetailModeChangeRef.current?.(false)
-    }
-  }, [conversationId, standalone, tasks])
+  }, [conversationId, standalone])
 
   const visibleTasks = useMemo(
     () => (standalone ? tasks : taskSessionsForJourney(tasks, conversationId)),
@@ -219,7 +241,7 @@ export function WatchedBrowserPane({
 
   // Claim and release the native browser region only when a live browser session is painting.
   useEffect(() => {
-    const browserApi = window.api?.browser
+    const browserApi = availableDesktopApi().browser
     const setRegion = browserApi?.setRegion
     if (typeof setRegion !== 'function') return
 
@@ -229,7 +251,8 @@ export function WatchedBrowserPane({
       setRegion('docked', null)
     }
 
-    if (!hasLiveBrowserSession || !viewportRef.current) {
+    const viewport = viewportRef.current
+    if (!hasLiveBrowserSession || !viewport) {
       release()
       return
     }
@@ -251,7 +274,7 @@ export function WatchedBrowserPane({
     syncRect()
     const observer =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => syncRect()) : null
-    if (observer && viewportRef.current) observer.observe(viewportRef.current)
+    observer?.observe(viewport)
     window.addEventListener('resize', syncRect)
 
     return () => {
@@ -347,7 +370,7 @@ export function WatchedBrowserPane({
                   <button
                     type="button"
                     disabled={!activeSession.canGoBack}
-                    onClick={() => void window.api?.browser?.control?.('back', activeSession.sessionId)}
+                    onClick={() => void availableDesktopApi().browser?.control?.('back', activeSession.sessionId)}
                     className="rounded border border-neutral-800 px-1.5 py-0.5 text-[11px] text-neutral-300 disabled:opacity-40"
                   >
                     Back
@@ -356,7 +379,7 @@ export function WatchedBrowserPane({
                     type="button"
                     disabled={!activeSession.canGoForward}
                     onClick={() =>
-                      void window.api?.browser?.control?.('forward', activeSession.sessionId)
+                      void availableDesktopApi().browser?.control?.('forward', activeSession.sessionId)
                     }
                     className="rounded border border-neutral-800 px-1.5 py-0.5 text-[11px] text-neutral-300 disabled:opacity-40"
                   >
@@ -365,7 +388,7 @@ export function WatchedBrowserPane({
                   <button
                     type="button"
                     onClick={() =>
-                      void window.api?.browser?.control?.('reload', activeSession.sessionId)
+                      void availableDesktopApi().browser?.control?.('reload', activeSession.sessionId)
                     }
                     className="rounded border border-neutral-800 px-1.5 py-0.5 text-[11px] text-neutral-300"
                   >
@@ -374,6 +397,11 @@ export function WatchedBrowserPane({
                 </div>
               ) : null}
             </div>
+
+            <TaskControls task={selectedTask} />
+            {LIVE_STATUSES.has(selectedTask.status) ? (
+              <TaskGuideComposer key={selectedTask.taskId} taskId={selectedTask.taskId} />
+            ) : null}
 
             {activeSession ? (
               <div className="flex flex-col gap-2">
@@ -412,29 +440,13 @@ export function WatchedBrowserPane({
                 No active or recent tasks yet.
               </div>
             ) : (
-              <ul className="space-y-2">
-                {visibleTasks.map((task) => (
-                  <li key={task.taskId}>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenTask(task)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2.5 text-left transition-colors hover:border-neutral-700 hover:bg-neutral-900"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-medium text-neutral-100">
-                          {task.title}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-neutral-500">
-                          {task.kind === 'web_use' ? 'Web Use' : 'Computer Use'}
-                        </div>
-                      </div>
-                      <span className="shrink-0 rounded-full border border-neutral-700 px-2 py-0.5 text-[10px] uppercase tracking-wide text-neutral-300">
-                        {task.status}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <TaskHistoryList
+                tasks={visibleTasks}
+                expandedTaskId={null}
+                onOpenDetails={handleOpenTask}
+                onCloseDetails={handleBackToHistory}
+                onRetryStarted={setSelectedTaskId}
+              />
             )}
 
             {manualHistory.length > 0 ? (
@@ -447,7 +459,7 @@ export function WatchedBrowserPane({
                     <li key={item.historyId}>
                       <button
                         type="button"
-                        onClick={() => void window.api?.browser?.reopenManual?.(item.historyId)}
+                        onClick={() => void availableDesktopApi().browser?.reopenManual?.(item.historyId)}
                         className="flex w-full items-center justify-between gap-2 rounded-md border border-neutral-800/80 bg-neutral-900/30 px-2.5 py-1.5 text-left text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
                       >
                         <span className="truncate">{item.title || item.url}</span>

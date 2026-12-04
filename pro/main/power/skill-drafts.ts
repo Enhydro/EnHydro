@@ -5,11 +5,11 @@ import { parseSkillDraft } from '../../shared/skill-draft'
 export function registerSkillDrafts(api: ProMainApi): void {
   api.registerIpcHandler(
     'pro:skills:draft',
-    async (_event, input: { brief?: unknown; current?: unknown }) => {
+    async (_event, input?: { brief?: unknown; current?: unknown } | null) => {
       const brief = typeof input?.brief === 'string' ? input.brief.trim() : ''
       if (!brief || brief.length > 2000)
         throw new Error('Describe the skill in 2,000 characters or fewer.')
-      const current = input.current ? parseSkillDraft(JSON.stringify(input.current)) : undefined
+      const current = input?.current ? parseSkillDraft(JSON.stringify(input.current)) : undefined
 
       const response = await modalityQueue.run(CHAT_JOB, () =>
         api.llm.chatMessages(

@@ -11,12 +11,19 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const repoRoot = path.resolve(import.meta.dirname, '../..')
+const appName = 'EnHydro Desktop'
+const previousName = 'Off Grid AI Desktop'
 const appPath =
-  process.env.DESKTOP_SYNC_APP_PATH ?? path.join(repoRoot, 'dist/mac-arm64/Off Grid AI Desktop.app')
-const executablePath = path.join(appPath, 'Contents/MacOS/Off Grid AI Desktop')
-const profilePath =
-  process.env.DESKTOP_SYNC_PROFILE ??
-  path.join(os.homedir(), 'Library/Application Support/Off Grid AI Desktop')
+  process.env.DESKTOP_SYNC_APP_PATH ?? path.join(repoRoot, 'dist/mac-arm64', `${appName}.app`)
+const expectedExecutable = path.join(appPath, 'Contents/MacOS', appName)
+const executablePath = process.env.DESKTOP_SYNC_APP_PATH && !fs.existsSync(expectedExecutable)
+  ? path.join(appPath, 'Contents/MacOS', previousName)
+  : expectedExecutable
+const appSupport = path.join(os.homedir(), 'Library/Application Support')
+const profile = path.join(appSupport, appName)
+const previousProfile = path.join(appSupport, previousName)
+const profilePath = process.env.DESKTOP_SYNC_PROFILE ??
+  (!fs.existsSync(profile) && fs.existsSync(previousProfile) ? previousProfile : profile)
 const artifactDir =
   process.env.DESKTOP_SYNC_ARTIFACT_DIR ??
   path.join(os.tmpdir(), 'offgrid-ios-macos-sync-artifacts')
@@ -145,8 +152,9 @@ const chooseMacFile = async (filePath) => {
   const script = `
 on run argv
   set targetPath to item 1 of argv
+  set targetProcess to item 2 of argv
   tell application "System Events"
-    tell process "Off Grid AI Desktop"
+    tell process targetProcess
       set frontmost to true
       repeat 100 times
         if exists sheet 1 of window 1 then exit repeat
@@ -162,7 +170,7 @@ on run argv
     end tell
   end tell
 end run`
-  await execFileAsync('osascript', ['-e', script, filePath])
+  await execFileAsync('osascript', ['-e', script, filePath, path.basename(executablePath)])
 }
 
 const preflight = async () => {

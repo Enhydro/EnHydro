@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Plus, Sparkle, X } from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
@@ -33,7 +34,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
   const [todoFilter, setTodoFilter] = useState<'suggested' | 'open' | 'done' | 'dismissed'>('open')
   const [approvalFilter, setApprovalFilter] = useState<'pending' | 'history'>('pending')
   const [entityFilter, setEntityFilter] = useState<{ id: number; name: string } | null>(
-    ctx.actionsEntity
+    ctx.actionsEntity ?? null
   )
 
   const [todos, setTodos] = useState<ActionItem[]>([])
@@ -49,8 +50,8 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
   const load = useCallback(async (): Promise<void> => {
     try {
       const [todoRes, appRes] = await Promise.all([
-        window.api.crmListActions?.().catch(() => []),
-        window.api.approvalsList?.().catch(() => [])
+        availableDesktopApi().crmListActions?.().catch(() => []),
+        availableDesktopApi().approvalsList?.().catch(() => [])
       ])
       setTodos(Array.isArray(todoRes) ? (todoRes as ActionItem[]) : [])
       setApprovals(Array.isArray(appRes) ? (appRes as ApprovalItem[]) : [])
@@ -61,7 +62,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
 
   useEffect(() => {
     void load()
-    const offCrm = window.api.onCrmChanged?.(() => void load())
+    const offCrm = availableDesktopApi().onCrmChanged?.(() => void load())
     const offApp = window.api.proOn?.('approvals:changed', () => void load())
     const offMcp = window.api.proOn?.('pro:mcp-approvals:changed', () => void load())
     return () => {
@@ -94,7 +95,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
   }, [approvals, approvalFilter])
 
   const setTodoStatus = async (id: number, status: 'open' | 'done' | 'dismissed'): Promise<void> => {
-    await window.api.crmSetActionStatus?.(id, status)
+    await availableDesktopApi().crmSetActionStatus?.(id, status)
     await load()
   }
 
@@ -134,7 +135,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
             variant="secondary"
             size="sm"
             onClick={async () => {
-              await window.api.crmProposeActions?.()
+              await availableDesktopApi().crmProposeActions?.()
               await load()
             }}
           >
@@ -267,7 +268,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
             onSubmit={async (e) => {
               e.preventDefault()
               if (!newTodo.trim()) return
-              await window.api.crmAddTodo?.(newTodo.trim())
+              await availableDesktopApi().crmAddTodo?.(newTodo.trim())
               setNewTodo('')
               setTodoFilter('open')
               await load()
@@ -443,7 +444,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
                           <Button
                             size="sm"
                             onClick={async () => {
-                              await window.api.approvalsApprove?.(app.id)
+                              await availableDesktopApi().approvalsApprove?.(app.id)
                               await load()
                             }}
                           >
@@ -454,7 +455,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
                             size="sm"
                             variant="secondary"
                             onClick={async () => {
-                              await window.api.approvalsReject?.(app.id, 'Rejected in Actions')
+                              await availableDesktopApi().approvalsReject?.(app.id, 'Rejected in Actions')
                               await load()
                             }}
                           >

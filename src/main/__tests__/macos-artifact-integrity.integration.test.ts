@@ -31,7 +31,7 @@ const FRAMEWORK_EXECUTABLE =
 function tempBundle(prefix: string): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   tempRoots.push(root)
-  return path.join(root, 'Off Grid AI Desktop.app')
+  return path.join(root, 'EnHydro Desktop.app')
 }
 
 function writeBundleFixture(bundle: string): void {
@@ -134,7 +134,7 @@ describe('macOS artifact integrity', () => {
     const bundle = tempBundle('offgrid-contaminated-asar-')
     writeAsarFixture(bundle, [
       'out/main/index.js',
-      'out/packaged-helpers-stale/package/mac-arm64/Off Grid AI Desktop.app/Contents/Info.plist'
+      'out/packaged-helpers-stale/package/mac-arm64/EnHydro Desktop.app/Contents/Info.plist'
     ])
 
     expect(() => assertAsarInventory(bundle)).toThrow(
@@ -238,7 +238,7 @@ describe('macOS artifact integrity', () => {
       target: { outDir: root },
       packager: {
         computeAppOutDir: (): string => appOutDir,
-        appInfo: { productFilename: 'Off Grid AI Desktop' }
+        appInfo: { productFilename: 'EnHydro Desktop' }
       }
     }
 
@@ -258,7 +258,7 @@ describe('macOS artifact integrity', () => {
       target: { outDir: root },
       packager: {
         computeAppOutDir: (): string => appOutDir,
-        appInfo: { productFilename: 'Off Grid AI Desktop' }
+        appInfo: { productFilename: 'EnHydro Desktop' }
       }
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
@@ -337,7 +337,7 @@ describe('macOS artifact integrity', () => {
       target: { outDir: root },
       packager: {
         computeAppOutDir: (): string => appOutDir,
-        appInfo: { productFilename: 'Off Grid AI Desktop' }
+        appInfo: { productFilename: 'EnHydro Desktop' }
       }
     }
 
@@ -357,7 +357,7 @@ describe('macOS artifact integrity', () => {
       target: { outDir: root },
       packager: {
         computeAppOutDir: (): string => appOutDir,
-        appInfo: { productFilename: 'Off Grid AI Desktop' }
+        appInfo: { productFilename: 'EnHydro Desktop' }
       }
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
@@ -382,7 +382,7 @@ describe('macOS artifact integrity', () => {
       target: { outDir: root },
       packager: {
         computeAppOutDir: (): string => appOutDir,
-        appInfo: { productFilename: 'Off Grid AI Desktop' }
+        appInfo: { productFilename: 'EnHydro Desktop' }
       }
     }
 
@@ -582,6 +582,14 @@ describe('macOS artifact integrity', () => {
     expect(appMinimum).toBe(llamaMinimum)
   })
 
+  it('requires the executable the builder names after the product', () => {
+    const builderConfig = fs.readFileSync(path.join(REPO_ROOT, 'electron-builder.yml'), 'utf8')
+    const productName = /^productName: (.+)$/m.exec(builderConfig)?.[1]
+
+    expect(productName).toBeTruthy()
+    expect(REQUIRED_MAC_BUNDLE_FILES).toContain(`Contents/MacOS/${productName}`)
+  })
+
   it('declares the local-network purpose and Bonjour service in packaged macOS metadata', async () => {
     const loaded = await getConfig(
       {
@@ -597,7 +605,7 @@ describe('macOS artifact integrity', () => {
     expect(Array.isArray(extendInfo)).toBe(false)
     expect(extendInfo).toMatchObject({
       NSLocalNetworkUsageDescription:
-        'Off Grid AI Desktop uses your local network to find and sync directly with your devices. Sync traffic is encrypted and no Off Grid AI server receives it.',
+        'EnHydro Desktop uses your local network to find and sync directly with your devices. Sync traffic is encrypted and no EnHydro server receives it.',
       NSBonjourServices: ['_offgrid._tcp', '_offgrid-sync._tcp', '_offgrid-sync._udp']
     })
   })

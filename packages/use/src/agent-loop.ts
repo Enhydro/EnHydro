@@ -1513,7 +1513,7 @@ async function runLevel<Image>(input: AgentLoopInput, given: AgentLoopPorts<Imag
     const done = plan.slice(0, current - 1)
     const leaving = plan[current - 1]?.title
     if (leaving) dropped.add(stepKey(leaving))
-    const ask = async (why: string, sample = false) => {
+    const ask = async (why: string, sample = false): Promise<ReturnType<typeof parseAgentPlan> | null> => {
       const request = plannerRequest({ goal, snapshot: obs.snapshot, done, reason: await recalled(why) })
       const text = await reply(sample ? ports.planner(request, { sample: true }) : ports.planner(request))
       return text === null ? null : parseAgentPlan(agentReplyText(text, 'planner'), done.length + 1)

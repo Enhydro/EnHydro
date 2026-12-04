@@ -53,6 +53,7 @@ import {
 import { hideSupervisorWindow, showSupervisorWindow } from '../vision/supervisor-window'
 import { getComputerUseSettings } from '../computer-use-settings'
 import { resolveComputerUseContextTokens } from '../../shared/computer-use-settings'
+import { PRODUCT_NAME } from '../../shared/product-identity'
 import { recentVisualFacts } from '../vision/visual-context'
 import { getTaskRun, recordTaskRun } from '../tasks/task-history'
 import { persistAxFrame, persistAxObservation, type AxObservationFrame } from './ax-observation'
@@ -114,7 +115,6 @@ const execFileAsync = promisify(execFile)
 
 /** The product name, which must never be the target app (it is frontmost when
  *  the user approves the task). */
-const SELF_APP_NAME = 'Off Grid AI Desktop'
 
 const APP_TARGET_RESPONSE_FORMAT = {
   type: 'json_schema',
@@ -190,16 +190,16 @@ export async function snapshotAccessibilityApp(app: string): Promise<AxSnapshot 
 
 function nativeAppTargeter(): NativeAppTargeter | null {
   if (process.platform === 'win32') {
-    return new NativeAppTargeter(windowsNativeAppPlatform, { selfName: SELF_APP_NAME })
+    return new NativeAppTargeter(windowsNativeAppPlatform, { selfName: PRODUCT_NAME })
   }
   if (process.platform === 'darwin') {
     const helper = accessibilityHelperPath()
     return helper
-      ? new NativeAppTargeter(createMacNativeAppPlatform(helper), { selfName: SELF_APP_NAME })
+      ? new NativeAppTargeter(createMacNativeAppPlatform(helper), { selfName: PRODUCT_NAME })
       : null
   }
   if (process.platform === 'linux') {
-    return new NativeAppTargeter(linuxNativeAppPlatform, { selfName: SELF_APP_NAME })
+    return new NativeAppTargeter(linuxNativeAppPlatform, { selfName: PRODUCT_NAME })
   }
   return null
 }
@@ -231,7 +231,7 @@ async function inferInstalledAppTarget(goal: string): Promise<InstalledNativeApp
   const installed = await platform.listInstalled()
   const available = installed.filter(
     (app) =>
-      selectApplicationTarget(SELF_APP_NAME, [
+      selectApplicationTarget(PRODUCT_NAME, [
         {
           id: app.id,
           displayName: app.name,

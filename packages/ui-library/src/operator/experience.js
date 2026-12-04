@@ -1,57 +1,110 @@
-import { createElement as h, Fragment } from 'react'
+import { motion } from 'motion/react'
+import PropTypes from 'prop-types'
+import { createElement as h, useEffect, useRef } from 'react'
+import { baseProps, cx } from '../internal/part.js'
+import { useReducedMotion } from '../internal/motion.js'
 
-export function PageHeader({ title, description, eyebrow, actions, className = '' }) {
+export function PageHeader({ title, description, eyebrow, actions, className, ...props }) {
   return h(
     'header',
-    {
-      'data-slot': 'page-header',
-      className: `flex flex-wrap items-start justify-between gap-4 ${className}`.trim()
-    },
+    { ...props, 'data-slot': 'page-header', className: cx('ogad-page-header', className) },
     h(
       'div',
-      { className: 'min-w-0 flex-1' },
-      eyebrow
-        ? h('div', { className: 'mb-1 text-xs uppercase tracking-wider text-neutral-500' }, eyebrow)
-        : null,
-      h('h1', { className: 'text-2xl font-semibold tracking-tight text-neutral-100' }, title),
-      description ? h('p', { className: 'mt-1 text-sm text-neutral-400' }, description) : null
+      { className: 'ogad-grow' },
+      eyebrow ? h('div', { className: 'ogad-eyebrow' }, eyebrow) : null,
+      h('h1', { className: 'ogad-page-title' }, title),
+      description ? h('p', { className: 'ogad-page-description' }, description) : null
     ),
-    actions ? h('div', { className: 'flex shrink-0 items-center gap-2' }, actions) : null
+    actions ? h('div', { className: 'ogad-row' }, actions) : null
   )
 }
+PageHeader.propTypes = {
+  title: PropTypes.node,
+  description: PropTypes.node,
+  eyebrow: PropTypes.node,
+  actions: PropTypes.node,
+  className: PropTypes.string
+}
 
-export function Section({ title, label, description, eyebrow, actions, children, className = '', id, ...rest }) {
+export function Section({
+  title,
+  label,
+  description,
+  eyebrow,
+  actions,
+  children,
+  className,
+  ...props
+}) {
   const heading = title ?? label
-  return h(
-    'section',
-    { id, 'data-slot': 'section', className: `space-y-3 ${className}`.trim(), ...rest },
+  const head =
     heading || description || eyebrow || actions
       ? h(
           'div',
-          { className: 'flex flex-wrap items-start justify-between gap-2' },
+          { className: 'ogad-section-head' },
           h(
             'div',
-            null,
-            eyebrow ? h('div', { className: 'text-[11px] uppercase tracking-wider text-neutral-500' }, eyebrow) : null,
-            heading ? h('h2', { className: 'text-sm font-semibold text-neutral-100' }, heading) : null,
-            description ? h('p', { className: 'mt-0.5 text-xs text-neutral-400' }, description) : null
+            { className: 'ogad-grow' },
+            eyebrow ? h('div', { className: 'ogad-eyebrow' }, eyebrow) : null,
+            heading ? h('h2', { className: 'ogad-section-title' }, heading) : null,
+            description ? h('p', { className: 'ogad-section-description' }, description) : null
           ),
-          actions ? h('div', { className: 'flex items-center gap-2' }, actions) : null
+          actions ? h('div', { className: 'ogad-row' }, actions) : null
         )
-      : null,
+      : null
+  return h(
+    'section',
+    { ...props, 'data-slot': 'section', className: cx('ogad-section', className) },
+    head,
     children
   )
 }
-
-export function ScreenTransition({ children, className = '', ...rest }) {
-  return h('div', { 'data-slot': 'screen-transition', className, ...rest }, children)
+Section.propTypes = {
+  title: PropTypes.node,
+  label: PropTypes.node,
+  description: PropTypes.node,
+  eyebrow: PropTypes.node,
+  actions: PropTypes.node,
+  ...baseProps
 }
 
-export function NavHighlight({ active, className = '' }) {
-  if (!active) return null
-  return h('span', {
-    'data-slot': 'nav-highlight',
-    'aria-hidden': 'true',
-    className: `pointer-events-none absolute inset-0 rounded-lg bg-emerald-500/10 ${className}`.trim()
+/** Fades the content in when the screen changes, without remounting it. */
+export function ScreenTransition({ screenKey, className, ...props }) {
+  const node = useRef(null)
+  const reduced = useReducedMotion()
+  useEffect(() => {
+    if (reduced) return
+    node.current?.animate?.(
+      [
+        { opacity: 0, transform: 'translateY(4px)' },
+        { opacity: 1, transform: 'none' }
+      ],
+      { duration: 220, easing: 'ease-out' }
+    )
+  }, [screenKey, reduced])
+  return h('div', {
+    ...props,
+    ref: node,
+    'data-slot': 'screen-transition',
+    className: className || undefined
   })
+}
+ScreenTransition.propTypes = { screenKey: PropTypes.string, className: PropTypes.string }
+
+/** The active item's backdrop. Items sharing a group see it glide between them. */
+export function NavHighlight({ active, group = 'nav', className }) {
+  const reduced = useReducedMotion()
+  if (!active) return null
+  return h(motion.span, {
+    layoutId: reduced ? undefined : `ogad-nav-${group}`,
+    transition: { type: 'spring', bounce: 0.15, duration: 0.4 },
+    'data-slot': 'nav-highlight',
+    'aria-hidden': true,
+    className: cx('ogad-nav-highlight', className)
+  })
+}
+NavHighlight.propTypes = {
+  active: PropTypes.bool,
+  group: PropTypes.string,
+  className: PropTypes.string
 }

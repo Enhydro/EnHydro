@@ -1,16 +1,17 @@
-import type { FC } from 'react';
-export declare const DropdownMenu: FC<Record<string, any>>;
-export declare const DropdownMenuTrigger: FC<Record<string, any>>;
-export declare const DropdownMenuPortal: FC<Record<string, any>>;
-export declare const DropdownMenuContent: FC<Record<string, any>>;
-export declare const DropdownMenuGroup: FC<Record<string, any>>;
-export declare const DropdownMenuLabel: FC<Record<string, any>>;
-export declare const DropdownMenuItem: FC<Record<string, any>>;
-export declare const DropdownMenuCheckboxItem: FC<Record<string, any>>;
-export declare const DropdownMenuRadioGroup: FC<Record<string, any>>;
-export declare const DropdownMenuRadioItem: FC<Record<string, any>>;
-export declare const DropdownMenuSeparator: FC<Record<string, any>>;
-export declare const DropdownMenuShortcut: FC<Record<string, any>>;
-export declare const DropdownMenuSub: FC<Record<string, any>>;
-export declare const DropdownMenuSubTrigger: FC<Record<string, any>>;
-export declare const DropdownMenuSubContent: FC<Record<string, any>>;
+import type { DropdownMenu as Menu } from 'radix-ui'
+import type { Part } from '../../internal/part'
+export declare const DropdownMenu: typeof Menu.Root
+export declare const DropdownMenuTrigger: typeof Menu.Trigger
+export declare const DropdownMenuPortal: typeof Menu.Portal
+export declare const DropdownMenuContent: typeof Menu.Content
+export declare const DropdownMenuGroup: typeof Menu.Group
+export declare const DropdownMenuLabel: typeof Menu.Label
+export declare const DropdownMenuItem: typeof Menu.Item
+export declare const DropdownMenuCheckboxItem: typeof Menu.CheckboxItem
+export declare const DropdownMenuRadioGroup: typeof Menu.RadioGroup
+export declare const DropdownMenuRadioItem: typeof Menu.RadioItem
+export declare const DropdownMenuSeparator: typeof Menu.Separator
+export declare const DropdownMenuShortcut: Part<'span'>
+export declare const DropdownMenuSub: typeof Menu.Sub
+export declare const DropdownMenuSubTrigger: typeof Menu.SubTrigger
+export declare const DropdownMenuSubContent: typeof Menu.SubContent

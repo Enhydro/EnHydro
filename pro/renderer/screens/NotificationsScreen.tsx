@@ -11,12 +11,16 @@ export function NotificationsScreen({ ctx }: { ctx?: ProViewContext }): React.JS
     ctx?.navigationSubroute === 'sharing' ? 'sharing' : 'all'
   )
 
+  // Follow a change of route while rendering; only clearing an unknown subroute is an effect.
+  const [seenSubroute, setSeenSubroute] = useState(ctx?.navigationSubroute)
+  if (seenSubroute !== ctx?.navigationSubroute) {
+    setSeenSubroute(ctx?.navigationSubroute)
+    setTab(ctx?.navigationSubroute === 'sharing' ? 'sharing' : 'all')
+  }
+
   useEffect(() => {
-    if (ctx?.navigationSubroute === 'sharing') {
-      setTab('sharing')
-    } else {
-      setTab('all')
-      if (ctx?.navigationSubroute) ctx.setNavigationSubroute(null)
+    if (ctx?.navigationSubroute && ctx.navigationSubroute !== 'sharing') {
+      ctx.setNavigationSubroute(null)
     }
   }, [ctx?.navigationSubroute, ctx])
 

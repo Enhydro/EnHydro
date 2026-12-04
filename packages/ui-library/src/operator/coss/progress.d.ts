@@ -1,6 +1,8 @@
-import type { HTMLAttributes, ReactElement } from 'react';
-export declare function Progress(
-  props: HTMLAttributes<HTMLDivElement> & { value?: number | null; max?: number; [key: string]: any }
-): ReactElement;
-export declare function ProgressTrack(props: HTMLAttributes<HTMLDivElement> & { [key: string]: any }): ReactElement;
-export declare function ProgressIndicator(props: HTMLAttributes<HTMLDivElement> & { [key: string]: any }): ReactElement;
+import type { Progress as Base } from '@base-ui/react/progress'
+import type { ComponentProps, ReactElement } from 'react'
+export type ProgressProps = Omit<ComponentProps<typeof Base.Root>, 'value'> & {
+  value?: number | null
+}
+export declare function Progress(props: ProgressProps): ReactElement
+export declare const ProgressTrack: typeof Base.Track
+export declare const ProgressIndicator: typeof Base.Indicator

@@ -1,4 +1,6 @@
-import type { ComponentProps, ReactElement } from 'react';
+import type { ComponentPropsWithRef, ReactElement } from 'react'
 export declare function Alert(
-  props: ComponentProps<'div'> & { variant?: string; [key: string]: any }
-): ReactElement;
+  props: ComponentPropsWithRef<'div'> & {
+    variant?: 'default' | 'info' | 'success' | 'warning' | 'error'
+  }
+): ReactElement

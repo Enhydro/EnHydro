@@ -5,8 +5,8 @@ import { flushDiagnosticLog } from '../diagnostics-log'
 import { prepareVoiceAssets } from '../tts'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { configureRuntime, modelsDir } from '../runtime-env'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { configureRuntime, exe, modelsDir } from '../runtime-env'
 import { addModelScanFolder, removeModelScanFolder } from '../model-storage-choice'
 import { modelReadDirectories, resolveModelAsset, resolveModelPackage } from '../model-paths'
 import { ActiveModalityStore, getActiveModal } from '../active-models'
@@ -52,12 +52,16 @@ beforeEach(() => {
   newRoot = path.join(profile, 'new')
   fs.mkdirSync(oldRoot)
   fs.mkdirSync(newRoot)
+  vi.spyOn(os, 'homedir').mockReturnValue(path.join(profile, 'home'))
+  vi.stubEnv('OLLAMA_MODELS', path.join(profile, 'ollama'))
   configureRuntime({ dataDir: profile, modelsDir: newRoot })
   addModelScanFolder(profile, oldRoot)
 })
 afterEach(async () => {
   await flushDiagnosticLog()
-  configureRuntime({ dataDir: undefined, modelsDir: undefined })
+  configureRuntime({ dataDir: undefined, modelsDir: undefined, resourceDirs: undefined })
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   fs.rmSync(profile, { recursive: true, force: true })
 })
 
@@ -249,6 +253,9 @@ describe('models left in their previous folder', () => {
   })
 
   it('prepares a complete indexed voice cache from a scan folder while storage is offline', async () => {
+    const resourceDir = path.join(profile, 'resources')
+    asset(resourceDir, `bin/${exe('executorch-speech')}`, 'speech runtime presence fixture')
+    configureRuntime({ resourceDirs: [resourceDir] })
     const voice = speechCapabilities.voices.find(
       (entry) => !['en-us', 'en-gb'].includes(entry.language)
     )!
@@ -343,8 +350,15 @@ describe('models left in their previous folder', () => {
 
   it('ignores a missing drive and rejects traversal and links outside the folder', () => {
     const secret = asset(profile, 'outside.bin')
-    fs.symlinkSync(secret, path.join(oldRoot, 'linked.bin'))
-    expect(resolveModelAsset('linked.bin')).toBeNull()
+    if (process.platform === 'win32') {
+      const outsideDir = path.join(profile, 'outside')
+      asset(outsideDir, 'outside.bin')
+      fs.symlinkSync(outsideDir, path.join(oldRoot, 'linked'), 'junction')
+      expect(resolveModelAsset('linked/outside.bin')).toBeNull()
+    } else {
+      fs.symlinkSync(secret, path.join(oldRoot, 'linked.bin'))
+      expect(resolveModelAsset('linked.bin')).toBeNull()
+    }
     expect(resolveModelAsset('../outside.bin')).toBeNull()
     expect(resolveModelAsset('..\\outside.bin')).toBeNull()
     expect(resolveModelAsset(secret)).toBeNull()

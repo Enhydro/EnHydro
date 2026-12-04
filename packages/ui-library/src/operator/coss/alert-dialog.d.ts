@@ -1,1 +1,9 @@
-import type { ComponentProps } from 'react'; export declare const AlertDialog: typeof import('@base-ui/react/alert-dialog').AlertDialog.Root; export declare const AlertDialogClose: typeof import('@base-ui/react/alert-dialog').AlertDialog.Close; export declare const AlertDialogDescription: typeof import('@base-ui/react/alert-dialog').AlertDialog.Description; export declare const AlertDialogTitle: typeof import('@base-ui/react/alert-dialog').AlertDialog.Title; export declare function AlertDialogPopup(props: ComponentProps<'div'>): React.ReactElement; export declare function AlertDialogHeader(props: ComponentProps<'div'>): React.ReactElement; export declare function AlertDialogFooter(props: ComponentProps<'div'>): React.ReactElement;
+import type { AlertDialog as Base } from '@base-ui/react/alert-dialog'
+import type { ComponentProps, ReactElement } from 'react'
+export declare const AlertDialog: typeof Base.Root
+export declare const AlertDialogClose: typeof Base.Close
+export declare const AlertDialogDescription: typeof Base.Description
+export declare const AlertDialogTitle: typeof Base.Title
+export declare function AlertDialogPopup(props: ComponentProps<typeof Base.Popup>): ReactElement
+export declare function AlertDialogHeader(props: ComponentProps<'div'>): ReactElement
+export declare function AlertDialogFooter(props: ComponentProps<'div'>): ReactElement

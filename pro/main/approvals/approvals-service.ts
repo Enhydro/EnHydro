@@ -55,7 +55,7 @@ function mapRow(row: Record<string, unknown>): ApprovalRecord {
     connectorId: Number(row.connector_id ?? 0),
     tool: String(row.tool ?? ''),
     args,
-    status: (row.status as ApprovalRecord['status']) ?? 'pending',
+    status: (row.status ?? 'pending') as ApprovalRecord['status'],
     reason: row.reason ? String(row.reason) : null,
     conversationId: row.conversation_id ? String(row.conversation_id) : null,
     createdAt: Number(row.created_at ?? Date.now()),
@@ -168,7 +168,7 @@ export function registerApprovalsService(api: ProMainApi): void {
 
   api.registerHook(
     HOOKS.actionsObserveChatToolResult,
-    (_conversationId: string, call: { name?: string; status?: string; result?: string }) => {
+    (_conversationId: string, call?: { name?: string; status?: string; result?: string } | null) => {
       if (!call?.name) return
       const pending = db()
         .prepare(

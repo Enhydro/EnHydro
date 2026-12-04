@@ -64,7 +64,7 @@ const MAX_TTS_INPUT = 4000;
  * Create a speech client bound to an app's env + auth. Both methods are no-throw and return a
  * discriminated result. This is the ONE copy of the audio I/O shared by the console (+ desktop).
  */
-export function createSpeechClient(options: SpeechClientOptions) {
+export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
   const {
     env,
     authHeaders = noAuth,
@@ -133,4 +133,7 @@ export function createSpeechClient(options: SpeechClientOptions) {
   return { transcribe, speak };
 }
 
-export type SpeechClient = ReturnType<typeof createSpeechClient>;
+export interface SpeechClient {
+  transcribe(audio: Blob, opts?: { filename: string; model?: string }): Promise<TranscribeResult>;
+  speak(text: string, opts?: { voice?: string; model?: string }): Promise<SpeakResult>;
+}

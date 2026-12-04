@@ -3,7 +3,7 @@
 // highlight) is measured on the same words the listener hears. PURE: one rule for every speaker.
 
 const PICTOGRAPHS =
-  /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{FE0E}\u{200D}\u{20E3}]/gu
+  /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}]|\u{FE0F}|\u{FE0E}|\u{200D}|\u{20E3}/gu
 
 /** The text with pictographs removed and the spacing they leave behind tidied. */
 export function spokenText(text: string): string {

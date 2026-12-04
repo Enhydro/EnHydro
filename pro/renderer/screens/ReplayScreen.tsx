@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Gear, Pause, Play, ShieldWarning, X } from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
@@ -44,14 +45,14 @@ export function ReplayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
     try {
       const [st, defaultDay] = await Promise.all([
         window.api.proInvoke?.('capture:status').catch(() => null),
-        window.api.crmReplayDefaultDay?.().catch(() => null)
+        availableDesktopApi().crmReplayDefaultDay?.().catch(() => null)
       ])
       if (st && typeof st === 'object') setStatus(st as CaptureStatus)
       const dayStart =
         typeof defaultDay === 'number'
           ? defaultDay
           : Math.floor(new Date().setHours(0, 0, 0, 0) / 1000)
-      const list = await window.api.crmReplayFrames?.(dayStart, dayStart + 86399).catch(() => [])
+      const list = await availableDesktopApi().crmReplayFrames?.(dayStart, dayStart + 86399).catch(() => [])
       const loaded = Array.isArray(list) ? (list as ReplayFrame[]) : []
       setFrames(loaded)
       if (ctx.replayTarget && loaded.length > 0) {
@@ -91,7 +92,7 @@ export function ReplayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
       setMediaUrl(null)
       return
     }
-    void window.api
+    void availableDesktopApi()
       .getMediaUrl?.(currentFrame.path)
       .then((url: unknown) => {
         if (active) setMediaUrl(typeof url === 'string' ? url : null)

@@ -1193,3 +1193,19 @@ code {
   * {
   letter-spacing: normal !important;
 }
+
+/* A click beside a picture sends a wave around its edge (ChatImagePreview). */
+[data-og-surface][data-og-wave] {
+  animation: og-edge-wave 900ms ease-out;
+}
+@keyframes og-edge-wave {
+  from {
+    box-shadow: 0 0 0 0 rgb(var(--og-glow) / 0.7);
+  }
+  to {
+    box-shadow: 0 0 0 8px rgb(var(--og-glow) / 0);
+  }
+}
+:root[data-ui-animations='off'] [data-og-surface][data-og-wave] {
+  animation: none;
+}

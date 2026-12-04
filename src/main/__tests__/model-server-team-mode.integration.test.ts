@@ -160,6 +160,8 @@ afterEach(async () => {
 afterAll(async () => {
   stopModelServer()
   await new Promise<void>((resolve) => upstream.close(() => resolve()))
+  const { getDB } = await import('../database')
+  getDB().close()
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir

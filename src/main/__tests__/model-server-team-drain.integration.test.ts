@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-team-drain-'))
 const BIN_DIR = path.join(PROFILE_DIR, 'bin')
@@ -33,9 +34,12 @@ vi.mock('electron', () => ({
 
 /** llama-server: logs its --parallel at launch; a prompt saying "hold" streams until POST /release. */
 function installEngine(): void {
-  const executable = path.join(BIN_DIR, 'llama', 'llama-server')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
+  const executable = path.join(
+    BIN_DIR,
+    process.platform === 'darwin' ? 'llama' : 'llama-cpu',
+    'llama-server'
+  )
+  writeExecutableFixture(
     executable,
     `#!/usr/bin/env node
 const fs = require('node:fs')
@@ -62,8 +66,9 @@ const server = http.createServer((req, res) => {
     return
   }
   if (req.method === 'POST' && req.url === '/release') {
-    for (const finish of held.splice(0)) finish()
-    res.end('ok')
+    res.end('ok', () => {
+      for (const finish of held.splice(0)) finish()
+    })
     return
   }
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(404); res.end(); return }
@@ -86,7 +91,6 @@ process.on('SIGTERM', stop)
 process.on('SIGINT', stop)
 `
   )
-  fs.chmodSync(executable, 0o755)
 }
 
 function log(): string[] {
@@ -133,9 +137,11 @@ beforeAll(async () => {
   await gateway.startModelServer(gatewayPort)
 }, 60_000)
 
-afterAll(() => {
+afterAll(async () => {
   gateway.stopModelServer()
   llm.stop()
+  const { getDB } = await import('../database')
+  getDB().close()
   fs.rmSync(PROFILE_DIR, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir

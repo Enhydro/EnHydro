@@ -424,19 +424,23 @@ export function ProjectsScreen({
             )}
           </div>
         ) : (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <IconFolder />
-              </EmptyMedia>
-              <EmptyDescription>Select or create a project to get started.</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <IconPlus className="h-4 w-4" /> New project
-              </Button>
-            </EmptyContent>
-          </Empty>
+          // Same pane as an open project, so the prompt sits centered in the space beside the
+          // list instead of shrinking against the divider.
+          <div className="flex min-w-0 flex-1 items-center justify-center pl-8">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IconFolder />
+                </EmptyMedia>
+                <EmptyDescription>Select or create a project to get started.</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button size="sm" onClick={() => setCreating(true)}>
+                  <IconPlus className="h-4 w-4" /> New project
+                </Button>
+              </EmptyContent>
+            </Empty>
+          </div>
         )}
       </div>
     </PageShell>

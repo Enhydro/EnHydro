@@ -111,10 +111,15 @@ export function registerCaptureService(api: ProMainApi): void {
       let url: string | null = null
       try {
         const getWindows = await import('get-windows')
-        const active = await getWindows.activeWindow()
-        if (active) {
-          appName = active.owner?.name || appName
-          windowTitle = active.title || windowTitle
+        const active: unknown = await getWindows.activeWindow()
+        if (active && typeof active === 'object') {
+          const owner = 'owner' in active ? active.owner : null
+          if (owner && typeof owner === 'object' && 'name' in owner && typeof owner.name === 'string') {
+            appName = owner.name || appName
+          }
+          if ('title' in active && typeof active.title === 'string') {
+            windowTitle = active.title || windowTitle
+          }
           if ('url' in active && typeof active.url === 'string') {
             url = active.url
           }

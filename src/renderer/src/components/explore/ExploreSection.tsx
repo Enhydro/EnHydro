@@ -71,6 +71,9 @@ export function ExploreSection({
                 <h3 className="text-sm font-semibold text-foreground">{section.title}</h3>
                 <p className="text-xs text-neutral-400">{section.teaches}</p>
               </div>
+              <Badge variant="outline" size="sm" className="shrink-0 tabular-nums">
+                {`${section.presets.length} ${section.presets.length === 1 ? 'run' : 'runs'}`}
+              </Badge>
             </div>
 
             {/* Thin rows in one surface, divided by hairlines; rows cascade in and each arrow

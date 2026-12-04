@@ -42,7 +42,7 @@ export function controlLabels(files: string[]): Map<string, string> {
   return found;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/&amp;/g, "&").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+const norm = (s: string): string => s.toLowerCase().replace(/&amp;/g, "&").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
 
 /** Whether any of the flows' step labels names this control. */
 export function coveredBy(label: string, stepLabels: Set<string>): boolean {

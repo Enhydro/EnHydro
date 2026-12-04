@@ -145,8 +145,14 @@ const notSupported: Entry[] = [];
 const ids = new Set<string>();
 for (const name of readdirSync(KB_DIR).filter((n) => n.endsWith(".json")).sort()) {
   const data = JSON.parse(readFileSync(join(KB_DIR, name), "utf8")) as { flows?: Entry[]; notSupported?: Entry[] };
-  for (const f of data.flows ?? []) validate(f, name, "flow", ids), flows.push(f);
-  for (const n of data.notSupported ?? []) validate(n, name, "not-supported", ids), notSupported.push(n);
+  for (const f of data.flows ?? []) {
+    validate(f, name, "flow", ids);
+    flows.push(f);
+  }
+  for (const n of data.notSupported ?? []) {
+    validate(n, name, "not-supported", ids);
+    notSupported.push(n);
+  }
 }
 for (const e of [...flows, ...notSupported]) verify(e);
 

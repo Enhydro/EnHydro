@@ -1,6 +1,36 @@
-import { memo } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { modelDisplayName } from '@offgrid/models'
 import type { ImageGenerationMetadata, OpenImage } from '../types'
+
+/** How far outside the surface a click still counts as "beside it". */
+const WAVE_REACH_PX = 32
+const WAVE_MS = 900
+
+/** Mark a surface while a click beside it sends a wave around its edge (drawn in main.css). */
+function useEdgeWave(): React.RefObject<HTMLButtonElement | null> {
+  const surface = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onPointerDown = (event: PointerEvent): void => {
+      const element = surface.current
+      if (!element || element.contains(event.target as Node)) return
+      const box = element.getBoundingClientRect()
+      if (box.width <= 0 || box.height <= 0) return
+      const dx = Math.max(box.left - event.clientX, 0, event.clientX - box.right)
+      const dy = Math.max(box.top - event.clientY, 0, event.clientY - box.bottom)
+      if (Math.hypot(dx, dy) > WAVE_REACH_PX) return
+      element.setAttribute('data-og-wave', '')
+      clearTimeout(timer)
+      timer = setTimeout(() => element.removeAttribute('data-og-wave'), WAVE_MS)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      clearTimeout(timer)
+    }
+  }, [])
+  return surface
+}
 
 function ImageMetadata({
   metadata
@@ -37,11 +67,13 @@ export const ChatImagePreview = memo(function ChatImagePreview({
   spacing?: string
   onOpen: (image: OpenImage) => void
 }>): React.JSX.Element {
+  const surface = useEdgeWave()
   return (
     <div className={fill ? `w-full ${spacing ?? ''}` : spacing}>
       {/* A surface like every card: the field's light and click waves trace its edge. An <img>
           cannot draw them itself, so the button around it does, with the image's corners. */}
       <button
+        ref={surface}
         type="button"
         data-og-surface=""
         aria-label={`Open ${alt}`}

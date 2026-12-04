@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { ChartLineUp } from '@phosphor-icons/react'
 import { PageShell } from '@renderer/components/PageShell'
@@ -29,8 +30,8 @@ export function ReflectScreen(): React.JSX.Element {
     const end = start + 86399
     try {
       const [dayRes, weekRes] = await Promise.all([
-        window.api.crmDayReflection?.(start, end).catch(() => null),
-        window.api.crmWeekReflection?.(start - 6 * 86400).catch(() => null)
+        availableDesktopApi().crmDayReflection?.(start, end).catch(() => null),
+        availableDesktopApi().crmWeekReflection?.(start - 6 * 86400).catch(() => null)
       ])
       if (dayRes && typeof dayRes === 'object') setDay(dayRes as ReflectionData)
       if (weekRes && typeof weekRes === 'object') setWeek(weekRes as WeekReflectionData)
@@ -41,7 +42,7 @@ export function ReflectScreen(): React.JSX.Element {
 
   useEffect(() => {
     void load()
-    const off = window.api.onCrmChanged?.(() => void load())
+    const off = availableDesktopApi().onCrmChanged?.(() => void load())
     return () => off?.()
   }, [load])
 

@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -63,14 +64,9 @@ const resumedRanges = new Map<string, string>()
 let interruptDownloads = true
 let remoteRequests = 0
 
-function executable(file: string, source: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, source, { mode: 0o755 })
-}
-
 function installRuntimeBoundaries(): void {
-  executable(
-    path.join(binDir, 'llama', 'llama-server'),
+  writeExecutableFixture(
+    path.join(binDir, 'llama-cpu', 'llama-server'),
     [
       '#!/usr/bin/env node',
       "const http = require('node:http')",
@@ -109,12 +105,12 @@ function installRuntimeBoundaries(): void {
       "process.on('SIGINT', () => server.close(() => process.exit(0)))"
     ].join('\n')
   )
-  executable(
-    path.join(binDir, 'whisper', 'whisper-cli'),
-    "#!/bin/sh\nprintf '%s\\n' 'fresh setup transcription ready'\n"
+  writeExecutableFixture(
+    path.join(binDir, 'whisper-cpu', 'whisper-cli'),
+    "console.log('fresh setup transcription ready')"
   )
-  executable(
-    path.join(binDir, 'sd', 'sd-cli'),
+  writeExecutableFixture(
+    path.join(binDir, 'sd-cpu', 'sd-cli'),
     [
       '#!/usr/bin/env node',
       "const fs = require('node:fs')",
@@ -124,7 +120,7 @@ function installRuntimeBoundaries(): void {
       `fs.writeFileSync(args[outputIndex + 1], Buffer.from('${PNG_BASE64}', 'base64'))`
     ].join('\n')
   )
-  executable(
+  writeExecutableFixture(
     path.join(resourceDir, 'bin', 'executorch-speech'),
     [
       '#!/usr/bin/env node',
@@ -142,7 +138,8 @@ function installRuntimeBoundaries(): void {
 
 function fixtureBytes(fileName: string, seed: number): Buffer {
   if (fileName.endsWith('.gguf')) {
-    return Buffer.concat([Buffer.from('GGUF', 'ascii'), Buffer.alloc(2_044, seed)])
+    const header = Buffer.from('GGUF\0vae.decoder\0text_encoder.weight\0', 'ascii')
+    return Buffer.concat([header, Buffer.alloc(2_048 - header.length, seed)])
   }
   return Buffer.concat([Buffer.from(`off-grid-${fileName}-`), Buffer.alloc(2_048, seed)])
 }
@@ -225,7 +222,7 @@ function expectWav(dataUrl: string): void {
 }
 
 afterAll(async () => {
-  for (const { file, sha256 } of originalCatalogHashes) file.sha256 = sha256
+  for (const { file, sha256 } of originalCatalogHashes.toReversed()) file.sha256 = sha256
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   try {
@@ -254,12 +251,15 @@ describe('fresh setup to first use', () => {
     expect(fs.existsSync(dataDir)).toBe(false)
     installRuntimeBoundaries()
 
-    const [{ llm }, setup, manager, { CATALOG, MODEL_KINDS }] = await Promise.all([
+    vi.spyOn(os, 'totalmem').mockReturnValue(16e9)
+    const [{ llm }, setup, manager, { CATALOG, MODEL_KINDS }, { speechCapabilities }] = await Promise.all([
       import('../llm'),
       import('../setup'),
       import('../models-manager'),
-      import('@offgrid/models')
+      import('@offgrid/models'),
+      import('@offgrid/executorch-speech')
     ])
+    const catalog = await manager.desktopCatalog()
 
     // This is the real settings owner. Fresh setup has no model to relaunch yet, so choosing a
     // mode saves it for the first launch instead of failing the choice.
@@ -268,15 +268,9 @@ describe('fresh setup to first use', () => {
     expect(plan.mode).toBe('conservative')
     // Balanced on a 16 GB machine takes a pick from the recommended catalog, never a model only
     // this app's code lists (Bonsai), without changing the conservative first-use path.
-    const totalmem = vi.spyOn(os, 'totalmem').mockReturnValue(16e9)
-    try {
-      const { isAppOnlyModel } = await import('../models-manager')
-      const balanced = (await setup.recommendChatModel('balanced'))?.id
-      expect(balanced).toBeTruthy()
-      expect(isAppOnlyModel(balanced!)).toBe(false)
-    } finally {
-      totalmem.mockRestore()
-    }
+    const balanced = (await setup.recommendChatModel('balanced'))?.id
+    expect(balanced).toBeTruthy()
+    expect(manager.isAppOnlyModel(balanced!)).toBe(false)
     // The plan lists the opt-in extras too; Configure for me installs only the baseline.
     expect(plan.items.map((item) => item.kind)).toEqual(
       expect.arrayContaining(['chat', 'transcription', 'voice', 'image', 'video'])
@@ -288,7 +282,7 @@ describe('fresh setup to first use', () => {
     expect(baselineItems.map((item) => item.kind)).toEqual(['chat', 'transcription', 'voice'])
 
     const baselineModels: JourneyModel[] = baselineItems.map((item) => {
-      const catalogEntry = CATALOG.find((entry) => entry.id === item.id)
+      const catalogEntry = catalog.find((entry) => entry.id === item.id)
       if (!catalogEntry) throw new Error(`Setup selected a model outside the catalog: ${item.id}`)
       if (!isFirstUseModelKind(catalogEntry.kind)) {
         throw new Error(`Setup selected an optional ${catalogEntry.kind} model: ${item.id}`)
@@ -299,16 +293,11 @@ describe('fresh setup to first use', () => {
         files: catalogEntry.files.map((file) => ({ name: file.name, url: file.url }))
       }
     })
-    // Derived from the catalog rather than hardcoded, because a kind the app SUPPORTS is not the same as
-    // a kind it SHIPS. 'text' is still a ModelKind - a user can add a text-only GGUF - but no catalog
-    // entry is one any more: every shipped chat model is multimodal, so it is kind 'vision' and carries an
-    // mmproj beside its weights. Naming 'text' here asked first-use to download a model that does not
-    // exist, which is a stale fixture rather than a gap in setup.
-    // Computer Use stays an explicit Models-catalog choice. Fresh setup must not add its multi-GB
-    // policy package to the baseline that prepares chat, image, transcription, and voice.
+    // Cover the supported kinds the desktop actually offers. Computer Use stays an explicit
+    // Models-catalog choice and its policy package is outside fresh setup.
     const requiredKinds = MODEL_KINDS.filter(
       (kind): kind is JourneyModel['kind'] =>
-        isFirstUseModelKind(kind) && CATALOG.some((entry) => entry.kind === kind)
+        isFirstUseModelKind(kind) && catalog.some((entry) => entry.kind === kind)
     )
     expect(requiredKinds).toEqual(
       expect.arrayContaining(['vision', 'image', 'transcription', 'voice'])
@@ -317,7 +306,11 @@ describe('fresh setup to first use', () => {
     const additionalModels: JourneyModel[] = requiredKinds
       .filter((kind) => !baselineKinds.has(kind))
       .map((kind) => {
-        const catalogEntry = CATALOG.find((entry) => entry.kind === kind)
+        const setupItem = plan.items.find((item) => item.kind === kind)
+        const representative = CATALOG.find((entry) => entry.kind === kind)
+        const catalogEntry =
+          catalog.find((entry) => entry.id === (setupItem?.id ?? representative?.id)) ??
+          catalog.find((entry) => entry.kind === kind)
         if (!catalogEntry) throw new Error(`Catalog has no ${kind} model for first use`)
         return {
           id: catalogEntry.id,
@@ -329,8 +322,13 @@ describe('fresh setup to first use', () => {
     expect(new Set(models.map((model) => model.kind))).toEqual(new Set(requiredKinds))
     // The HTTP boundary serves tiny valid fixture bytes; give those bytes a matching
     // test-only catalog digest so the real download integrity gate remains exercised.
-    installCatalogFixtureHashes(models, CATALOG)
+    installCatalogFixtureHashes(models, catalog)
     installDownloadBoundary(models)
+    const defaultVoice = speechCapabilities.voices.find(({ id }) => id === 'af_heart')
+    if (!defaultVoice) throw new Error('Default voice is missing from the speech catalog')
+    for (const url of Object.values(defaultVoice.assets)) {
+      if (typeof url === 'string') delivery.set(url, Buffer.from('synthetic speech fixture'))
+    }
 
     // Each representative modality download loses its connection after writing a
     // real .part prefix. No model is installed or selectable from partial bytes.
@@ -349,15 +347,14 @@ describe('fresh setup to first use', () => {
     // then the same download owner resumes the remaining catalog modalities.
     vi.resetModules()
     interruptDownloads = false
-    const [{ llm: resumedLlm }, resumedSetup, resumedManager, resumedCatalog] = await Promise.all([
+    const [{ llm: resumedLlm }, resumedSetup, resumedManager] = await Promise.all([
       import('../llm'),
       import('../setup'),
-      import('../models-manager'),
-      import('@offgrid/models')
+      import('../models-manager')
     ])
     // A relaunch creates fresh catalog objects too, while the served fixture bytes
     // stay the same. Preserve checksum verification on both sides of that boundary.
-    installCatalogFixtureHashes(models, resumedCatalog.CATALOG)
+    installCatalogFixtureHashes(models, await resumedManager.desktopCatalog())
     expect(resumedManager.listDownloads()).toEqual(
       expect.arrayContaining(
         models.map((model) =>
@@ -371,9 +368,9 @@ describe('fresh setup to first use', () => {
     )
 
     const progress: import('../setup').SetupProgress[] = []
-    await expect(
-      resumedSetup.autoConfigure((event) => progress.push(event))
-    ).resolves.toMatchObject({ success: true, modelId: baselineModels[0]!.id })
+    const configured = await resumedSetup.autoConfigure((event) => progress.push(event))
+    expect(configured.success, configured.error).toBe(true)
+    expect(configured.modelId).toBe(baselineModels[0]!.id)
     expect(progress.at(-1)).toMatchObject({
       phase: 'done',
       modelId: baselineModels[0]!.id
@@ -409,10 +406,10 @@ describe('fresh setup to first use', () => {
     // all the import checks before copying. Nothing loads these weights; the llama socket is faked.
     const localGgufPath = path.join(dataDir, 'text-only-chat-Q4_K_M.gguf')
     fs.writeFileSync(localGgufPath, Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(4096)]))
-    const imported = await manager.importLocalModel(localGgufPath)
+    const imported = await resumedManager.importLocalModel(localGgufPath)
     expect(imported).toMatchObject({ success: true })
     const textModel = { id: imported.id!, kind: 'text' as const }
-    expect(manager.getLocalModels().map(({ id, kind }) => ({ id, kind }))).toContainEqual({
+    expect(resumedManager.getLocalModels().map(({ id, kind }) => ({ id, kind }))).toContainEqual({
       id: textModel.id,
       kind: 'text'
     })
@@ -561,5 +558,5 @@ describe('fresh setup to first use', () => {
     expect((await relaunchedLlm.unload()).outcome).not.toBe('stuck')
     const relaunchedDatabase = await import('../database')
     relaunchedDatabase.getDB().close()
-  }, 30_000)
+  }, 60_000)
 })

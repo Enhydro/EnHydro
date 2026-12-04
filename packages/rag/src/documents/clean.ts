@@ -20,7 +20,7 @@ export function normalizeText(text: string): string {
     .replace(/\r\n?/g, '\n')
     .replace(/[ﬀ-ﬆ]/g, (ch) => LIGATURES[ch] ?? ch)
     .replace(/­/g, '')
-    .replace(/[   ]/g, ' ')
+    .replace(/[\u00A0\u2007\u202F]/g, ' ')
     .replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2')
     .replace(/[ \t]+\n/g, '\n');
 }

@@ -408,7 +408,7 @@ const verifyRelaunchAndCleanup = async (adapters) => {
 const leaveDesktopOpen = async () => {
   const app =
     process.env.DESKTOP_SYNC_APP_PATH ??
-    path.join(repoRoot, 'dist/mac-arm64/Off Grid AI Desktop.app')
+    path.join(repoRoot, 'dist/mac-arm64/EnHydro Desktop.app')
   await execFileAsync('open', [app]).catch(() => undefined)
 }
 

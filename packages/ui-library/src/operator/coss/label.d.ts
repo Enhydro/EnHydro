@@ -1,2 +1,2 @@
-import type { LabelHTMLAttributes, ForwardRefExoticComponent, RefAttributes } from 'react';
-export declare const Label: ForwardRefExoticComponent<LabelHTMLAttributes<HTMLLabelElement> & RefAttributes<HTMLLabelElement>>;
+import type { Part } from '../../internal/part'
+export declare const Label: Part<'label'>

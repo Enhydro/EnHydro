@@ -1,26 +1,53 @@
+import PropTypes from 'prop-types'
 import { createElement as h, useState } from 'react'
+import CopyButton from '../ogad/ui/CopyButton.js'
+import { cx } from '../internal/part.js'
 
-export default function AiArtifact({ title = 'Artifact', preview = null, code = '', copyText, children, className = '', ...rest }) {
+export default function AiArtifact({
+  title = 'Artifact',
+  preview = null,
+  code = '',
+  copyText,
+  children,
+  className,
+  ...props
+}) {
   const [tab, setTab] = useState('preview')
+  const hasPreview = Boolean(preview ?? children)
+  const showCode = Boolean(code) && (tab === 'code' || !hasPreview)
+  const toggle = (id, label, active) =>
+    h(
+      'button',
+      { type: 'button', className: 'ogad-chip', 'aria-pressed': active, onClick: () => setTab(id) },
+      label
+    )
   return h(
     'div',
-    { 'data-slot': 'ai-artifact', className, ...rest },
+    { ...props, 'data-slot': 'ai-artifact', className: cx('ogad-artifact', className) },
     h(
       'div',
-      { className: 'flex items-center justify-between border-b border-border/60 px-3 py-2 text-xs' },
-      h('span', { className: 'font-medium' }, title),
+      { className: 'ogad-artifact-header' },
+      h('span', { className: 'ogad-artifact-title' }, title),
       h(
         'div',
-        { className: 'flex items-center gap-1' },
-        preview ? h('button', { type: 'button', 'aria-pressed': tab === 'preview', onClick: () => setTab('preview') }, 'Preview') : null,
-        code ? h('button', { type: 'button', 'aria-pressed': tab === 'code', onClick: () => setTab('code') }, 'Code') : null,
-        copyText ? h('button', { type: 'button', onClick: () => void navigator.clipboard?.writeText(copyText) }, 'Copy') : null
+        { className: 'ogad-row', role: 'group', 'aria-label': 'Artifact view' },
+        hasPreview ? toggle('preview', 'Preview', !showCode) : null,
+        code ? toggle('code', 'Code', showCode) : null,
+        copyText ? h(CopyButton, { text: copyText, className: 'ogad-chip' }) : null
       )
     ),
     h(
       'div',
-      { className: 'min-h-0 flex-1' },
-      tab === 'code' && code ? h('pre', { className: 'p-3 text-xs overflow-auto' }, code) : (preview ?? children)
+      { className: 'ogad-artifact-body' },
+      showCode ? h('pre', { className: 'ogad-code', tabIndex: 0 }, code) : (preview ?? children)
     )
   )
+}
+AiArtifact.propTypes = {
+  title: PropTypes.node,
+  preview: PropTypes.node,
+  code: PropTypes.string,
+  copyText: PropTypes.string,
+  children: PropTypes.node,
+  className: PropTypes.string
 }

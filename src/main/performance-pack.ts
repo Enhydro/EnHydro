@@ -11,6 +11,7 @@ import {
   type PerformancePackStatus
 } from '../shared/performance-pack'
 import { dataDir, resourceFile } from './runtime-env'
+import { PRODUCT_NAME } from '../shared/product-identity'
 import {
   cachedNvidiaDriverVersion,
   hasLinuxNvidiaDriver,
@@ -107,11 +108,12 @@ function driverTooOld(asset: PerformancePackAsset): string | null {
  */
 function packParents(): string[] {
   const legacy = path.join(dataDir(), 'performance-packs')
-  const local =
-    process.platform === 'win32' && process.env.LOCALAPPDATA
-      ? path.join(process.env.LOCALAPPDATA, 'Off Grid AI Desktop', 'performance-packs')
-      : null
-  return local && local !== legacy ? [local, legacy] : [legacy]
+  const localAppData = process.platform === 'win32' ? process.env.LOCALAPPDATA : undefined
+  if (!localAppData) return [legacy]
+
+  const local = path.join(localAppData, PRODUCT_NAME, 'performance-packs')
+  const previousLocal = path.join(localAppData, 'Off Grid AI Desktop', 'performance-packs')
+  return [...new Set([local, previousLocal, legacy])]
 }
 
 function packName(asset: PerformancePackAsset): string {

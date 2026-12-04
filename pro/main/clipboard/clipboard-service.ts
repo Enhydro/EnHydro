@@ -1,5 +1,4 @@
 import crypto from 'node:crypto'
-import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { BrowserWindow, clipboard, globalShortcut, nativeImage, screen } from 'electron'
 import {
@@ -11,6 +10,7 @@ import {
 } from '@offgrid/clipboard'
 import { ElectronClipboardBridge } from '@offgrid/clipboard/electron'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { pasteIntoWindow } from '../desktop-paste'
 
 const CLIPBOARD_CHANGED_CHANNEL = 'clipboard:changed'
 const MAX_STORED_ITEMS = 500
@@ -170,7 +170,7 @@ function createSqliteClipboardStore(api: ProMainApi): ClipboardStore & {
     },
 
     count(): number {
-      const row = db().prepare('SELECT COUNT(*) AS c FROM clipboard_items').get() as { c: number }
+      const row = db().prepare('SELECT COUNT(*) AS c FROM clipboard_items').get() as { c: number } | undefined
       return row?.c ?? 0
     }
   }
@@ -183,24 +183,7 @@ function broadcastClipboardChanged(): void {
 }
 
 function synthesizePaste(): void {
-  if (process.platform === 'darwin') {
-    execFile('osascript', [
-      '-e',
-      'tell application "System Events" to keystroke "v" using command down'
-    ])
-  } else if (process.platform === 'win32') {
-    execFile('powershell', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      '$ws = New-Object -ComObject WScript.Shell; $ws.SendKeys("^v")'
-    ])
-  } else if (process.platform === 'linux') {
-    const tool = process.env.WAYLAND_DISPLAY ? 'wtype' : 'xdotool'
-    const args =
-      tool === 'wtype' ? ['-M', 'ctrl', 'v', '-m', 'ctrl'] : ['key', '--clearmodifiers', 'ctrl+v']
-    execFile(tool, args)
-  }
+  void pasteIntoWindow().catch((error) => console.error('[pro] paste failed', error))
 }
 
 let popupWindow: BrowserWindow | null = null

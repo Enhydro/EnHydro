@@ -13,6 +13,7 @@ import os from 'os'
 import path from 'path'
 import type { AddressInfo } from 'net'
 import { LLAMA_SERVER_PORT } from '../../shared/ports'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-chat-'))
 const hostFetch = globalThis.fetch.bind(globalThis)
@@ -46,12 +47,10 @@ function installLlamaBoundary(source: string): string {
   const binRoot = path.join(TMP_DIR, 'test-bin')
   const executable = path.join(
     binRoot,
-    process.platform === 'linux' ? 'llama-cpu' : 'llama',
+    process.platform === 'darwin' ? 'llama' : 'llama-cpu',
     'llama-server'
   )
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(executable, `#!/usr/bin/env node\n${source}\n`)
-  fs.chmodSync(executable, 0o755)
+  writeExecutableFixture(executable, source)
   return binRoot
 }
 
@@ -128,6 +127,8 @@ async function waitForGateway(): Promise<void> {
 }
 
 beforeAll(async () => {
+  vi.spyOn(os, 'homedir').mockReturnValue(path.join(TMP_DIR, 'home'))
+  vi.stubEnv('OLLAMA_MODELS', path.join(TMP_DIR, 'ollama'))
   process.env.OFFGRID_DATA_DIR = TMP_DIR
   ;({ startModelServer, stopModelServer } = await import('../model-server'))
   upstream = http.createServer((req, res) => {
@@ -196,6 +197,10 @@ afterAll(async () => {
   releaseUpstream?.()
   stopModelServer()
   await new Promise<void>((resolve) => upstream.close(() => resolve()))
+  const { getDB } = await import('../database')
+  getDB().close()
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir

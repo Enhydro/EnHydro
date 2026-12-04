@@ -58,7 +58,7 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
   const load = useCallback(async (): Promise<void> => {
     setLoadError(false)
     try {
-      const result = await invokeGod<Partial<GodSettings>>('god:settings:get')
+      const result = await invokeGod<Partial<GodSettings> | null | undefined>('god:settings:get')
       if (!result || typeof result !== 'object') throw new Error()
       setSettings(resolveGodSettings(result))
     } catch {
@@ -77,7 +77,7 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
     setSaving(true)
     setSaveError('')
     try {
-      const result = await invokeGod<Partial<GodSettings>>(channel, ...args)
+      const result = await invokeGod<Partial<GodSettings> | null | undefined>(channel, ...args)
       if (!result || typeof result !== 'object') throw new Error()
       setSettings(resolveGodSettings(result))
       setLoadError(false)

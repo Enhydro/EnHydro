@@ -1,3 +1,5 @@
-import type { FC } from 'react';
-export declare const MessageNudge: FC<Record<string, any>>;
-export default MessageNudge;
+import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from 'react'
+export declare function MessageNudge(
+  props: ComponentPropsWithoutRef<'div'> & { label?: ReactNode; text?: ReactNode }
+): ReactElement
+export default MessageNudge

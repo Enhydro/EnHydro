@@ -147,7 +147,7 @@ describe('<TaskLineups/>', () => {
       await user.click(screen.getByRole('button', { name: 'Download UI-TARS-1.5-7B' }))
       expect(main.downloads).toEqual(['ui-tars-1.5-7b'])
       main.emit({ modelId: 'ui-tars-1.5-7b', status: 'downloading', percent: 40 })
-      expect(screen.getByText('Downloading…')).toBeTruthy()
+      expect(screen.getByText('Downloading 40%')).toBeTruthy()
       // Another model's progress is not this card's business.
       main.emit({ modelId: 'someone-else', status: 'completed' })
       expect(changed.changes).toBe(0)

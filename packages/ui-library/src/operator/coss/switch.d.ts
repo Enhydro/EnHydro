@@ -1,1 +1,4 @@
-import type { ComponentProps } from 'react'; export declare function Switch(props: ComponentProps<'button'> & { checked?: boolean; onCheckedChange?: (checked:boolean)=>void; disabled?:boolean }): React.ReactElement;
+import type { Switch as Base } from '@base-ui/react/switch'
+import type { ComponentProps, ReactElement } from 'react'
+export type SwitchProps = ComponentProps<typeof Base.Root>
+export declare function Switch(props: SwitchProps): ReactElement

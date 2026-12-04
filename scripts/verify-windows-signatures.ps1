@@ -3,9 +3,15 @@
 # app.asar.unpacked, Electron's own DLLs). Runs only when scripts/windows-signing.sh signed the build.
 param(
   [string]$AppDir = 'dist/win-unpacked',
-  [string]$InstallerGlob = 'dist/nsis-web/*-setup.exe'
+  [string]$InstallerGlob = 'dist/nsis-web/*-setup.exe',
+  [string]$ExecutableName = 'EnHydro.exe'
 )
 $ErrorActionPreference = 'Stop'
+
+$mainPath = Join-Path $AppDir $ExecutableName
+if (!(Test-Path -LiteralPath $mainPath -PathType Leaf)) {
+  throw "The packaged application executable is missing: $mainPath"
+}
 
 $files = @(Get-ChildItem -Path $InstallerGlob -File)
 if ($files.Count -ne 1) { Write-Error "Expected one web installer at $InstallerGlob, found $($files.Count)"; exit 1 }
@@ -23,5 +29,5 @@ if ($bad.Count -gt 0) {
   Write-Error "$($bad.Count) Windows binaries are not validly signed."
   exit 1
 }
-$main = Get-AuthenticodeSignature -FilePath (Join-Path $AppDir 'off-grid-ai.exe')
+$main = Get-AuthenticodeSignature -LiteralPath $mainPath
 Write-Host "OK: every binary is signed by $($main.SignerCertificate.Subject)"

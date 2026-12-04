@@ -1,15 +1,17 @@
-﻿# Local operator-ui compatibility foundation (incomplete)
+# Local operator-ui
 
-This isolated package is a from-scratch foundation, not a copy of the private library and not a parity substitute. It lives under `%LOCALAPPDATA%\Temp\opencode\operator-ui-recreation` and is intentionally not wired into the desktop repository.
+A from-scratch implementation of the parts of `@offgrid/operator-ui` that this app imports. It
+contains no code from the private library and does not claim visual or behavioural parity with it.
 
-## Current coverage
+Components are plain ES modules with hand-written `.d.ts` files, built on Base UI, Radix, Motion,
+CodeMirror, TanStack Virtual and pdf.js. Styles are in `src/ogad/skin.css`; component base styles
+sit in the `components` cascade layer so a caller's utility classes override them.
 
-Implemented plain React wrappers and minimal baseline CSS for `operator/coss/{button,card,badge,label,input,textarea,skeleton,empty,progress}` and `ogad/skin.css`. Components favor native HTML semantics and accept native props. They intentionally do not recreate Base UI interactions, animation, accessibility refinements, visual tokens, or the production skin.
+- `npm run inventory` fails if the app imports something this package does not export.
+- `npm test` runs the package's component tests.
 
-`required-subpaths.txt` is a broad text-match inventory from source; it includes false positives from comments/string literals, so treat it as a starting point rather than a definitive import graph. The private package is imported from dozens of additional subpaths (menus, dialogs, selects, command palette, editor, prompt input, alive provider, workflows, motion, etc.); those are not implemented. This package alone cannot build the app.
+## Not provided
 
-## Use
-
-Install React in the consuming project as usual, then temporarily point its dependency at this directory using a local `file:` dependency and align the lockfile in a disposable checkout. Do not overwrite the repository lockfile or replace its pinned Git dependency in the working tree. The exports map is ready for Vite/package resolution once the local package is intentionally wired into an isolated checkout.
-
-No npm dependencies were installed here. The JavaScript modules were checked with `node --check`; full renderer typecheck/build and runtime behavior are not verified.
+- `VoiceCapture` has no built-in record control; the caller passes `primaryControl`.
+- `PromptInputCommand` does not filter; the caller filters and chooses the highlighted value.
+- Decorative effects are deliberately simple.

@@ -1,6 +1,8 @@
-import type { ComponentProps, ForwardRefExoticComponent, ReactElement, RefAttributes } from 'react';
-export declare function InputGroup(props: ComponentProps<'div'> & { [key: string]: any }): ReactElement;
-export declare function InputGroupAddon(props: ComponentProps<'span'> & { align?: 'inline-start' | 'inline-end' | string; [key: string]: any }): ReactElement;
-export declare const InputGroupInput: ForwardRefExoticComponent<
-  Omit<ComponentProps<'input'>, 'size'> & { size?: 'sm' | 'md' | 'lg' | number | (string & {}); [key: string]: any } & RefAttributes<HTMLInputElement>
->;
+import type { ComponentPropsWithRef, ReactElement } from 'react'
+import type { Part } from '../../internal/part'
+import type { InputProps } from './input'
+export declare const InputGroup: Part<'div'>
+export declare function InputGroupAddon(
+  props: ComponentPropsWithRef<'span'> & { align?: 'inline-start' | 'inline-end' }
+): ReactElement
+export declare function InputGroupInput(props: InputProps): ReactElement

@@ -1,9 +1,10 @@
-import type { ComponentProps, ReactElement } from 'react';
+import type { ComponentPropsWithRef, ReactElement } from 'react'
+import type { Part } from '../../internal/part'
 export declare function Table(
-  props: ComponentProps<'table'> & { variant?: string; render?: ReactElement; [key: string]: any }
-): ReactElement;
-export declare function TableHeader(props: ComponentProps<'thead'> & { [key: string]: any }): ReactElement;
-export declare function TableBody(props: ComponentProps<'tbody'> & { [key: string]: any }): ReactElement;
-export declare function TableRow(props: ComponentProps<'tr'> & { [key: string]: any }): ReactElement;
-export declare function TableHead(props: ComponentProps<'th'> & { [key: string]: any }): ReactElement;
-export declare function TableCell(props: ComponentProps<'td'> & { [key: string]: any }): ReactElement;
+  props: ComponentPropsWithRef<'table'> & { render?: ReactElement }
+): ReactElement
+export declare const TableHeader: Part<'thead'>
+export declare const TableBody: Part<'tbody'>
+export declare const TableRow: Part<'tr'>
+export declare const TableHead: Part<'th'>
+export declare const TableCell: Part<'td'>

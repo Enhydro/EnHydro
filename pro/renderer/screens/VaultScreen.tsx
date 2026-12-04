@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
@@ -356,7 +357,7 @@ export function VaultScreen(): React.JSX.Element {
 
   const copyValue = async (text: string): Promise<void> => {
     try {
-      await window.api.writeClipboardText?.(text)
+      await availableDesktopApi().writeClipboardText?.(text)
     } catch {
       await navigator.clipboard.writeText(text).catch(() => {})
     }
@@ -365,10 +366,20 @@ export function VaultScreen(): React.JSX.Element {
   const counts = useMemo(() => {
     const c = { all: entries.length, login: 0, card: 0, address: 0, note: 0 }
     for (const item of entries) {
-      if (item.kind === 'login' || item.kind === 'api_key') c.login += 1
-      else if (item.kind === 'card') c.card += 1
-      else if (item.kind === 'address') c.address += 1
-      else if (item.kind === 'note') c.note += 1
+      switch (item.kind) {
+        case 'login':
+        case 'api_key':
+          c.login += 1
+          break
+        case 'card':
+          c.card += 1
+          break
+        case 'address':
+          c.address += 1
+          break
+        case 'note':
+          c.note += 1
+      }
     }
     return c
   }, [entries])

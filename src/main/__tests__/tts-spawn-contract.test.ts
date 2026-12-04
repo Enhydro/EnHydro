@@ -11,11 +11,9 @@ const availability = strip(readFileSync(join(__dirname, '..', 'runtime-availabil
 describe('tts.ts ExecuTorch runtime contract', () => {
   it('resolves the packaged native helper before the sibling development checkout', () => {
     expect(src).toContain('executorchSpeechBinary()')
+    expect(availability).toContain("const name = exe('executorch-speech')")
     expect(availability).toMatch(
-      /resourceDirs\(\)\.map\(\(root\) => path\.join\(root, 'bin', 'executorch-speech'\)\)/
-    )
-    expect(availability).toContain(
-      "path.resolve(process.cwd(), '../executorch-speech/native/bin/executorch-speech')"
+      /resourceDirs\(\)\.map\(\(root\) => path\.join\(root, 'bin', name\)\),\s*path\.resolve\(process\.cwd\(\), '\.\.\/executorch-speech\/native\/bin', name\)/
     )
   })
 

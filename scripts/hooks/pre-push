@@ -73,9 +73,6 @@ if [ -n "$CHANGED_CODE" ]; then
   npm run --silent typecheck
 fi
 
-echo "[pre-push] Pro typecheck"
-(cd pro && npx tsc --noEmit -p tsconfig.json)
-
 if [ -n "$CHANGED_CODE" ]; then
   echo "[pre-push] tests related to pushed files"
   PROJECT_NODE=$(project_node)

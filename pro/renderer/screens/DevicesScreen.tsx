@@ -1,34 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowsClockwise, Broadcast, Devices, Gear, QrCode, Trash } from '@phosphor-icons/react'
+import { useEffect, useState } from 'react'
+import { ArrowsClockwise, Devices, Gear, QrCode, Trash } from '@phosphor-icons/react'
+import { QRCodeSVG } from 'qrcode.react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
 import { PageShell } from '@renderer/components/PageShell'
 import { Button } from '@renderer/components/ui/button'
-
-function DeterministicQrSvg({ value, size = 96 }: { value: string; size?: number }): React.JSX.Element {
-  const cells = 11
-  const cell = size / cells
-  const rects: React.JSX.Element[] = []
-  let seed = 0
-  for (let i = 0; i < value.length; i++) seed = (seed * 31 + value.charCodeAt(i)) >>> 0
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      const corner =
-        (r < 3 && c < 3) || (r < 3 && c >= cells - 3) || (r >= cells - 3 && c < 3)
-      const bit = corner || (((seed >> ((r * cells + c) % 24)) ^ (r * 7 + c * 13)) & 1) === 1
-      if (bit) {
-        rects.push(
-          <rect key={`${r}-${c}`} x={c * cell} y={r * cell} width={cell} height={cell} fill="#0a0a0a" />
-        )
-      }
-    }
-  }
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label="Pairing QR code">
-      <rect width={size} height={size} fill="#ffffff" />
-      {rects}
-    </svg>
-  )
-}
 
 interface SyncDevice {
   id: string
@@ -43,6 +18,8 @@ interface SyncStatusSnapshot {
   port: number
   ops: number
   pairingCode: { status: string; code: string }
+  pairingQr?: string | null
+  pairingAddresses?: string[]
   settings: {
     port: number
     optionalSending: boolean
@@ -65,32 +42,43 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
   const [connOpen, setConnOpen] = useState(false)
   const [portInput, setPortInput] = useState('45454')
   const [evictTarget, setEvictTarget] = useState<SyncDevice | null>(null)
+  const [joinOpen, setJoinOpen] = useState(false)
+  const [joinHost, setJoinHost] = useState('')
+  const [joinPort, setJoinPort] = useState('45454')
+  const [joinCode, setJoinCode] = useState('')
+  const [pairingBusy, setPairingBusy] = useState(false)
+  const [pairingError, setPairingError] = useState('')
+
+  // Follow a change of route while rendering; only clearing an unknown subroute is an effect.
+  const [seenSubroute, setSeenSubroute] = useState(ctx?.navigationSubroute)
+  if (seenSubroute !== ctx?.navigationSubroute) {
+    setSeenSubroute(ctx?.navigationSubroute)
+    setSubtab(normalizeTab(ctx?.navigationSubroute))
+  }
 
   useEffect(() => {
     const valid = normalizeTab(ctx?.navigationSubroute)
-    setSubtab(valid)
     if (ctx?.navigationSubroute && valid === 'devices' && ctx.navigationSubroute !== 'devices') {
       ctx.setNavigationSubroute(null)
     }
   }, [ctx?.navigationSubroute, ctx])
 
-  const load = useCallback(async (): Promise<void> => {
-    const s = (await window.api.proInvoke?.('pro:sync:status').catch(() => null)) as
-      | SyncStatusSnapshot
-      | null
-    if (s) {
-      setStatus(s)
-      setPortInput(String(s.port))
-    }
-  }, [])
-
   useEffect(() => {
-    void load()
+    void window.api
+      .proInvoke?.('pro:sync:status')
+      .catch(() => null)
+      .then((result: unknown) => {
+        const s = result as SyncStatusSnapshot | null
+        if (s) {
+          setStatus(s)
+          setPortInput(String(s.port))
+        }
+      })
     const off = window.api.proOn?.('pro:sync:changed', (next: unknown) => {
       if (next && typeof next === 'object') setStatus(next as SyncStatusSnapshot)
     })
     return () => off?.()
-  }, [load])
+  }, [])
 
   const toggleSetting = async (
     key: 'optionalSending' | 'syncModelSettings' | 'syncClipboard',
@@ -100,32 +88,35 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
     if (next && typeof next === 'object') setStatus(next as SyncStatusSnapshot)
   }
 
-  const qrPayload = status
-    ? JSON.stringify({
-        deviceId: status.localDevice.id,
-        name: status.localDevice.name,
-        port: status.port,
-        code: status.pairingCode.code
-      })
-    : ''
+  async function pairingAction(channel: string, input?: unknown): Promise<boolean> {
+    setPairingBusy(true)
+    setPairingError('')
+    try {
+      const next = await window.api.proInvoke?.(channel, input)
+      if (!next || typeof next !== 'object') throw new Error('Pairing is unavailable.')
+      setStatus(next as SyncStatusSnapshot)
+      return true
+    } catch (error) {
+      setPairingError(error instanceof Error ? error.message : 'Pairing failed.')
+      return false
+    } finally {
+      setPairingBusy(false)
+    }
+  }
 
   return (
     <PageShell
       title="Devices"
-      description="Pair your computer and phone over your local network — encrypted peer-to-peer."
+      description="Sync tasks with an EnHydro-compatible device over your local network."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant={status?.scanning ? 'default' : 'secondary'}
+            variant="secondary"
             size="sm"
-            aria-pressed={Boolean(status?.scanning)}
-            onClick={async () => {
-              const next = await window.api.proInvoke?.('pro:sync:scan')
-              if (next && typeof next === 'object') setStatus(next as SyncStatusSnapshot)
-            }}
+            onClick={() => setJoinOpen(true)}
           >
-            <Broadcast className="h-4 w-4" />
-            Find nearby devices
+            <Devices className="h-4 w-4" />
+            Join a device
           </Button>
           <Button
             variant="secondary"
@@ -163,7 +154,41 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
         ))}
       </nav>
 
-      {qrOpen && status ? (
+      {pairingError ? <p role="alert" className="mb-4 text-sm text-red-300">{pairingError}</p> : null}
+
+      {joinOpen ? (
+        <form
+          aria-label="Join an EnHydro device"
+          className="mb-6 max-w-md space-y-3 rounded-xl border border-neutral-700 bg-neutral-900 p-5"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            if (await pairingAction('pro:sync:pair', { host: joinHost, port: joinPort, code: joinCode })) {
+              setJoinOpen(false)
+              setJoinCode('')
+            }
+          }}
+        >
+          <p className="text-sm text-neutral-300">Enter the address and code shown on the device sending the invitation.</p>
+          <label className="block text-sm">
+            Device address
+            <input required value={joinHost} onChange={(event) => setJoinHost(event.target.value)} className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2" />
+          </label>
+          <label className="block text-sm">
+            Port
+            <input required inputMode="numeric" value={joinPort} onChange={(event) => setJoinPort(event.target.value)} className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2" />
+          </label>
+          <label className="block text-sm">
+            Pairing code
+            <input required autoComplete="off" value={joinCode} onChange={(event) => setJoinCode(event.target.value)} className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-950 p-2" />
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" disabled={pairingBusy}>Pair</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => { setJoinCode(''); setJoinOpen(false) }}>Cancel</Button>
+          </div>
+        </form>
+      ) : null}
+
+      {qrOpen && status?.pairingQr ? (
         <div
           role="dialog"
           aria-label="Pair a device"
@@ -176,7 +201,7 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
             </Button>
           </div>
           <div className="flex justify-center rounded-xl bg-white p-4">
-            <DeterministicQrSvg value={qrPayload} size={200} />
+            <QRCodeSVG title="Pairing QR code" value={status.pairingQr} size={200} marginSize={4} />
           </div>
           <div className="text-center font-mono text-xl tracking-widest text-emerald-300">
             {status.pairingCode.code}
@@ -265,26 +290,30 @@ export function DevicesScreen({ ctx }: { ctx?: ProViewContext }): React.JSX.Elem
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => void window.api.proInvoke?.('pro:sync:generate-code')}
+                disabled={pairingBusy}
+                onClick={() => void pairingAction('pro:sync:generate-code')}
               >
                 <ArrowsClockwise className="h-3.5 w-3.5" />
-                Refresh
+                {status.pairingCode.code ? 'Refresh' : 'Generate code'}
               </Button>
             </div>
-            <div className="flex items-center gap-4">
-              <div className="rounded-lg bg-white p-2">
-                <DeterministicQrSvg value={qrPayload} size={96} />
-              </div>
+            {status.pairingCode.code ? <div className="flex items-center gap-4">
+              {status.pairingQr ? <div className="rounded-lg bg-white p-2">
+                <QRCodeSVG title="Pairing QR code" value={status.pairingQr} size={96} marginSize={4} />
+              </div> : null}
               <div className="space-y-2">
                 <div className="font-mono text-2xl tracking-widest text-emerald-300">
                   {status.pairingCode.code}
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => setQrOpen(true)}>
+                {(status.pairingAddresses ?? []).map((address) => (
+                  <p className="text-sm text-neutral-300" key={address}>{address}:{status.port}</p>
+                ))}
+                {status.pairingQr ? <Button size="sm" variant="secondary" onClick={() => setQrOpen(true)}>
                   <QrCode className="h-4 w-4" />
                   Show larger QR code
-                </Button>
+                </Button> : null}
               </div>
-            </div>
+            </div> : <p className="text-sm text-neutral-400">Generate a one-time code to pair another device.</p>}
           </section>
 
           <section

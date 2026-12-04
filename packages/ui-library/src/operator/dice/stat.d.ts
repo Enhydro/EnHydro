@@ -1,4 +1,4 @@
-import type { FC } from 'react';
-export declare const Stat: FC<Record<string, any>>;
-export declare const StatLabel: FC<Record<string, any>>;
-export declare const StatValue: FC<Record<string, any>>;
+import type { Part } from '../../internal/part'
+export declare const Stat: Part<'div'>
+export declare const StatLabel: Part<'div'>
+export declare const StatValue: Part<'div'>

@@ -32,6 +32,10 @@ afterAll(async () => {
     // The file never loaded the engine, or the module graph is already torn down. Either way there is
     // nothing holding the port on this file's behalf.
   }
+  if (fs.existsSync(path.join(defaultDataDir, 'memories.db'))) {
+    const { getDB } = await import('../../database')
+    getDB().close()
+  }
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
   fs.rmSync(defaultDataDir, { recursive: true, force: true })

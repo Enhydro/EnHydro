@@ -6,7 +6,7 @@
 // preload entitlement is false while the renderer still boots.
 //
 //   node scripts/smoke-license-gate.mjs \
-//     "dist/mac-arm64/Off Grid AI Desktop.app/Contents/MacOS/Off Grid AI Desktop"
+//     "dist/mac-arm64/EnHydro Desktop.app/Contents/MacOS/EnHydro Desktop"
 //
 // APP_BIN may be used instead of the positional argument.
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Node loads this smoke runner directly as JavaScript. */

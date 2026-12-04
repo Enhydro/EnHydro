@@ -1,1 +1,8 @@
-import type { ComponentProps } from 'react'; export declare const Popover: typeof import('@base-ui/react/popover').Popover.Root; export declare const PopoverTrigger: typeof import('@base-ui/react/popover').Popover.Trigger; export declare function PopoverContent(props: ComponentProps<'div'> & {side?:string;align?:string}): React.ReactElement;
+import type { Popover as Base } from '@base-ui/react/popover'
+import type { ComponentProps, ReactElement } from 'react'
+export declare const Popover: typeof Base.Root
+export declare const PopoverTrigger: typeof Base.Trigger
+type Placement = Pick<ComponentProps<typeof Base.Positioner>, 'align' | 'side' | 'sideOffset'>
+export declare function PopoverContent(
+  props: ComponentProps<typeof Base.Popup> & Placement
+): ReactElement

@@ -1,9 +1,10 @@
-import type { HTMLAttributes, ReactElement } from 'react';
-export declare function Card(
-  props: HTMLAttributes<HTMLDivElement> & { variant?: string; render?: ReactElement; [key: string]: any }
-): ReactElement;
-export declare function CardHeader(props: HTMLAttributes<HTMLDivElement> & { [key: string]: any }): ReactElement;
-export declare function CardTitle(props: HTMLAttributes<HTMLHeadingElement> & { [key: string]: any }): ReactElement;
-export declare function CardDescription(props: HTMLAttributes<HTMLParagraphElement> & { [key: string]: any }): ReactElement;
-export declare function CardContent(props: HTMLAttributes<HTMLDivElement> & { [key: string]: any }): ReactElement;
-export declare function CardFooter(props: HTMLAttributes<HTMLDivElement> & { [key: string]: any }): ReactElement;
+import type { useRender } from '@base-ui/react/use-render'
+import type { ComponentPropsWithRef, ReactElement } from 'react'
+import type { Part } from '../../internal/part'
+export type CardProps = ComponentPropsWithRef<'div'> & { render?: useRender.RenderProp }
+export declare function Card(props: CardProps): ReactElement
+export declare const CardHeader: Part<'div'>
+export declare const CardTitle: Part<'h3'>
+export declare const CardDescription: Part<'p'>
+export declare const CardContent: Part<'div'>
+export declare const CardFooter: Part<'div'>

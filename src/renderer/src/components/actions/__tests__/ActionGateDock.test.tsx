@@ -178,7 +178,7 @@ describe('<ActionGateDock/>', () => {
     })
     await waitFor(() => screen.getByTestId('gate-card'))
     expect(screen.getByText('Review this action')).toBeTruthy()
-    expect(screen.getByText('Add the task you want Off Grid AI to complete.')).toBeTruthy()
+    expect(screen.getByText('Add the task you want EnHydro to complete.')).toBeTruthy()
     expect(screen.getByText('Add the task details before you approve.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(true)
     expect(screen.queryByText(/approved\. please proceed/i)).toBeNull()

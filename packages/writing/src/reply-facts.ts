@@ -61,7 +61,7 @@ const STOP = new Set(
 export function candidateNames(text: string, max = 8): string[] {
   const out: string[] = []
   const seen = new Set<string>()
-  const add = (n: string) => {
+  const add = (n: string): void => {
     const k = n.toLowerCase()
     if (seen.has(k) || out.length >= max) return
     seen.add(k)
@@ -122,7 +122,7 @@ export function freeSlots(busy: readonly BusyTime[], opts: FreeSlotOptions): str
     hour12: false,
     ...(opts.timeZone ? { timeZone: opts.timeZone } : {})
   })
-  const clashes = (s: number, e: number) => busy.some((b) => b.start * 1000 < e && b.end * 1000 > s)
+  const clashes = (s: number, e: number): boolean =>busy.some((b) => b.start * 1000 < e && b.end * 1000 > s)
   const slots: string[] = []
   const day = new Date(opts.now)
   day.setHours(0, 0, 0, 0)

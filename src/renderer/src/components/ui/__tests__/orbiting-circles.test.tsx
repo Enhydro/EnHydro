@@ -17,7 +17,7 @@ describe('OrbitingCircles', () => {
     )
 
     const orbitItems = Array.from(
-      container.querySelectorAll<HTMLDivElement>('div[style*="animation"]')
+      container.querySelectorAll<HTMLDivElement>('[data-slot="orbit-item"]')
     )
 
     expect(orbitItems).toHaveLength(3)
@@ -27,8 +27,7 @@ describe('OrbitingCircles', () => {
       '240deg'
     ])
     for (const item of orbitItems) {
-      expect(item.style.animation).toContain('offgrid-orbit-circles')
-      expect(item.style.animation).not.toMatch(/^orbit\s/)
+      expect(item.style.animationName).toBe('ogad-orbit')
     }
   })
 })

@@ -1126,7 +1126,7 @@ export function bulkMove(texts: readonly string[], snapshot: string): { action: 
   }
   const find = (re: RegExp, roles: readonly string[], where?: (i: number) => boolean): SnapshotLine | undefined =>
     lines.find((l, i) => usable(l) && roles.includes(l.role ?? '') && re.test(bare(l.name)) && (!where || where(i)))
-  const click = (l: SnapshotLine | undefined, last = false) => (l ? { action: `click(${l.ref})`, last, thing } : null)
+  const click = (l: SnapshotLine | undefined, last = false): { action: string; last: boolean; thing: readonly string[] } | null =>(l ? { action: `click(${l.ref})`, last, thing } : null)
   if (!rows.every((r) => r.selected)) {
     return (
       click(find(/^select all$/i, ['checkbox', 'button', 'menuitem', 'link'])) ??

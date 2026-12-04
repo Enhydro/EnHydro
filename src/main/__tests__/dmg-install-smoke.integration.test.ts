@@ -107,19 +107,19 @@ esac
   return boundary
 }
 
-const createAppBundle = (root: string, appName = 'Off Grid AI Desktop.app'): string => {
+const createAppBundle = (root: string, appName = 'EnHydro Desktop.app'): string => {
   const app = path.join(root, appName)
   const contents = path.join(app, 'Contents')
-  const executable = path.join(contents, 'MacOS', 'Off Grid AI Desktop')
+  const executable = path.join(contents, 'MacOS', 'EnHydro Desktop')
   fs.mkdirSync(path.dirname(executable), { recursive: true })
   fs.writeFileSync(
     path.join(contents, 'Info.plist'),
     `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleExecutable</key><string>Off Grid AI Desktop</string>
+  <key>CFBundleExecutable</key><string>EnHydro Desktop</string>
   <key>CFBundleIdentifier</key><string>co.getoffgridai.desktop.smoke-fixture</string>
-  <key>CFBundleName</key><string>Off Grid AI Desktop</string>
+  <key>CFBundleName</key><string>EnHydro Desktop</string>
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 `
@@ -249,9 +249,9 @@ set -euo pipefail
 : "\${APP:?missing copied app path}"
 : "\${OFFGRID_DMG_MOUNT_POINT:?missing mount point}"
 case "$APP" in /Applications/*) exit 21 ;; esac
-test -x "$APP/Contents/MacOS/Off Grid AI Desktop"
+test -x "$APP/Contents/MacOS/EnHydro Desktop"
 test "$(cat "$APP/Contents/fixture-marker.txt")" = copied-from-mounted-dmg
-test ! -e "$OFFGRID_DMG_MOUNT_POINT/Off Grid AI Desktop.app"
+test ! -e "$OFFGRID_DMG_MOUNT_POINT/EnHydro Desktop.app"
 printf '%s\n' "$APP" > "$DMG_SMOKE_CAPTURE"
 `
       )
@@ -266,7 +266,7 @@ printf '%s\n' "$APP" > "$DMG_SMOKE_CAPTURE"
       expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0)
       const installedApp = fs.readFileSync(capture, 'utf8').trim()
       expect(installedApp).toContain('/offgrid-dmg-install.')
-      expect(installedApp).toMatch(/\/install\/Off Grid AI Desktop\.app$/)
+      expect(installedApp).toMatch(/\/install\/EnHydro Desktop\.app$/)
       expect(installedApp.startsWith('/Applications/')).toBe(false)
       expect(fs.existsSync(installedApp)).toBe(false)
     },
@@ -302,7 +302,7 @@ case "$1" in
     : "\${OFFGRID_DMG_MOUNT_POINT:?missing mount point}"
     case "$APP_BIN" in /Applications/*) exit 21 ;; esac
     test -x "$APP_BIN"
-    test ! -e "$OFFGRID_DMG_MOUNT_POINT/Off Grid AI Desktop.app"
+    test ! -e "$OFFGRID_DMG_MOUNT_POINT/EnHydro Desktop.app"
     printf 'ui:%s\n' "$APP_BIN" >> "$DMG_SMOKE_CAPTURE"
     ;;
   "$EXPECTED_LICENSE_SMOKE")
@@ -334,7 +334,7 @@ esac
       const installedExecutable = calls[0]!.replace(/^ui:/, '')
       expect(calls[1]).toBe(`license:${installedExecutable}`)
       expect(installedExecutable).toMatch(
-        /\/install\/Off Grid AI Desktop\.app\/Contents\/MacOS\/Off Grid AI Desktop$/
+        /\/install\/EnHydro Desktop\.app\/Contents\/MacOS\/EnHydro Desktop$/
       )
       expect(fs.existsSync(installedExecutable)).toBe(false)
     },

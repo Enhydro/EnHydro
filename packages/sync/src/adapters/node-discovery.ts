@@ -226,7 +226,7 @@ export class NodeDiscovery implements DiscoveryService {
     const sighting = (
       service: BonjourServiceRecord,
       previous?: BonjourServiceRecord,
-    ) => {
+    ): void => {
       if (generation !== this.browserGeneration) return;
       const txt = sightingTxt(service.txt, previous?.txt);
       const host = connectableHost(service, true) ?? '';

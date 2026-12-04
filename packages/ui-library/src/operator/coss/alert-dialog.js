@@ -1,1 +1,37 @@
-import { createElement as h } from 'react'; import { AlertDialog as B } from '@base-ui/react/alert-dialog'; export const AlertDialog=B.Root; export const AlertDialogClose=B.Close; export const AlertDialogDescription=B.Description; export const AlertDialogTitle=B.Title; export function AlertDialogPopup({className='',children,...props}) { return h(B.Portal,null,h(B.Backdrop,{'data-slot':'alert-dialog-backdrop'}),h(B.Popup,{...props,'data-slot':'alert-dialog-popup',className:'ogad-dialog '+className},children)); } export function AlertDialogHeader({className='',...props}) { return h('div',{...props,'data-slot':'alert-dialog-header',className}); } export function AlertDialogFooter({className='',...props}) { return h('div',{...props,'data-slot':'alert-dialog-footer',className}); }
+import { AlertDialog as Base } from '@base-ui/react/alert-dialog'
+import PropTypes from 'prop-types'
+import { createElement as h, forwardRef } from 'react'
+import { cx, part } from '../../internal/part.js'
+
+export const AlertDialog = Base.Root
+export const AlertDialogClose = Base.Close
+export const AlertDialogDescription = part(
+  Base.Description,
+  'alert-dialog-description',
+  'ogad-dialog-description'
+)
+export const AlertDialogTitle = part(Base.Title, 'alert-dialog-title', 'ogad-dialog-title')
+export const AlertDialogHeader = part('div', 'alert-dialog-header', 'ogad-dialog-header')
+export const AlertDialogFooter = part('div', 'alert-dialog-footer', 'ogad-dialog-footer')
+
+export const AlertDialogPopup = forwardRef(function AlertDialogPopup(
+  { className, children, ...props },
+  ref
+) {
+  return h(
+    Base.Portal,
+    null,
+    h(Base.Backdrop, { 'data-slot': 'alert-dialog-backdrop', className: 'ogad-dialog-overlay' }),
+    h(
+      Base.Popup,
+      {
+        ...props,
+        ref,
+        'data-slot': 'alert-dialog-popup',
+        className: cx('ogad-dialog-content', className)
+      },
+      children
+    )
+  )
+})
+AlertDialogPopup.propTypes = { className: PropTypes.string, children: PropTypes.node }

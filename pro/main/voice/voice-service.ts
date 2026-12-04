@@ -66,13 +66,13 @@ export function registerVoiceService(api: ProMainApi): void {
     'voice:recordings:add',
     (
       _e,
-      input: {
+      input?: {
         source?: 'dictation' | 'file'
         audioPath?: string | null
         transcript?: string
         status?: 'transcribing' | 'done' | 'error'
         error?: string | null
-      }
+      } | null
     ) => {
       const id = crypto.randomUUID()
       const now = Date.now()
@@ -106,7 +106,7 @@ export function registerVoiceService(api: ProMainApi): void {
     getProKv<DictationSettings>(api, DICTATION_SETTINGS_KEY, DEFAULT_DICTATION_SETTINGS)
   )
 
-  api.registerIpcHandler('voice:dictation:set-settings', (_e, patch: Partial<DictationSettings>) => {
+  api.registerIpcHandler('voice:dictation:set-settings', (_e, patch?: Partial<DictationSettings> | null) => {
     const current = getProKv<DictationSettings>(
       api,
       DICTATION_SETTINGS_KEY,

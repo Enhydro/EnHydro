@@ -23,7 +23,7 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
-MERGE="../shared/scripts/new-code-coverage.mjs"
+MERGE="scripts/new-code-coverage.mjs"
 
 echo "▶ product-integration (unit + integration)…"
 rm -rf coverage
@@ -44,7 +44,7 @@ if [ "${1:-}" = "--with-e2e" ]; then
   OFFGRID_E2E_COVERAGE="$PWD/coverage-e2e-raw" npm run test:e2e >/tmp/coverage-all-e2e.log 2>&1
   grep -E "passed|failed" /tmp/coverage-all-e2e.log | tail -1
   if [ -n "$(ls -A coverage-e2e-raw 2>/dev/null)" ]; then
-    ../shared/node_modules/.bin/c8 report --temp-directory=coverage-e2e-raw --reporter=json \
+    node node_modules/c8/bin/c8.js report --temp-directory=coverage-e2e-raw --reporter=json \
       --report-dir=coverage-e2e --all=false >/dev/null 2>&1
   fi
 fi
@@ -69,7 +69,7 @@ E2E_NOTE="without the e2e tour"
 echo "▶ new-code coverage from ${#REPORTS[@]} source-instrumented report(s), $E2E_NOTE:"
 node "$MERGE" . "${REPORTS[@]}" $COARSE
 echo
-node "$MERGE" ./pro "${REPORTS[@]}" $COARSE 2>/dev/null || true
+node "$MERGE" pro "${REPORTS[@]}" $COARSE
 
 if [ -z "$COARSE" ]; then
   echo

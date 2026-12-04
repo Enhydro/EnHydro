@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { DownloadSimple, FilmStrip, Plus, Trash } from '@phosphor-icons/react'
 import { PageShell } from '@renderer/components/PageShell'
@@ -27,7 +28,7 @@ export function VideoScreen(): React.JSX.Element {
     try {
       const [s, v] = await Promise.all([
         window.api.proInvoke?.('video:stories:list').catch(() => []),
-        window.api.listGeneratedVideos?.().catch(() => [])
+        availableDesktopApi().listGeneratedVideos?.().catch(() => [])
       ])
       setStories(Array.isArray(s) ? (s as VideoStory[]) : [])
       setVideos(Array.isArray(v) ? (v as GeneratedVideo[]) : [])
@@ -131,7 +132,7 @@ export function VideoScreen(): React.JSX.Element {
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => void window.api.exportGeneratedVideo?.(v.path, v.name)}
+                          onClick={() => void availableDesktopApi().exportGeneratedVideo?.(v.path, v.name)}
                         >
                           <DownloadSimple className="h-3.5 w-3.5" />
                           Export
@@ -140,7 +141,7 @@ export function VideoScreen(): React.JSX.Element {
                           size="sm"
                           variant="ghost"
                           onClick={async () => {
-                            await window.api.deleteGeneratedVideo?.(v.path)
+                            await availableDesktopApi().deleteGeneratedVideo?.(v.path)
                             await load()
                           }}
                         >

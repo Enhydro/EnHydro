@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import {
   Brain,
@@ -60,12 +61,17 @@ export function ProStudioPanel({
   const [newTraitValue, setNewTraitValue] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
 
-  const loadMeta = useCallback(async (): Promise<void> => {
-    const [ws, wf, pers] = await Promise.all([
-      window.api.proInvoke?.('pro:coding:workspace:get').catch(() => null),
-      window.api.proInvoke?.('pro:watcher:folders:list').catch(() => []),
-      window.api.proInvoke?.('pro:personality:get').catch(() => null)
-    ])
+  const fetchMeta = useCallback(
+    (): Promise<unknown[]> =>
+      Promise.all([
+        window.api.proInvoke?.('pro:coding:workspace:get').catch(() => null),
+        window.api.proInvoke?.('pro:watcher:folders:list').catch(() => []),
+        window.api.proInvoke?.('pro:personality:get').catch(() => null)
+      ]),
+    []
+  )
+
+  const applyMeta = useCallback(([ws, wf, pers]: unknown[]): void => {
     if (ws && typeof ws === 'object' && 'root' in ws) setWorkspace(String((ws as { root: string }).root))
     if (Array.isArray(wf)) setWatchedFolders(wf as typeof watchedFolders)
     if (pers && typeof pers === 'object' && 'traits' in pers) {
@@ -73,9 +79,14 @@ export function ProStudioPanel({
     }
   }, [])
 
+  const loadMeta = useCallback(
+    async (): Promise<void> => applyMeta(await fetchMeta()),
+    [fetchMeta, applyMeta]
+  )
+
   useEffect(() => {
-    void loadMeta()
-  }, [loadMeta])
+    void fetchMeta().then(applyMeta)
+  }, [fetchMeta, applyMeta])
 
   return (
     <section className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/40 p-4 space-y-4">
@@ -124,7 +135,7 @@ export function ProStudioPanel({
                 size="sm"
                 variant="secondary"
                 onClick={async () => {
-                  const chosen = await window.api.pickLocalFolder?.({ title: 'Bind Coding Workspace' })
+                  const chosen = await availableDesktopApi().pickLocalFolder?.({ title: 'Bind Coding Workspace' })
                   if (typeof chosen === 'string' && chosen) {
                     await window.api.proInvoke?.('pro:coding:workspace:set', chosen)
                     setWorkspace(chosen)
@@ -414,7 +425,7 @@ export function ProStudioPanel({
               <Button
                 size="sm"
                 onClick={async () => {
-                  const gpu = (await window.api.gpuInfo?.().catch(() => null)) as {
+                  const gpu = (await availableDesktopApi().gpuInfo?.().catch(() => null)) as {
                     gpus?: Array<{ name: string; memoryMB: number }>
                   } | null
                   const res = (await window.api.proInvoke?.('pro:runtime:vram-estimate', {
@@ -475,7 +486,7 @@ export function ProStudioPanel({
                   size="sm"
                   variant="secondary"
                   onClick={async () => {
-                    const dir = await window.api.pickLocalFolder?.({ title: 'Watch folder for local context' })
+                    const dir = await availableDesktopApi().pickLocalFolder?.({ title: 'Watch folder for local context' })
                     if (typeof dir === 'string' && dir) {
                       await window.api.proInvoke?.('pro:watcher:folders:add', dir)
                       await loadMeta()

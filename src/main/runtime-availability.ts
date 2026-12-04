@@ -62,9 +62,10 @@ export function parakeetRuntimeInstalled(): boolean {
 
 /** The ExecuTorch speech runtime that speaks every non-English voice. */
 export function executorchSpeechBinary(): string | null {
+  const name = exe('executorch-speech')
   const candidates = [
-    ...resourceDirs().map((root) => path.join(root, 'bin', 'executorch-speech')),
-    path.resolve(process.cwd(), '../executorch-speech/native/bin/executorch-speech')
+    ...resourceDirs().map((root) => path.join(root, 'bin', name)),
+    path.resolve(process.cwd(), '../executorch-speech/native/bin', name)
   ]
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? null
 }

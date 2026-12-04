@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 const src = process.argv[2]
 if (!src) throw new Error('usage: build-dictionary.mjs <frequency_dictionary_en_82_765.txt>')
 const rows = readFileSync(src, 'utf8')
-  .replace(/^﻿/, '')
+  .replace(/^\uFEFF/, '')
   .split(/\r?\n/)
   .map((l) => l.trim().split(/\s+/))
   .filter(([w, c]) => w && /^[a-z]+(?:'[a-z]+)?$/.test(w) && Number(c) > 0)
@@ -59,7 +59,12 @@ const withUs = []
 const have = new Set(words)
 for (const w of words) {
   withUs.push(w)
-  for (const a of american(w)) if (!have.has(a)) (have.add(a), withUs.push(a))
+  for (const a of american(w)) {
+    if (!have.has(a)) {
+      have.add(a)
+      withUs.push(a)
+    }
+  }
 }
 const extraPath = fileURLToPath(new URL('../data/extra-words.txt', import.meta.url))
 const extra = readFileSync(extraPath, 'utf8')
@@ -69,7 +74,12 @@ const extra = readFileSync(extraPath, 'utf8')
   .split(/\s+/)
   .map((w) => w.trim().toLowerCase())
   .filter((w) => w && /^[a-z]+(?:['-][a-z]+)*$/.test(w))
-for (const w of extra) if (!have.has(w)) (have.add(w), withUs.push(w))
+for (const w of extra) {
+  if (!have.has(w)) {
+    have.add(w)
+    withUs.push(w)
+  }
+}
 words.length = 0
 words.push(...withUs)
 const out = fileURLToPath(new URL('../src/dictionary-data.ts', import.meta.url))

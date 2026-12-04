@@ -62,7 +62,7 @@ function vaultFilePath(): string {
 
 function fieldValue(entry: kdbxweb.KdbxEntry, key: string): string {
   const val = entry.fields.get(key)
-  if (val === undefined || val === null) return ''
+  if (val == null) return ''
   if (val instanceof kdbxweb.ProtectedValue) return val.getText()
   return String(val)
 }

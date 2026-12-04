@@ -2075,7 +2075,7 @@ export function ModelsScreen({
               </IconTip>
             )}
             <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-              <span className="model-secondary-text flex flex-wrap items-center gap-x-3 text-[13px]">
+              <div className="model-secondary-text flex flex-wrap items-center gap-x-3 text-[13px]">
                 {gpuSummary && (
                   <span title={`Total VRAM across this machine's GPUs:\n${gpuCardLines}`}>
                     {gpuSummary}
@@ -2087,7 +2087,7 @@ export function ModelsScreen({
                   />{' '}
                   models
                 </span>
-              </span>
+              </div>
               <Segmented
                 label="Layout"
                 size="sm"

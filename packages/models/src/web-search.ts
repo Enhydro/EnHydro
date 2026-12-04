@@ -293,18 +293,28 @@ export function normalizeSearxngUrl(raw: string): string {
   return url.replace(/\/+$/, '').replace(/\/search$/i, '');
 }
 
+/** The parts of the providers' JSON answers that lead to their result lists. */
+interface ApiAnswer {
+  results?: { web?: unknown };
+  sources?: unknown;
+  organic?: unknown;
+  organic_results?: unknown;
+  data?: { search?: unknown; webPages?: { value?: unknown } };
+  response?: { results?: unknown };
+}
+
 /** A keyed search API that answers JSON: where to ask, where its result list sits, and its field names. */
 interface KeyedApi {
   request(query: string, key: string): { url: string; init: RequestInit };
-  list(data: any): unknown;
+  list(data: ApiAnswer | null): unknown;
   title: string[];
   url: string[];
   snippet: string[];
 }
 
 const q = encodeURIComponent;
-const bearer = (key: string) => ({ 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${key}` });
-const postJson = (url: string, headers: Record<string, string>, body: unknown) => ({ url, init: { method: 'POST', headers, body: JSON.stringify(body) } });
+const bearer = (key: string): Record<string, string> =>({ 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${key}` });
+const postJson = (url: string, headers: Record<string, string>, body: unknown): { url: string; init: RequestInit } =>({ url, init: { method: 'POST', headers, body: JSON.stringify(body) } });
 
 // The request and field names follow each provider's public API (as Open WebUI calls them).
 const KEYED_APIS: Partial<Record<WebSearchProviderId, KeyedApi>> = {
@@ -363,9 +373,9 @@ const KEYED_APIS: Partial<Record<WebSearchProviderId, KeyedApi>> = {
 };
 
 /** The first field that has text; a list of snippets is joined. */
-function fieldOf(item: any, names: readonly string[]): string {
+function fieldOf(item: unknown, names: readonly string[]): string {
   for (const n of names) {
-    const v = item?.[n];
+    const v = (item as Record<string, unknown> | null | undefined)?.[n];
     if (Array.isArray(v) && v.length) return v.filter((x) => typeof x === 'string').join(' ');
     if (typeof v === 'string' && v.trim()) return v;
   }
@@ -375,7 +385,7 @@ function fieldOf(item: any, names: readonly string[]): string {
 /** Parse a keyed API's JSON answer into results. Exported for tests with recorded answers. */
 export function parseKeyedApi(provider: WebSearchProviderId, body: string): WebSearchResult[] {
   const api = KEYED_APIS[provider];
-  const list = api ? api.list(parseJson<unknown>(body)) : null;
+  const list = api ? api.list(parseJson<ApiAnswer>(body)) : null;
   if (!api || !Array.isArray(list)) return [];
   return list
     .map((item) => ({ title: fieldOf(item, api.title), url: fieldOf(item, api.url), snippet: fieldOf(item, api.snippet) }))

@@ -14,7 +14,7 @@ const execFileAsync = (executable, args) =>
 
 export const REQUIRED_MAC_BUNDLE_FILES = Object.freeze([
   'Contents/Info.plist',
-  'Contents/MacOS/Off Grid AI Desktop',
+  'Contents/MacOS/EnHydro Desktop',
   'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework',
   'Contents/Resources/app.asar',
   'Contents/Resources/bin/llama/llama-server',
@@ -25,7 +25,7 @@ export const REQUIRED_MAC_BUNDLE_FILES = Object.freeze([
 ])
 
 export const REQUIRED_EXECUTABLE_FILES = new Set([
-  'Contents/MacOS/Off Grid AI Desktop',
+  'Contents/MacOS/EnHydro Desktop',
   'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework',
   'Contents/Resources/bin/llama/llama-server',
   'Contents/Resources/bin/llama-prism/llama-server',

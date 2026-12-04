@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { MagnifyingGlass } from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
@@ -13,7 +14,7 @@ export function SearchScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
     setLoading(true)
     try {
       const [results, srcList] = await Promise.all([
-        window.api
+        availableDesktopApi()
           .universalSearch?.(ctx.searchQuery, {
             limit: 50,
             semantic: true,
@@ -21,7 +22,7 @@ export function SearchScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elemen
             sort: ctx.searchSort
           })
           .catch(() => []),
-        window.api.searchSources?.().catch(() => [])
+        availableDesktopApi().searchSources?.().catch(() => [])
       ])
       setHits(Array.isArray(results) ? (results as SearchHit[]) : [])
       setSources(Array.isArray(srcList) ? (srcList as Array<{ source: string; count: number }>) : [])

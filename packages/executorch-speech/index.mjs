@@ -1,5 +1,10 @@
 // Minimal local stand-in for the private @offgrid/executorch-speech package.
 // The voice manifest is the one the installed app shipped (extracted from its bundle).
+import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+
 export const speechCapabilities = { voices: [
   {
     "id": "af_heart",
@@ -224,20 +229,174 @@ export function findVoice(id) {
   return voice;
 }
 
-export async function prepareVoice(_cacheDir, voiceId, _onProgress, _signal, _bundledCacheDir) {
-  findVoice(voiceId);
+export async function prepareVoice(cacheDir, voiceId, onProgress, signal, bundledCacheDir) {
+  await voiceAssets(cacheDir, voiceId, onProgress, signal, bundledCacheDir);
 }
+
+// The app locates complete caches by these names and this index (src/main/tts.ts).
+function assetName(key, url) {
+  const digest = createHash('sha256').update(url).digest('hex').slice(0, 12);
+  return `${key}-${digest}-${basename(new URL(url).pathname)}`;
+}
+
+async function readIndex(directory) {
+  try {
+    return JSON.parse(await readFile(join(directory, 'index.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+async function cachedAsset(directory, name, url) {
+  if (!directory) return null;
+  const record = (await readIndex(directory))[name];
+  if (record?.url !== url || !(record.bytes > 0)) return null;
+  const file = join(directory, name);
+  const size = await stat(file).then((info) => info.size, () => -1);
+  return size === record.bytes ? file : null;
+}
+
+// Index updates are serialized so concurrent voices do not drop each other's records.
+let indexWrites = Promise.resolve();
+function recordAsset(directory, name, record) {
+  const write = indexWrites.then(async () => {
+    const index = await readIndex(directory);
+    index[name] = record;
+    const temporary = join(directory, `index.json.${randomUUID()}.tmp`);
+    await writeFile(temporary, JSON.stringify(index));
+    await rename(temporary, join(directory, 'index.json'));
+  });
+  indexWrites = write.catch(() => {});
+  return write;
+}
+
+async function downloadAsset(directory, name, url, signal, onBytes) {
+  await mkdir(directory, { recursive: true });
+  const response = await fetch(url, { signal });
+  if (!response.ok || !response.body) {
+    throw new Error(`Voice download failed with HTTP ${response.status}.`);
+  }
+  const total = Number(response.headers.get('content-length')) || null;
+  const file = join(directory, name);
+  const partial = `${file}.${randomUUID()}.partial`;
+  let bytes = 0;
+  try {
+    const handle = await open(partial, 'w');
+    try {
+      for await (const chunk of response.body) {
+        await handle.write(chunk);
+        bytes += chunk.byteLength;
+        onBytes(bytes, total);
+      }
+    } finally {
+      await handle.close();
+    }
+    if (bytes === 0 || (total && !response.headers.get('content-encoding') && bytes !== total)) {
+      throw new Error('Voice download was incomplete.');
+    }
+    await rename(partial, file);
+  } finally {
+    await rm(partial, { force: true });
+  }
+  await recordAsset(directory, name, { url, bytes });
+  return file;
+}
+
+async function voiceAssets(cacheDir, voiceId, onProgress, signal, bundledCacheDir) {
+  const entries = Object.entries(findVoice(voiceId).assets);
+  const files = {};
+  let downloadedBytes = 0;
+  for (const [position, [key, url]] of entries.entries()) {
+    signal?.throwIfAborted();
+    const name = assetName(key, url);
+    const report = (fraction, bytes, totalBytes) =>
+      onProgress?.({
+        voiceId,
+        percentage: Math.floor(((position + fraction) / entries.length) * 100),
+        downloadedBytes: downloadedBytes + bytes,
+        totalBytes,
+        currentAsset: key
+      });
+    let file =
+      (await cachedAsset(cacheDir, name, url)) ??
+      (await cachedAsset(bundledCacheDir, name, url));
+    if (!file) {
+      let received = 0;
+      file = await downloadAsset(cacheDir, name, url, signal, (bytes, total) => {
+        received = bytes;
+        report(total ? Math.min(bytes / total, 1) : 0, bytes, null);
+      });
+      downloadedBytes += received;
+    }
+    files[key] = file;
+    report(1, 0, null);
+  }
+  return files;
+}
+
+const ASSET_FLAGS = {
+  durationPredictor: '--duration-predictor',
+  synthesizer: '--synthesizer',
+  voice: '--voice',
+  tagger: '--tagger',
+  lexicon: '--lexicon',
+  neuralPhonemizer: '--neural-phonemizer'
+};
 
 export class ExecutorchSpeechRuntime {
   constructor(cacheDir, executablePath, bundledCacheDir) {
     this.cacheDir = cacheDir;
     this.executablePath = executablePath;
     this.bundledCacheDir = bundledCacheDir;
+    this.children = new Set();
   }
-  async synthesize(input) {
-    findVoice(input.voiceId);
-    throw new Error('ExecuTorch native speech binary is not available on this platform.');
-  }
-  dispose() {}
-}
 
+  // One process per request: assets as flags, the text on stdin, a WAV written to --output.
+  async synthesize(input) {
+    const voice = findVoice(input.voiceId);
+    const files = await voiceAssets(
+      this.cacheDir,
+      input.voiceId,
+      input.onDownloadProgress,
+      undefined,
+      this.bundledCacheDir
+    );
+    const args = Object.entries(files).flatMap(([key, file]) => [ASSET_FLAGS[key], file]);
+    args.push('--language', voice.language, '--output', input.outputPath);
+    if (input.speed) args.push('--speed', String(input.speed));
+    await new Promise((resolve, reject) => {
+      const child = spawn(this.executablePath, args, {
+        stdio: ['pipe', 'ignore', 'pipe'],
+        windowsHide: true
+      });
+      this.children.add(child);
+      let stderr = '';
+      child.stderr.setEncoding('utf8');
+      child.stderr.on('data', (chunk) => {
+        stderr = (stderr + chunk).slice(-4000);
+      });
+      // A runtime that exits early closes its input; the exit status reports why.
+      child.stdin.on('error', () => {});
+      child.on('error', (error) => {
+        this.children.delete(child);
+        reject(new Error(`The speech runtime could not start: ${error.message}`));
+      });
+      child.on('close', (code, signal) => {
+        this.children.delete(child);
+        if (code === 0) resolve();
+        else {
+          const status = code === null ? `signal ${signal}` : `code ${code}`;
+          reject(new Error(`The speech runtime exited with ${status}\n${stderr.trim()}`.trim()));
+        }
+      });
+      child.stdin.end(input.text);
+    });
+    const size = await stat(input.outputPath).then((info) => info.size, () => 0);
+    if (size === 0) throw new Error('The speech runtime produced no audio.');
+  }
+
+  dispose() {
+    for (const child of this.children) child.kill();
+    this.children.clear();
+  }
+}

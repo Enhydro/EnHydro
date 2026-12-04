@@ -1,3 +1,8 @@
-import type { FC } from 'react';
-declare const AiContextMeter: FC<Record<string, any>>;
-export default AiContextMeter;
+import type { ComponentPropsWithoutRef, ReactElement } from 'react'
+export default function AiContextMeter(
+  props: ComponentPropsWithoutRef<'button'> & {
+    used?: number
+    limit?: number
+    breakdown?: { label: string; tokens: number }[]
+  }
+): ReactElement

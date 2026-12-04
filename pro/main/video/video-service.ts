@@ -16,10 +16,10 @@ const STORIES_KEY = 'video:stories'
 export function registerVideoService(api: ProMainApi): void {
   ensureProCrmSchema(api)
 
-  const getVideoStatus = () => ({
+  const getVideoStatus = (): { available: boolean; models: string[]; active: string | null } => ({
     available: true,
-    models: [] as string[],
-    active: null as string | null
+    models: [],
+    active: null
   })
 
   api.registerHook(HOOKS.videoStatus, getVideoStatus)

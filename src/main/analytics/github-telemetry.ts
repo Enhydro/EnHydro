@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AnalyticsClient } from './client'
-import type { AnalyticsProperties, AnalyticsValue } from './properties'
+import type { AnalyticsValue } from './properties'
 import { scrubText } from './scrub'
 
 export const PUBLIC_TELEMETRY_REPO = 'Enhydro/Enhydro'
@@ -66,7 +66,7 @@ export interface PublicTelemetrySummary {
  * never contains chats, prompts, file names, paths, URLs, or user identifiers.
  */
 export function sanitizePublicProperties(
-  properties: AnalyticsProperties
+  properties: Record<string, unknown>
 ): Record<string, AnalyticsValue> {
   const clean: Record<string, AnalyticsValue> = {}
   for (const [key, value] of Object.entries(properties)) {
@@ -92,10 +92,24 @@ function readLedgerLines(ledgerPath: string): PublicTelemetryRecord[] {
       const trimmed = line.trim()
       if (!trimmed) continue
       try {
-        const parsed = JSON.parse(trimmed) as PublicTelemetryRecord
-        if (parsed && typeof parsed.event === 'string' && parsed.properties) {
-          out.push(parsed)
-        }
+        const parsed: unknown = JSON.parse(trimmed)
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          !('ts' in parsed) ||
+          typeof parsed.ts !== 'string' ||
+          !('event' in parsed) ||
+          typeof parsed.event !== 'string' ||
+          !('properties' in parsed) ||
+          !parsed.properties ||
+          typeof parsed.properties !== 'object' ||
+          Array.isArray(parsed.properties)
+        ) continue
+        out.push({
+          ts: parsed.ts,
+          event: parsed.event,
+          properties: sanitizePublicProperties(parsed.properties as Record<string, unknown>)
+        })
       } catch {
         /* ignore malformed line */
       }

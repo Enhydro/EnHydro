@@ -9,10 +9,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Blob as NodeBlob } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { speechCapabilities } from '@offgrid/executorch-speech'
+import { writeExecutableFixture } from '../src/main/__tests__/harness/executable-fixture'
 import '../src/renderer/src/__tests__/browser-boundaries.setup'
 import {
   ChatBoundary,
@@ -125,18 +128,6 @@ class RecorderBoundary {
   }
 }
 
-function executable(relativePath: string, source: string): void {
-  const target = path.join(binDir, relativePath)
-  fs.mkdirSync(path.dirname(target), { recursive: true })
-  fs.writeFileSync(target, source, { mode: 0o755 })
-}
-
-function resourceExecutable(relativePath: string, source: string): void {
-  const target = path.join(resourceDir, 'bin', relativePath)
-  fs.mkdirSync(path.dirname(target), { recursive: true })
-  fs.writeFileSync(target, source, { mode: 0o755 })
-}
-
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   const handler = handlers.get(channel)
   if (!handler) throw new Error(`IPC handler not registered: ${channel}`)
@@ -192,10 +183,30 @@ beforeAll(async () => {
   fs.mkdirSync(resourceDir, { recursive: true })
   fs.mkdirSync(path.join(dataDir, 'models'), { recursive: true })
   fs.writeFileSync(path.join(dataDir, 'models', 'ggml-base.bin'), 'synthetic whisper model')
-  executable('ffmpeg', ['#!/bin/sh', 'for last; do :; done', 'printf RIFF > "$last"'].join('\n'))
-  executable('whisper/whisper-cli', '#!/bin/sh\nprintf "Schedule the stable release review\\n"')
-  resourceExecutable(
-    'executorch-speech',
+  const voice = speechCapabilities.voices.find(({ id }) => id === 'af_heart')
+  if (!voice) throw new Error('Default voice is missing from the speech catalog')
+  const speechCache = path.join(resourceDir, 'speech-assets')
+  fs.mkdirSync(speechCache, { recursive: true })
+  const index: Record<string, { url: string; bytes: number }> = {}
+  for (const [kind, url] of Object.entries(voice.assets)) {
+    if (typeof url !== 'string') continue
+    const digest = createHash('sha256').update(url).digest('hex').slice(0, 12)
+    const name = `${kind}-${digest}-${path.basename(new URL(url).pathname)}`
+    const data = Buffer.from(`synthetic ${kind} speech fixture`)
+    fs.writeFileSync(path.join(speechCache, name), data)
+    index[name] = { url, bytes: data.length }
+  }
+  fs.writeFileSync(path.join(speechCache, 'index.json'), JSON.stringify(index))
+  writeExecutableFixture(
+    path.join(binDir, 'ffmpeg'),
+    "require('node:fs').writeFileSync(process.argv.at(-1), 'RIFF')"
+  )
+  writeExecutableFixture(
+    path.join(binDir, 'whisper', 'whisper-cli'),
+    "console.log('Schedule the stable release review')"
+  )
+  writeExecutableFixture(
+    path.join(resourceDir, 'bin', 'executorch-speech'),
     [
       '#!/usr/bin/env node',
       "const fs = require('node:fs')",
@@ -303,19 +314,11 @@ describe('assistant reply speech integration (#105)', () => {
     await waitFor(() => expect(inTranscript('Conversation B baseline')).toBeTruthy(), {
       timeout: 10_000
     })
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Message actions' }), {
-      button: 0,
-      ctrlKey: false
-    })
-    await user.click(await screen.findByRole('menuitem', { name: 'Speak' }))
+    await user.click(await screen.findByRole('button', { name: 'Speak' }))
     // This crosses a real child-process boundary. Shared Linux runners can take
     // more than 10 seconds to schedule the native speech worker under DB-suite load.
     await waitFor(() => expect(audios).toHaveLength(1), { timeout: 30_000 })
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Message actions' }), {
-      button: 0,
-      ctrlKey: false
-    })
-    expect(await screen.findByRole('menuitem', { name: 'Stop' }, { timeout: 30_000 })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Stop' }, { timeout: 30_000 })).toBeTruthy()
 
     expect(audios).toHaveLength(1)
     expect(audios[0]!.play).toHaveBeenCalledOnce()
@@ -336,21 +339,13 @@ describe('assistant reply speech integration (#105)', () => {
     await waitFor(() => expect(inTranscript('Conversation B baseline')).toBeTruthy(), {
       timeout: 10_000
     })
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Message actions' }), {
-      button: 0,
-      ctrlKey: false
-    })
-    await user.click(await screen.findByRole('menuitem', { name: 'Speak' }))
+    await user.click(await screen.findByRole('button', { name: 'Speak' }))
 
     expect((await screen.findByRole('alert')).textContent).toMatch(
       /speech runtime exited with code 23\s+local speech model is unavailable/i
     )
     expect(audios).toHaveLength(0)
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Message actions' }), {
-      button: 0,
-      ctrlKey: false
-    })
-    expect(await screen.findByRole('menuitem', { name: 'Speak' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Speak' })).toBeTruthy()
   }, 15_000)
 
   it('records, transcribes, chats, speaks, stops, recovers, and reopens one voice turn', async () => {

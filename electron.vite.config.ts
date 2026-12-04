@@ -76,7 +76,7 @@ const forceCore = process.env.OFFGRID_FORCE_CORE === '1'
 const proExists = !forceCore && existsSync(resolve('pro/package.json'))
 const stub = resolve('src/bootstrap/proStub.ts')
 const proMain = proExists ? resolve('pro/main/index.ts') : stub
-const proRenderer = proExists ? resolve('pro/renderer/index.tsx') : stub
+const proRenderer = proExists ? resolve('pro/renderer/index.ts') : stub
 // A locally reconstructed Pro module can intentionally contain only a subset
 // of paid features. Add optional standalone entries only when that source is
 // actually present; the missing feature remains unavailable rather than being

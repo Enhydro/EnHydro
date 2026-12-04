@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parseSyncedTaskRun } from '@offgrid/sync'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-remote-task-sync-'))
+const previousDataDir = process.env.OFFGRID_DATA_DIR
 process.env.OFFGRID_DATA_DIR = root
 
 vi.mock('electron', () => ({
@@ -46,10 +47,16 @@ beforeAll(() => {
   )
 })
 
-afterAll(() => {
+afterAll(async () => {
   disposeTaskRunFrameProjection()
   disposeTaskControlSync()
   taskHistory.resetTaskHistoryForTests()
+  if (fs.existsSync(path.join(root, 'memories.db'))) {
+    const { getDB } = await import('../src/main/database')
+    getDB().close()
+  }
+  if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
+  else process.env.OFFGRID_DATA_DIR = previousDataDir
   fs.rmSync(root, { recursive: true, force: true })
 })
 

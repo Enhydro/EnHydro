@@ -470,9 +470,10 @@ jobs:
           STORE_BUILD: ${{ inputs.store_build }}
         run: |
           version="${TAG#v}"
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "off-grid-ai-${version}-x64.nsis.7z" -O payload.7z
+          package_name="$(node -p 'require("./package.json").name')"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "${package_name}-${version}-x64.nsis.7z" -O payload.7z
           7z x payload.7z -oapp -y > /dev/null
-          test -f app/off-grid-ai.exe
+          test -f app/EnHydro.exe
           if [ -n "$STORE_BUILD" ]; then
             IFS=. read -r major minor _ <<< "${version%%-*}"
             npm pkg set version="${major}.${minor}.${STORE_BUILD}"
@@ -493,7 +494,7 @@ jobs:
       - name: Upload MSIX artifact
         uses: actions/upload-artifact@v4
         with:
-          name: off-grid-ai-msix-${{ inputs.snap_release_tag }}
+          name: EnHydro-msix-${{ inputs.snap_release_tag }}
           path: dist/*.appx
           if-no-files-found: error
           compression-level: 0

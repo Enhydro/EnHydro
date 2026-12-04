@@ -6,10 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { configureRuntime, binRoots } from '../runtime-env'
 import { ffmpegBin } from '../transcription/whisper-cli'
 import { withElectronViteBuildLock } from './electron-vite-build-lock'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const root = path.resolve(import.meta.dirname, '../../..')
-const electronVite = path.join(root, 'node_modules', '.bin', 'electron-vite')
-const electronBuilder = path.join(root, 'node_modules', '.bin', 'electron-builder')
+const electronVite = path.join(root, 'node_modules', 'electron-vite', 'bin', 'electron-vite.js')
+const electronBuilder = path.join(root, 'node_modules', 'electron-builder', 'cli.js')
 const runtimeBuilderConfig = path.join(root, 'scripts', 'config', 'electron-builder-runtime.yml')
 const execFileAsync = promisify(execFile)
 const PACKAGE_TIMEOUT_MS = 120_000
@@ -39,7 +40,8 @@ function assertPackagedExecutable(file: string): void {
 
   expect(stat.isFile(), file).toBe(true)
   expect(stat.size, file).toBeGreaterThan(200)
-  expect(stat.mode & 0o111, file).not.toBe(0)
+  if (process.platform === 'win32') expect(prefix.startsWith('MZ'), file).toBe(true)
+  else expect(stat.mode & 0o111, file).not.toBe(0)
   expect(prefix, file).not.toContain('git-lfs.github.com/spec')
 }
 
@@ -89,18 +91,16 @@ describe.sequential('packaged helper artifact', () => {
         `whisper/whisper-cli${executableSuffix}`,
         `ffmpeg${executableSuffix}`
       ]) {
-        fs.writeFileSync(
+        writeExecutableFixture(
           path.join(stagedBin, relative),
-          '#!/usr/bin/env node\n' +
-            '// Native CLI boundary payload\n'.repeat(12) +
-            "console.log('native helper fixture')\n",
-          { mode: 0o755 }
+          '// Native CLI boundary payload\n'.repeat(12) +
+            "console.log('native helper fixture')\n"
         )
       }
     }
 
     await withElectronViteBuildLock(root, () =>
-      execFileAsync(electronVite, ['build', '--outDir', bundleOut, '--logLevel', 'error'], {
+      execFileAsync(process.execPath, [electronVite, 'build', '--outDir', bundleOut, '--logLevel', 'error'], {
         cwd: root,
         env: { ...process.env, OFFGRID_FORCE_CORE: '1' },
         maxBuffer: 10 * 1024 * 1024,
@@ -151,8 +151,8 @@ linux:
     const platformFlag =
       process.platform === 'darwin' ? '--mac' : process.platform === 'win32' ? '--win' : '--linux'
     await execFileAsync(
-      electronBuilder,
-      [platformFlag, 'dir', '--config', testConfig, '--publish', 'never'],
+      process.execPath,
+      [electronBuilder, platformFlag, 'dir', '--config', testConfig, '--publish', 'never'],
       {
         cwd: root,
         env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' },

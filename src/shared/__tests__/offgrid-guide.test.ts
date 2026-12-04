@@ -14,7 +14,7 @@ import {
   parseReddit
 } from '../offgrid-guide'
 
-describe('Off Grid AI guide', () => {
+describe('EnHydro guide', () => {
   it('reads public repos, skipping archived ones and junk', () => {
     expect(parseOrgRepos([{ name: 'mobile' }, { name: 'old', archived: true }, 3])).toEqual([
       'mobile'
@@ -144,7 +144,7 @@ describe('Off Grid AI guide', () => {
     const overview = formatGuide([], [], site)
     for (const part of [
       'Quick start (https://getoffgridai.co/quick-start/):\n1. Install: Get the app.',
-      'About Off Grid AI:\n- Vision',
+      'About EnHydro:\n- Vision',
       'Guides:\n- iOS Setup\n   https://getoffgridai.co/guides/ios-setup/\n   Install on iPhone.',
       'Newest articles:\n- Sync attachments (2026-09-29)',
       'Perspectives:\n- The context gap'
@@ -155,6 +155,8 @@ describe('Off Grid AI guide', () => {
     expect(answer).toContain(
       'Pages on getoffgridai.co about "sync attachments":\n- Sync attachments'
     )
+    expect(overview).toContain('Latest from EnHydro:')
+    expect(overview).not.toContain('About Off Grid AI:')
     expect(answer).not.toContain('Perspectives:')
     expect(formatGuide([], [], site, 'quantum')).toContain(
       'No page on getoffgridai.co matched "quantum".'

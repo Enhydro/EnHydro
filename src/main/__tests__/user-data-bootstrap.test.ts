@@ -46,6 +46,8 @@ afterEach(() => {
 })
 
 describe('user-data bootstrap', () => {
+  // The visible product name is EnHydro Desktop (src/shared/product-identity.ts). A profile
+  // created under the product's earlier name stays where it is; a new install gets the new name.
   it('uses an explicit profile and restores the visible product name', async () => {
     const profile = path.join(root, 'explicit-profile')
     process.env.OFFGRID_USER_DATA = profile
@@ -55,16 +57,29 @@ describe('user-data bootstrap', () => {
     expect(fs.statSync(profile).isDirectory()).toBe(true)
     expect(electronBoundary.setPath).toHaveBeenCalledWith('userData', profile)
     bootstrap.restoreCanonicalProductName()
-    expect(electronBoundary.setName).toHaveBeenLastCalledWith('Off Grid AI Desktop')
+    expect(electronBoundary.setName).toHaveBeenLastCalledWith('EnHydro Desktop')
   })
 
   it('gives a dev build its own profile and leaves the real one untouched', async () => {
     await import('../bootstrap/user-data')
 
-    const dev = path.join(root, 'Off Grid AI Desktop Dev')
+    const dev = path.join(root, 'EnHydro Desktop Dev')
     expect(fs.statSync(dev).isDirectory()).toBe(true)
     expect(electronBoundary.setPath).toHaveBeenCalledWith('userData', dev)
-    expect(fs.existsSync(path.join(root, 'Off Grid AI Desktop'))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'EnHydro Desktop'))).toBe(false)
+  })
+
+  it('keeps using a released profile saved under the earlier product name', async () => {
+    electronBoundary.isPackaged = true
+    const earlier = path.join(root, 'Off Grid AI Desktop')
+    fs.mkdirSync(earlier, { recursive: true })
+    fs.writeFileSync(path.join(earlier, 'memories.db'), 'database')
+
+    await import('../bootstrap/user-data')
+
+    expect(electronBoundary.setPath).toHaveBeenCalledWith('userData', earlier)
+    expect(fs.readFileSync(path.join(earlier, 'memories.db'), 'utf8')).toBe('database')
+    expect(fs.existsSync(path.join(root, 'EnHydro Desktop'))).toBe(false)
   })
 
   it('moves legacy model and database data into the canonical profile', async () => {
@@ -79,7 +94,7 @@ describe('user-data bootstrap', () => {
 
     await import('../bootstrap/user-data')
 
-    const canonical = path.join(root, 'Off Grid AI Desktop')
+    const canonical = path.join(root, 'EnHydro Desktop')
     expect(fs.readFileSync(path.join(canonical, 'models', 'model.gguf'), 'utf8')).toBe('model')
     expect(fs.readFileSync(path.join(canonical, 'memories.db'), 'utf8')).toBe('database')
     expect(electronBoundary.setPath).toHaveBeenCalledWith('userData', canonical)

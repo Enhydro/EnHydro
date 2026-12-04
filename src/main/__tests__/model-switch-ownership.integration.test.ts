@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-model-handoff-'))
 const BIN_DIR = path.join(PROFILE_DIR, 'bin')
@@ -35,9 +36,12 @@ function writeGguf(name: string): string {
 }
 
 function installModelAwareEngine(): void {
-  const executable = path.join(BIN_DIR, 'llama', 'llama-server')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
+  const executable = path.join(
+    BIN_DIR,
+    process.platform === 'darwin' ? 'llama' : 'llama-cpu',
+    'llama-server'
+  )
+  writeExecutableFixture(
     executable,
     `#!/usr/bin/env node
 const http = require('node:http')
@@ -94,7 +98,6 @@ process.on('SIGTERM', stop)
 process.on('SIGINT', stop)
 `
   )
-  fs.chmodSync(executable, 0o755)
 }
 
 async function unusedPort(): Promise<number> {
@@ -124,7 +127,9 @@ beforeAll(() => {
   installModelAwareEngine()
 })
 
-afterAll(() => {
+afterAll(async () => {
+  const { getDB } = await import('../database')
+  getDB().close()
   fs.rmSync(PROFILE_DIR, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir

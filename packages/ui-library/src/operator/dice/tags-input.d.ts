@@ -1,6 +1,20 @@
-import type { FC } from 'react';
-export declare const TagsInput: FC<Record<string, any>>;
-export declare const TagsInputInput: FC<Record<string, any>>;
-export declare const TagsInputItem: FC<Record<string, any>>;
-export declare const TagsInputLabel: FC<Record<string, any>>;
-export declare const TagsInputList: FC<Record<string, any>>;
+import type { ComponentPropsWithoutRef, ReactElement } from 'react'
+import type { Part } from '../../internal/part'
+export declare function TagsInput(
+  props: Omit<ComponentPropsWithoutRef<'div'>, 'defaultValue'> & {
+    value?: string[]
+    defaultValue?: string[]
+    onValueChange?: (value: string[]) => void
+    delimiter?: string
+    addOnPaste?: boolean
+    blurBehavior?: 'add'
+    allowDuplicates?: boolean
+    disabled?: boolean
+  }
+): ReactElement
+export declare function TagsInputLabel(props: ComponentPropsWithoutRef<'label'>): ReactElement
+export declare const TagsInputList: Part<'div'>
+export declare function TagsInputItem(
+  props: ComponentPropsWithoutRef<'span'> & { value: string; index?: number }
+): ReactElement
+export declare function TagsInputInput(props: ComponentPropsWithoutRef<'input'>): ReactElement

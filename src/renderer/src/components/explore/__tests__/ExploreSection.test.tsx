@@ -72,10 +72,10 @@ describe('<ExploreSection/>', () => {
 
   it('shows its compact intro by default and hides it for hosts with their own header', () => {
     const { rerender } = render(<ExploreSection onRun={() => {}} />)
-    expect(screen.getByText(/explore what off grid ai can do/i)).toBeTruthy()
+    expect(screen.getByText(/explore what enhydro can do/i)).toBeTruthy()
 
     rerender(<ExploreSection onRun={() => {}} showIntro={false} />)
-    expect(screen.queryByText(/explore what off grid ai can do/i)).toBeNull()
+    expect(screen.queryByText(/explore what enhydro can do/i)).toBeNull()
   })
 
   it('shows the request link only when a url is given, pointing where told', () => {

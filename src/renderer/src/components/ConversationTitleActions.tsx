@@ -11,12 +11,7 @@ import {
   EditableToolbar
 } from '@offgrid/operator-ui/operator/dice/editable'
 import { Button } from '@offgrid/operator-ui/operator/coss/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from './ui/dropdown-menu'
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from '@offgrid/operator-ui/operator/coss/menu'
 import type { RagConversationContract } from '../../../shared/ipc-contracts'
 
 interface ConversationTitleActionsProps {
@@ -154,36 +149,40 @@ export function ConversationTitleActions({
     <div className="min-w-0">
       <div className="flex min-w-0 items-center gap-1">
         <p className="min-w-0 flex-1 truncate text-xs text-neutral-300">{displayTitle}</p>
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Conversation actions for ${displayTitle}`}
-              onClick={(event) => event.stopPropagation()}
-              className="opacity-70 transition-opacity group-hover:opacity-100 group-data-[active=true]:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-            >
-              <DotsThree />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-36" onClick={(event) => event.stopPropagation()}>
-            <DropdownMenuItem onSelect={beginRename}>
+        <Menu modal={false}>
+          <MenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Conversation actions for ${displayTitle}`}
+                onClick={(event) => event.stopPropagation()}
+                className="opacity-70 transition-opacity group-hover:opacity-100 group-data-[active=true]:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100"
+              />
+            }
+          >
+            <DotsThree />
+          </MenuTrigger>
+          <MenuPopup align="end" className="w-36" onClick={(event) => event.stopPropagation()}>
+            <MenuItem onClick={beginRename}>
               <PencilSimple />
               Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="text-destructive"
-              onSelect={() => {
+            </MenuItem>
+            <MenuItem
+              variant="destructive"
+              onClick={() => {
                 setDeleteError(false)
-                void Promise.resolve().then(onDelete).catch(() => setDeleteError(true))
+                void Promise.resolve()
+                  .then(onDelete)
+                  .catch(() => setDeleteError(true))
               }}
             >
               <Trash />
               Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
       </div>
       {deleteError && <p role="alert" className="mt-1 text-xs text-destructive">Could not delete this chat. Try again.</p>}
     </div>

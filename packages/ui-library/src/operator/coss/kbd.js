@@ -1,1 +1,4 @@
-import { createElement as h } from 'react'; export function Kbd({className='',...props}) { return h('kbd',{...props,'data-slot':'kbd',className:'ogad-kbd '+className}); } export function KbdGroup({className='',...props}) { return h('span',{...props,'data-slot':'kbd-group',className:'ogad-kbd-group '+className}); }
+import { part } from '../../internal/part.js'
+
+export const Kbd = part('kbd', 'kbd', 'ogad-kbd')
+export const KbdGroup = part('span', 'kbd-group', 'ogad-kbd-group')

@@ -517,7 +517,7 @@ function terms(text: string): string[] {
 }
 
 function score(query: Set<string>, t: FactsForPrompt): number {
-  const weigh = (text: string, w: number) => terms(text).filter((x) => query.has(x)).length * w;
+  const weigh = (text: string, w: number): number =>terms(text).filter((x) => query.has(x)).length * w;
   return (
     weigh(t.label, 4) +
     weigh((t.keywords ?? []).join(" "), 4) +
@@ -539,7 +539,7 @@ export function guideRelevantTopics<T extends FactsForPrompt>(history: Turn[], t
   const asked = history.filter((t) => t.role === "user").map((t) => t.content);
   const lastAnswer = [...history].reverse().find((t) => t.role === "assistant")?.content ?? "";
   const shownBefore = new Set([...lastAnswer.matchAll(SHOW)].map((m) => m[1]!.toLowerCase()));
-  const rank = (text: string) => {
+  const rank = (text: string): Array<{ t: T; s: number }> => {
     const query = new Set(terms(text));
     return topics
       .map((t) => ({ t, s: score(query, t) + (shownBefore.has(t.id) ? 2 : 0) }))
@@ -620,7 +620,7 @@ export function guideGrounding(
  */
 export function guideProSummary(surface: GuideSurface, topics: FactsForPrompt[]): string {
   const lines = new Map<string, string[]>();
-  const add = (where: GuideWhere, line: string) => {
+  const add = (where: GuideWhere, line: string): void => {
     const label = guideWhereLabel(surface, where);
     lines.set(label, [...(lines.get(label) ?? []), line]);
   };

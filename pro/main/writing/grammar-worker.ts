@@ -14,7 +14,7 @@ const checker = createChecker({ mode: 'review' })
 const parentPort = (
   process as unknown as {
     parentPort?: {
-      on(event: 'message', listener: (event: { data: unknown }) => void): void
+      on(event: 'message', listener: (event: unknown) => void): void
       postMessage(message: unknown): void
     }
   }
@@ -41,8 +41,18 @@ async function handleRequest(request: GrammarRequest): Promise<void> {
 
 if (parentPort) {
   parentPort.on('message', (event) => {
-    const data = event?.data as GrammarRequest | undefined
-    if (!data || typeof data.id !== 'string' || typeof data.text !== 'string') return
-    void handleRequest(data)
+    const data = event && typeof event === 'object' && 'data' in event ? event.data : undefined
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('id' in data) ||
+      typeof data.id !== 'string' ||
+      !('text' in data) ||
+      typeof data.text !== 'string'
+    ) {
+      return
+    }
+    const mode = 'mode' in data && data.mode === 'paragraphs' ? 'paragraphs' : 'check'
+    void handleRequest({ id: data.id, text: data.text, mode })
   })
 }

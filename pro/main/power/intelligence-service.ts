@@ -145,7 +145,7 @@ const DEFAULT_SLASH_PROMPTS: SlashPromptSnippet[] = [
 /**
  * Deterministic JSON repair for malformed tool-call payloads emitted by 4B-14B local models.
  */
-export function repairToolCallJson(raw: string): {
+export function repairToolCallJson(raw: unknown): {
   ok: boolean
   parsed?: unknown
   repaired: boolean
@@ -270,12 +270,12 @@ export function registerIntelligenceService(api: ProMainApi): void {
     'pro:intelligence:set',
     (
       _e,
-      patch: {
+      patch?: {
         profile?: IntelligenceProfileId
         mode?: string
         autoTune?: boolean
         reasoningDepth?: 'off' | 'quick' | 'deep'
-      }
+      } | null
     ) => {
       const current = getActiveProfile()
       const modeProfile =
@@ -409,7 +409,7 @@ export function registerIntelligenceService(api: ProMainApi): void {
     backgroundPausedForImg2Img
   }))
 
-  api.registerIpcHandler('pro:routing:set', (_e, patch: Record<string, unknown>) => {
+  api.registerIpcHandler('pro:routing:set', (_e, patch?: Record<string, unknown> | null) => {
     const cur = getProKv(api, 'power:routing', {
       backgroundModel: 'auto-fast',
       chatModel: 'active',
@@ -435,7 +435,7 @@ export function registerIntelligenceService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'pro:chat:branch',
-    (_e, input: { sourceConversationId: string; upToMessageIndex?: number; title?: string }) => {
+    (_e, input?: { sourceConversationId?: string; upToMessageIndex?: number; title?: string } | null) => {
       const db = api.getDB()
       const newId = `branch-${crypto.randomUUID()}`
       const msgs = db
@@ -467,7 +467,7 @@ export function registerIntelligenceService(api: ProMainApi): void {
   // Context budget meter + compact + chunk inspector
   api.registerIpcHandler(
     'pro:context:estimate',
-    (_e, input: { text?: string; messages?: Array<{ content: string }>; ctxSize?: number }) => {
+    (_e, input?: { text?: string; messages?: Array<{ content?: string | null }>; ctxSize?: number } | null) => {
       const totalChars =
         (input?.text?.length ?? 0) +
         (input?.messages ?? []).reduce((sum, m) => sum + (m.content?.length ?? 0), 0)
@@ -507,7 +507,7 @@ export function registerIntelligenceService(api: ProMainApi): void {
   // Structured Extractor (JSON / CSV from text, OCR, or transcripts)
   api.registerIpcHandler(
     'pro:extract:structured',
-    (_e, input: { text: string; format?: 'json' | 'csv'; fields?: string[] }) => {
+    (_e, input?: { text?: string; format?: 'json' | 'csv'; fields?: string[] } | null) => {
       const text = String(input?.text ?? '')
       const fields =
         Array.isArray(input?.fields) && input.fields.length > 0

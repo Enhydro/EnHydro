@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, GitMerge, Trash } from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
@@ -51,7 +52,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
 
   const loadList = useCallback(async (): Promise<void> => {
     try {
-      const list = await window.api.crmListEntities?.().catch(() => [])
+      const list = await availableDesktopApi().crmListEntities?.().catch(() => [])
       setEntities(Array.isArray(list) ? (list as EntitySummary[]) : [])
     } finally {
       setLoading(false)
@@ -59,13 +60,13 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
   }, [])
 
   const loadRecord = useCallback(async (id: number): Promise<void> => {
-    const rec = await window.api.crmEntityRecord?.(id).catch(() => null)
+    const rec = await availableDesktopApi().crmEntityRecord?.(id).catch(() => null)
     setRecord((rec as EntityRecord | null) ?? null)
   }, [])
 
   useEffect(() => {
     void loadList()
-    const off = window.api.onCrmChanged?.(() => {
+    const off = availableDesktopApi().onCrmChanged?.(() => {
       void loadList()
       if (selectedId) void loadRecord(selectedId)
     })
@@ -178,7 +179,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                 variant="secondary"
                 size="sm"
                 onClick={async () => {
-                  await window.api.crmSetHidden?.(entity.id, true)
+                  await availableDesktopApi().crmSetHidden?.(entity.id, true)
                   setSelectedId(null)
                   await loadList()
                 }}
@@ -208,7 +209,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                 <Button
                   size="sm"
                   onClick={async () => {
-                    await window.api.deleteEntity?.(entity.id)
+                    await availableDesktopApi().deleteEntity?.(entity.id)
                     setSelectedId(null)
                     await loadList()
                   }}
@@ -246,7 +247,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                     <button
                       type="button"
                       onClick={async () => {
-                        await window.api.crmMergeEntities?.(cand.id, entity.id)
+                        await availableDesktopApi().crmMergeEntities?.(cand.id, entity.id)
                         setMergeOpen(false)
                         setSelectedId(cand.id)
                         await loadList()
@@ -416,7 +417,7 @@ export function EntitiesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                       size="sm"
                       variant="secondary"
                       onClick={async () => {
-                        await window.api.crmSetHidden?.(e.id, false)
+                        await availableDesktopApi().crmSetHidden?.(e.id, false)
                         await loadList()
                       }}
                     >

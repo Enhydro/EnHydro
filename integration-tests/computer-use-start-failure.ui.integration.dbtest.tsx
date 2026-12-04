@@ -28,8 +28,12 @@ vi.mock('electron', () => ({
   }
 }))
 
-afterAll(() => {
+afterAll(async () => {
   cleanup()
+  if (fs.existsSync(path.join(profile, 'memories.db'))) {
+    const { getDB } = await import('../src/main/database')
+    getDB().close()
+  }
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
   fs.rmSync(profile, { recursive: true, force: true })

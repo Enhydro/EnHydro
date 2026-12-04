@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createElement, useEffect, useRef, useState } from 'react'
 import { translate } from '@offgrid/i18n'
 import { Button } from './ui/button'
 import { openModelSettingsPanel, type ModelSettingsPanelTab } from '@renderer/lib/model-settings-panel'
@@ -16,7 +16,7 @@ import { DataPrivacyPanel } from './setup/DataPrivacyPanel'
 import { AnalyticsPanel } from './analytics/AnalyticsPanel'
 import { getRegisteredSettingsSections } from '../bootstrap/sectionRegistry'
 import { useRendererEntitlement } from '../bootstrap/useRendererEntitlement'
-import { getSlot, SLOTS } from '../bootstrap/slotRegistry'
+import { getSlot, SLOTS, useSlotRevision } from '../bootstrap/slotRegistry'
 import { PRO_SETTINGS_SLOTS } from './pro/proSettingsCatalog'
 // Shared card chrome, in its own light module so the pro package can reuse it without
 // importing this whole god-file (which pulls SetupPanel/etc. + their window.api types).
@@ -150,7 +150,8 @@ export function Settings({
   const registeredSections = getRegisteredSettingsSections()
   const captureSection = registeredSections.find((section) => section.id === 'capture')
   const CaptureContribution = captureSection?.component
-  const GodSettings = getSlot(SLOTS.godSettings)
+  useSlotRevision()
+  const godSettings = getSlot(SLOTS.godSettings)
   const [appVersion, setAppVersion] = useState('')
   const [gridRef, columns] = useSettingsColumns()
 
@@ -284,13 +285,13 @@ export function Settings({
             </SettingsCard>
 
             {/* God is Pro: its settings show only where God does. */}
-            {isPro && GodSettings && (
+            {isPro && godSettings && (
               <SettingsCard
                 title="God Mode"
                 summary="Manage life-area personalities, companion guidance, and routines."
                 delay={0.17}
               >
-                <GodSettings />
+                {createElement(godSettings)}
               </SettingsCard>
             )}
 

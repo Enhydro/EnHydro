@@ -129,7 +129,15 @@ export function registerCrmService(api: ProMainApi): void {
   const db = (): ReturnType<ProMainApi['getDB']> => api.getDB()
 
   // --- Day Activity & Reflect ---
-  const computeDayActivity = (startSec: number, endSec: number) => {
+  const computeDayActivity = (
+    startSec: number,
+    endSec: number
+  ): {
+    blocks: TimelineBlock[]
+    totalActiveSec: number
+    bySurface: Array<{ surface: string; activeSec: number }>
+    framesCount: number
+  } => {
     const frames = queryFramesInRange(db(), startSec, endSec)
     const blocks = segmentFramesIntoBlocks(frames)
     const totalActiveSec = blocks.reduce((acc, b) => acc + b.activeSec, 0)
@@ -254,7 +262,9 @@ export function registerCrmService(api: ProMainApi): void {
     }
   )
 
-  const buildDayPlan = (nowSec?: number) => {
+  const buildDayPlan = (
+    nowSec?: number
+  ): { dayStart: number; priorities: unknown[]; generatedAt: number } => {
     const now = Number(nowSec) || Math.floor(Date.now() / 1000)
     const dayStart = Math.floor(now / 86400) * 86400
     const openActions = db()
@@ -821,7 +831,7 @@ export function registerCrmService(api: ProMainApi): void {
     }
   )
 
-  api.registerIpcHandler('crm:add-todo', (_e, text: string) => {
+  api.registerIpcHandler('crm:add-todo', (_e, text: unknown) => {
     const clean = String(text ?? '').trim()
     if (!clean) return null
     const now = Date.now()
@@ -849,7 +859,7 @@ export function registerCrmService(api: ProMainApi): void {
   api.registerIpcHandler('id:trail', () => [])
 
   // --- Hooks for Core Chat & Universal Search ---
-  api.registerHook(HOOKS.chatAugmentContext, async (basePrompt: string, query: string) => {
+  api.registerHook(HOOKS.chatAugmentContext, async (basePrompt: string, query?: string | null) => {
     const sections: string[] = []
     const q = String(query ?? '').trim()
     try {

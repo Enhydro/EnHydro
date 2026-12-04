@@ -20,7 +20,21 @@ export function registerScribeService(api: ProMainApi): void {
     dictionary: dictProvider
   })
 
-  const checkText = async (text: string) => {
+  const checkText = async (
+    text: unknown
+  ): Promise<{
+    issues: Array<{
+      id: string
+      from: number
+      to: number
+      message: string
+      suggestions: ReturnType<typeof checker.check>[number]['replacements']
+      category: ReturnType<typeof checker.check>[number]['category']
+      severity: ReturnType<typeof checker.check>[number]['severity']
+    }>
+    score: number
+    analysis: ReturnType<typeof analyzeDocument>
+  }> => {
     const raw = String(text ?? '')
     await checker.ready()
     const rawIssues = checker.check(raw)
@@ -38,7 +52,7 @@ export function registerScribeService(api: ProMainApi): void {
     return { issues, score, analysis }
   }
 
-  api.registerIpcHandler('scribe:check', (_e, text: unknown) => checkText(String(text ?? '')))
+  api.registerIpcHandler('scribe:check', (_e, text: unknown) => checkText(text))
 
   api.registerIpcHandler('scribe:dictionary:list', () => getDictionary())
 
@@ -69,7 +83,7 @@ export function registerScribeService(api: ProMainApi): void {
     }
     const req = request as { type?: string; text?: string }
     if (req.type === 'check' || typeof req.text === 'string') {
-      const checked = await checkText(String(req.text ?? ''))
+      const checked = await checkText(req.text)
       return { ok: true, ...checked }
     }
     return { ok: true, issues: [] }

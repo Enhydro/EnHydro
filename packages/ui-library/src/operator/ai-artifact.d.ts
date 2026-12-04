@@ -1,3 +1,9 @@
-import type { FC } from 'react';
-declare const AiArtifact: FC<Record<string, any>>;
-export default AiArtifact;
+import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from 'react'
+export default function AiArtifact(
+  props: Omit<ComponentPropsWithoutRef<'div'>, 'title'> & {
+    title?: ReactNode
+    preview?: ReactNode
+    code?: string
+    copyText?: string
+  }
+): ReactElement

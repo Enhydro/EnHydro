@@ -44,7 +44,9 @@ describe('<SettingsSelect/>', () => {
 
     await user.click(screen.getByRole('option', { name: 'UI-TARS-1.5-7B' }))
     await waitFor(() => expect(trigger.textContent).toContain('UI-TARS-1.5-7B'))
-    expect(screen.queryByRole('option', { name: 'UI-Mate-9B' })).toBeNull()
-    expect(pageStyle()).toBe(before)
+    await waitFor(() => {
+      expect(screen.queryByRole('option', { name: 'UI-Mate-9B' })).toBeNull()
+      expect(pageStyle()).toBe(before)
+    })
   })
 })

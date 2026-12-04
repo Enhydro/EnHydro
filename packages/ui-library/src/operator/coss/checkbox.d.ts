@@ -1,1 +1,3 @@
-import type { ComponentProps } from 'react'; export declare function Checkbox(props: ComponentProps<'button'> & { checked?: boolean | 'indeterminate'; onCheckedChange?: (checked:boolean | 'indeterminate')=>void; disabled?:boolean }): React.ReactElement;
+import type { Checkbox as Base } from '@base-ui/react/checkbox'
+import type { ComponentProps, ReactElement } from 'react'
+export declare function Checkbox(props: ComponentProps<typeof Base.Root>): ReactElement

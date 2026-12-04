@@ -259,7 +259,11 @@ describe('<App/> desktop navigation integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Connectors' }))
     await waitFor(() => expect(window.location.pathname).toBe('/connectors'))
-    // Picking a place folds the hover-opened rail at once, so it does not lie over the screen it opened.
+    // Picking a place must not fold the rail under the pointer: that made it flicker shut and
+    // immediately reopen. It stays open while hovered and folds only when the pointer leaves.
+    expect(navigation.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Menu').getAttribute('aria-hidden')).toBe('false')
+    await user.unhover(navigation)
     await waitFor(() => expect(navigation.getAttribute('aria-expanded')).toBe('false'))
     expect(screen.getByText('Menu').getAttribute('aria-hidden')).toBe('true')
   })
@@ -795,6 +799,7 @@ describe('<App/> desktop navigation integration', () => {
       imageGenJobStatus: async () => ({}),
       tasks: {
         list: async () => [],
+        guideAvailability: async () => ({ available: false }),
         onChanged: (listener: (task: unknown) => void) => {
           emitTaskChange = listener
           return () => {}

@@ -3,6 +3,11 @@ import path from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
+import {
+  nativeRecordingSupported,
+  startNativeRecording,
+  type NativeRecording
+} from '../native-recording'
 
 export interface MeetingRecorderState {
   recording: boolean
@@ -45,8 +50,28 @@ export function registerMeetingsService(api: ProMainApi): void {
 
   api.registerIpcHandler('meeting:get-state', () => ({ ...state }))
 
-  api.registerIpcHandler('meeting:start', (_e, platform?: unknown) => {
+  // Linux X11 records here; elsewhere the state tracks a recording saved through meeting:save.
+  let recorder: NativeRecording | null = null
+  let transition: Promise<unknown> = Promise.resolve()
+  const serialized = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = transition.then(operation)
+    transition = result.catch(() => {})
+    return result
+  }
+
+  const start = async (platform: unknown): Promise<MeetingRecorderState> => {
     if (state.recording) return { ...state }
+    if (nativeRecordingSupported()) {
+      try {
+        recorder = await startNativeRecording(
+          path.join(meetingsDir(), `meeting-${Date.now()}.webm`)
+        )
+      } catch (error) {
+        state = { ...state, error: error instanceof Error ? error.message : String(error) }
+        broadcastMeetingState(state)
+        return { ...state }
+      }
+    }
     state = {
       recording: true,
       busy: false,
@@ -57,7 +82,10 @@ export function registerMeetingsService(api: ProMainApi): void {
     }
     broadcastMeetingState(state)
     return { ...state }
-  })
+  }
+  api.registerIpcHandler('meeting:start', (_e, platform?: unknown) =>
+    serialized(() => start(platform))
+  )
 
   api.registerIpcHandler('meeting:keep-alive', () => {
     if (state.warnUntil) {
@@ -67,20 +95,34 @@ export function registerMeetingsService(api: ProMainApi): void {
     return { ...state }
   })
 
-  api.registerIpcHandler('meeting:stop', () => {
+  const stop = async (): Promise<MeetingRecorderState & { meetingId?: number }> => {
     if (!state.recording) return { ...state }
+    let audioPath: string | null = null
+    let error: string | null = null
+    const active = recorder
+    recorder = null
+    if (active) {
+      try {
+        audioPath = await active.stop()
+      } catch (failure) {
+        error = failure instanceof Error ? failure.message : String(failure)
+      }
+    }
     const startedAt = state.startedAt ?? Date.now()
     const endedAt = Date.now()
     const durationSec = Math.max(1, Math.round((endedAt - startedAt) / 1000))
-    const label = state.platform && state.platform !== 'meeting' ? `${state.platform} meeting` : 'Meeting recording'
+    const label =
+      state.platform && state.platform !== 'meeting'
+        ? `${state.platform} meeting`
+        : 'Meeting recording'
     const title = `${label} · ${new Date(startedAt).toLocaleString()}`
 
     const info = db()
       .prepare(
         `INSERT INTO meetings (title, transcript, summary, audio_path, started_at, ended_at, duration_sec, created_at)
-         VALUES (?, '', '', NULL, ?, ?, ?, ?)`
+         VALUES (?, '', '', ?, ?, ?, ?, ?)`
       )
-      .run(title, startedAt, endedAt, durationSec, endedAt)
+      .run(title, audioPath, startedAt, endedAt, durationSec, endedAt)
 
     state = {
       recording: false,
@@ -88,17 +130,18 @@ export function registerMeetingsService(api: ProMainApi): void {
       platform: null,
       startedAt: null,
       warnUntil: null,
-      error: null
+      error
     }
     broadcastMeetingState(state)
     return { ...state, meetingId: Number(info.lastInsertRowid) }
-  })
+  }
+  api.registerIpcHandler('meeting:stop', () => serialized(stop))
 
   api.registerIpcHandler(
     'meeting:save',
     (
       _e,
-      audio: Uint8Array,
+      audio?: Uint8Array | null,
       meta: { startedAt?: number; endedAt?: number; ext?: string; title?: string } = {}
     ) => {
       const startedAt = meta.startedAt ?? Date.now()
@@ -133,9 +176,8 @@ export function registerMeetingsService(api: ProMainApi): void {
   )
 
   api.registerIpcHandler('meeting:delete', (_e, id: unknown) => {
-    const row = db()
-      .prepare('SELECT audio_path FROM meetings WHERE id = ?')
-      .get(Number(id)) as { audio_path: string | null } | undefined
+    const row = db().prepare('SELECT audio_path FROM meetings WHERE id = ?').get(Number(id)) as
+      { audio_path: string | null } | undefined
     if (row?.audio_path && fs.existsSync(row.audio_path)) {
       try {
         fs.unlinkSync(row.audio_path)
@@ -153,7 +195,8 @@ export function registerMeetingsService(api: ProMainApi): void {
     try {
       const row = db()
         .prepare('SELECT id, audio_path, transcript FROM meetings WHERE id = ?')
-        .get(numId) as { id: number; audio_path: string | null; transcript: string | null } | undefined
+        .get(numId) as
+        { id: number; audio_path: string | null; transcript: string | null } | undefined
       if (!row) return { ok: false, error: 'Meeting not found.' }
       return { ok: true, id: numId, transcript: row.transcript ?? '' }
     } finally {
@@ -166,7 +209,8 @@ export function registerMeetingsService(api: ProMainApi): void {
   api.registerIpcHandler('meeting:export', async (_e, id: unknown, unit: unknown) => {
     const row = db()
       .prepare('SELECT title, transcript, audio_path FROM meetings WHERE id = ?')
-      .get(Number(id)) as { title?: string; transcript?: string; audio_path?: string | null } | undefined
+      .get(Number(id)) as
+      { title?: string; transcript?: string; audio_path?: string | null } | undefined
     if (!row) return false
     const kind = String(unit ?? 'transcript')
     if (kind === 'transcript') {
@@ -210,7 +254,12 @@ export function registerMeetingsService(api: ProMainApi): void {
     return str && fs.existsSync(str) ? str : null
   })
 
-  api.registerShutdownOwner('meetings', () => {
+  api.registerShutdownOwner('meetings', async () => {
+    await serialized(async () => {
+      const active = recorder
+      recorder = null
+      await active?.stop()
+    })
     state = {
       recording: false,
       busy: false,

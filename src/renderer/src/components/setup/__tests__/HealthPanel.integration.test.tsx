@@ -5,11 +5,12 @@ import path from 'node:path'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { writeExecutableFixture } from '../../../../../main/__tests__/harness/executable-fixture'
 import {
   SYSTEM_HEALTH_STATUS_LABELS,
   type SystemHealthContract
 } from '../../../../../shared/ipc-contracts'
-import { configureRuntime } from '../../../../../main/runtime-env'
+import { configureRuntime, exe } from '../../../../../main/runtime-env'
 import { setupSystemStatusIpc } from '../../../../../main/system-status-ipc'
 import { HealthPanel } from '../HealthPanel'
 
@@ -28,7 +29,8 @@ vi.mock('electron', () => ({
   },
   systemPreferences: {
     isTrustedAccessibilityClient: () => tccBoundary.accessibility,
-    getMediaAccessStatus: () => {
+    getMediaAccessStatus: (mediaType: string) => {
+      if (mediaType === 'microphone') return 'granted'
       if (tccBoundary.error !== null) throw tccBoundary.error
       return tccBoundary.screenRecording ? 'granted' : 'denied'
     }
@@ -75,23 +77,17 @@ const profile = path.join(root, 'profile')
 const binRoot = path.join(root, 'bin')
 const enginePath = path.join(
   binRoot,
-  process.platform === 'linux' ? 'llama-cpu' : 'llama',
+  process.platform === 'darwin' ? 'llama' : 'llama-cpu',
   'llama-server'
 )
 const ffmpegPath = path.join(binRoot, 'ffmpeg')
-const whisperPath = path.join(binRoot, 'whisper', 'whisper-cli')
+const whisperPath = path.join(binRoot, 'whisper-cpu', exe('whisper-cli'))
 const snapshots: SystemHealthContract[] = []
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 const previousBinDir = process.env.OFFGRID_BIN_DIR
 
-function executable(target: string, source: string): void {
-  fs.mkdirSync(path.dirname(target), { recursive: true })
-  fs.writeFileSync(target, `#!/usr/bin/env node\n${source}\n`)
-  fs.chmodSync(target, 0o755)
-}
-
 function writeHealthyEngine(): void {
-  executable(
+  writeExecutableFixture(
     enginePath,
     String.raw`
 const http = require('node:http')
@@ -146,8 +142,8 @@ beforeAll(async () => {
   }
   expect(await manager.activateModel(choice.id)).toEqual({ success: true })
   writeHealthyEngine()
-  executable(ffmpegPath, "process.stdout.write('ffmpeg version integration\\n')")
-  executable(whisperPath, "process.stdout.write('usage: whisper-cli [options]\\n')")
+  writeExecutableFixture(ffmpegPath, "process.stdout.write('ffmpeg version integration\\n')")
+  writeExecutableFixture(whisperPath, "process.stdout.write('usage: whisper-cli [options]\\n')")
 
   setupSystemStatusIpc(boundary)
   ;(globalThis as unknown as { window: { api: unknown } }).window.api = {
@@ -174,6 +170,8 @@ afterAll(async () => {
   cleanup()
   const { llm } = await import('../../../../../main/llm')
   await llm.unload(true)
+  const { getDB } = await import('../../../../../main/database')
+  getDB().close()
   fs.rmSync(root, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
@@ -246,7 +244,7 @@ describe('<HealthPanel/> production status integration', () => {
       expectRenderedRecord('permission-local-network')
     }
 
-    executable(
+    writeExecutableFixture(
       enginePath,
       'process.stderr.write("unknown model architecture: \'gemma4\'\\n"); setTimeout(() => process.exit(23), 20)'
     )

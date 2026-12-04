@@ -255,7 +255,7 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
     'pro:export:content',
     async (
       _e,
-      input: { filename: string; content: string; toNotes?: boolean }
+      input?: { filename?: string; content?: string; toNotes?: boolean } | null
     ) => saveExportFile(String(input?.filename || 'export.md'), String(input?.content || ''), Boolean(input?.toNotes))
   )
 
@@ -264,7 +264,7 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
     const row = db()
       .prepare('SELECT id, title, transcript, summary FROM meetings WHERE id = ?')
       .get(Number(meetingId)) as
-      | { id: number; title: string; transcript: string; summary: string }
+      | { id: number; title: string; transcript: string | null; summary: string | null }
       | undefined
     if (!row) return { ok: false, extracted: 0 }
 
@@ -299,7 +299,7 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
     'pro:actions:to-mcp-approval',
     (
       _e,
-      input: { title: string; connector?: string; tool?: string; detail?: string; args?: Record<string, unknown> }
+      input?: { title?: string; connector?: string; tool?: string; detail?: string; args?: Record<string, unknown> } | null
     ) => {
       const actionId = `mcp-bridge-${crypto.randomUUID()}`
       const now = Date.now()
@@ -384,7 +384,7 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'pro:skills:triggers:add',
-    (_e, rule: { name: string; trigger: string; action: string }) => {
+    (_e, rule?: { name?: string; trigger?: string; action?: string } | null) => {
       const list = getProKv<Array<{ id: string; name: string; trigger: string; action: string; enabled: boolean }>>(
         api,
         SKILL_TRIGGERS_KEY,
@@ -458,7 +458,7 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   api.registerIpcHandler('pro:briefing:settings:get', () =>
     getProKv(api, BRIEFING_SETTINGS_KEY, { enabled: true, time: '08:30', preMeetingMinutes: 20 })
   )
-  api.registerIpcHandler('pro:briefing:settings:set', (_e, patch: Record<string, unknown>) => {
+  api.registerIpcHandler('pro:briefing:settings:set', (_e, patch?: Record<string, unknown> | null) => {
     const next = {
       ...getProKv(api, BRIEFING_SETTINGS_KEY, { enabled: true, time: '08:30', preMeetingMinutes: 20 }),
       ...(patch ?? {})
@@ -513,7 +513,7 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   })
 
   // --- 18.10 NotebookLM-style Audio Overview script ---
-  api.registerIpcHandler('pro:audio-overview:generate', (_e, input: { title: string; sourceText: string }) => {
+  api.registerIpcHandler('pro:audio-overview:generate', (_e, input?: { title?: string; sourceText?: string } | null) => {
     const title = String(input?.title || 'Overview')
     const excerpt = String(input?.sourceText || '').replace(/\s+/g, ' ').trim().slice(0, 600)
     const turns = [
@@ -533,7 +533,7 @@ export function registerKnowledgeWorkflowsService(api: ProMainApi): void {
   // --- 13. Image-to-Image Pro Bridge ("Remix in Studio") ---
   api.registerIpcHandler(
     'pro:img2img:prepare',
-    (_e, input: { imagePath?: string; dataUrl?: string; prompt?: string; strength?: number }) => ({
+    (_e, input?: { imagePath?: string; dataUrl?: string; prompt?: string; strength?: number } | null) => ({
       ok: true,
       imagePath: input?.imagePath ?? null,
       dataUrl: input?.dataUrl ?? null,

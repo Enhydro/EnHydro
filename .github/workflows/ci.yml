@@ -1,11 +1,6 @@
-# PR + main verification: typecheck (core + pro), the full vitest suite (which includes the pro/ tests
-# when the pro repo is checked out alongside), the DB journeys, the heavy integration tests,
+# PR + main verification: typecheck (core + pro), the full Vitest suite, the DB journeys, the heavy integration tests,
 # dependency boundaries, lint, the native recording journeys, and the new-code coverage report across
 # all of them. The optional Playwright e2e tour runs beside them when OFFGRID_CI_E2E is set.
-#
-# Cross-repo note: pro/ is a separate private repo (paid features). Set the repo
-# secret CI_CROSS_REPO_TOKEN (a PAT with read access to off-grid-ai/desktop-pro)
-# so the pro tests + pro typecheck run here too.
 name: CI
 on:
   pull_request:
@@ -56,14 +51,11 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
 
       # ── checks. Each runs even when an earlier one failed, so one red gate cannot hide the rest.
-      - name: Typecheck (core)
+      # pro/ has no tsconfig of its own: tsconfig.node.json and tsconfig.web.json include it.
+      - name: Typecheck (core + pro)
         if: ${{ !cancelled() && matrix.task == 'checks' }}
         timeout-minutes: 6
         run: npm run typecheck
-      - name: Typecheck (pro)
-        if: ${{ !cancelled() && matrix.task == 'checks' }}
-        timeout-minutes: 6
-        run: cd pro && npx tsc --noEmit -p tsconfig.json
       # Architecture-boundary gate (hygiene §A/§H): walks the import graph and fails on a forbidden
       # edge - core->pro (open-core), a pure-logic module gaining an IO import, renderer->main,
       # circular deps.
@@ -76,6 +68,8 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() && matrix.task == 'checks' }}
         timeout-minutes: 8
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run lint
 
       # ── unit: a quarter of the product suite, by run time.
@@ -85,7 +79,7 @@ jobs:
       # module on Node's ABI first.
       - name: Rebuild SQLite for the Node test runner
         if: ${{ matrix.task == 'unit' }}
-        run: npm rebuild better-sqlite3-multiple-ciphers
+        run: npm explore better-sqlite3-multiple-ciphers -- npm run build-release
       # The fast report, not the complete coverage measurement: the coverage job merges every shard
       # with the DB, heavy and native reports. Test failures still block here.
       - name: Test + coverage (shard ${{ matrix.shard }}/4)
@@ -336,6 +330,8 @@ jobs:
     timeout-minutes: 45
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
+      # The speech runtime is built from a private repository. A step's `if` cannot read secrets.
+      HAS_SPEECH_TOKEN: ${{ secrets.CI_CROSS_REPO_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -352,7 +348,11 @@ jobs:
         with:
           save: 'true'
           lookup-only: 'true'
+      - name: macOS speech runtime not warmed
+        if: ${{ env.HAS_SPEECH_TOKEN != 'true' }}
+        run: echo "::notice::CI_CROSS_REPO_TOKEN is not set, so the private speech runtime cache was not warmed."
       - name: macOS speech runtime
+        if: ${{ env.HAS_SPEECH_TOKEN == 'true' }}
         uses: ./.github/actions/macos-speech-runtime
         with:
           token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
@@ -412,13 +412,12 @@ jobs:
         with:
           name: e2e-coverage
           path: coverage-e2e
-      # c8 turns the worker's raw V8 output into an Istanbul report. It lives in the shared
-      # monorepo's node_modules and needs no new dependency here.
+      # c8 turns the worker's raw V8 output into an Istanbul report.
       - name: Convert native recording worker coverage
         run: |
           mkdir -p coverage-native-raw
           cp coverage-reports/coverage-native-raw-*/* coverage-native-raw/
-          node ../shared/node_modules/c8/bin/c8.js report --temp-directory=coverage-native-raw \
+          node node_modules/c8/bin/c8.js report --temp-directory=coverage-native-raw \
             --reporter=json --reporter=text-summary --report-dir=coverage-native --all=false
           test -f coverage-native/coverage-final.json
       - name: Normalize native source paths
@@ -428,9 +427,10 @@ jobs:
           done
       # Report only (maintainer's call, 2026-10-21): new-code coverage is printed for the reviewer but
       # never blocks a merge. Total coverage is what is tracked. Every report that can cover this
-      # change is merged, then only executable lines added on this branch are measured; the floors
-      # are the same ratchets as scripts/hooks/pre-push.
+      # change is merged, then only executable lines added on this branch are measured.
       - name: Coverage report (new code across all suites)
+        env:
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           reports="coverage-reports/coverage-unit-1/coverage-final.json coverage-reports/coverage-unit-2/coverage-final.json coverage-reports/coverage-unit-3/coverage-final.json coverage-reports/coverage-unit-4/coverage-final.json coverage-reports/coverage-db/coverage-final.json coverage-reports/coverage-heavy/coverage-final.json coverage-native-desktop/native-desktop-coverage-ubuntu-latest/coverage-final.json coverage-native-desktop/native-desktop-coverage-windows-2022/coverage-final.json"
           for report in $reports; do
@@ -443,8 +443,8 @@ jobs:
           if [ -f coverage-e2e/coverage-final.json ]; then
             coarse="$coarse --coarse=coverage-e2e/coverage-final.json"
           fi
-          node ../shared/scripts/new-code-coverage.mjs . $reports $coarse
-          node ../shared/scripts/new-code-coverage.mjs ./pro $reports $coarse
+          node scripts/new-code-coverage.mjs . $reports $coarse
+          node scripts/new-code-coverage.mjs pro $reports $coarse
 
   # One check to read, and the name the single job had: green only when every gate above is. The
   # e2e tour is advisory and not part of it.

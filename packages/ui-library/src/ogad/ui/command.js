@@ -1,4 +1,5 @@
 export * from '../../operator/coss/command.js'
-import { createElement as h } from 'react'
-export function CommandShortcut({ children, className = '', ...rest }) { return h('span', { className, ...rest }, children) }
-export function CommandSeparator({ className = '', ...rest }) { return h('hr', { className, ...rest }) }
+import { part } from '../../internal/part.js'
+
+export const CommandShortcut = part('span', 'command-shortcut', 'ogad-menu-shortcut')
+export const CommandSeparator = part('hr', 'command-separator', 'ogad-menu-separator')

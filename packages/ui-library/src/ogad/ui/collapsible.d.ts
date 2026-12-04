@@ -1,4 +1,4 @@
-import type { FC } from 'react';
-export declare const Collapsible: FC<Record<string, any>>;
-export declare const CollapsibleTrigger: FC<Record<string, any>>;
-export declare const CollapsibleContent: FC<Record<string, any>>;
+import type { Collapsible as Base } from 'radix-ui'
+export declare const Collapsible: typeof Base.Root
+export declare const CollapsibleTrigger: typeof Base.Trigger
+export declare const CollapsibleContent: typeof Base.Content

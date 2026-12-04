@@ -110,7 +110,7 @@ jobs:
           TAG="v$VERSION"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --draft --target "$TARGET_SHA" \
-              --title "Off Grid AI Desktop $VERSION" --notes 'Build in progress.'
+              --title "EnHydro Desktop $VERSION" --notes 'Build in progress.'
           fi
           if [ "$CHANNEL" = beta ] && ! gh release view nightly >/dev/null 2>&1; then
             gh release create nightly --prerelease --title 'Nightly (rolling)' \
@@ -337,7 +337,7 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
           # Stapling changes the DMG bytes. Refresh the blockmap and update feed before upload.
           node scripts/refresh-mac-dmg-update-info.mjs "$DMG" dist/latest-mac.yml
-          APP="$(find dist -maxdepth 2 -type d -name 'Off Grid AI Desktop.app' -print -quit)"
+          APP="$(find dist -maxdepth 2 -type d -name 'EnHydro Desktop.app' -print -quit)"
           test -n "$APP"
           test -s "$APP/Contents/Resources/performance-packs.json"
           test -s "$APP/Contents/Resources/kev-runtime-packs.json"
@@ -350,7 +350,7 @@ jobs:
         run: |
           LIMIT=996147200 # 950 MiB
           FOUND=0
-          # The zip name has spaces ("Off Grid AI Desktop-…"), so read find's NUL-separated list.
+          # The zip name has spaces, so read find's NUL-separated list.
           while IFS= read -r -d '' ZIP; do
             FOUND=1
             BYTES=$(stat -f %z "$ZIP")
@@ -985,9 +985,9 @@ jobs:
       - name: Announce release in Slack
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          PRODUCT: Off Grid AI Desktop
+          PRODUCT: EnHydro Desktop
           VERSION: ${{ needs.version.outputs.version }}
           CHANNEL_LABEL: ${{ needs.version.outputs.channel }}
           NOTES_FILE: release-notes.md
-          RELEASE_URL: https://github.com/off-grid-ai/OGAD/releases/tag/v${{ needs.version.outputs.version }}
+          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ needs.version.outputs.version }}
         run: node scripts/notify-slack-release.mjs

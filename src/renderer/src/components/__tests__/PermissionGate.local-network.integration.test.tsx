@@ -104,7 +104,7 @@ describe('<PermissionGate/> Local Network recovery', () => {
     ).toBeTruthy()
     expect(
       screen.getByText(
-        'Enable Off Grid AI Desktop. Development builds appear as Electron. If it is already on but still reads denied, toggle it off and on once.'
+        'Enable EnHydro Desktop. Development builds appear as Electron. If it is already on but still reads denied, toggle it off and on once.'
       )
     ).toBeTruthy()
 
@@ -145,7 +145,7 @@ describe('<PermissionGate/> Local Network recovery', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: 'Relaunch Off Grid AI Desktop for Screen Recording'
+        name: 'Relaunch EnHydro Desktop for Screen Recording'
       })
     )
     expect(relaunchForPermissions).toHaveBeenCalledOnce()

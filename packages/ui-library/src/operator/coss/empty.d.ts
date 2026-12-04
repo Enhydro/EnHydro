@@ -1,7 +1,10 @@
-import type { HTMLAttributes, ReactElement } from 'react';
-export declare function Empty(props: HTMLAttributes<HTMLElement> & { [key: string]: any }): ReactElement;
-export declare function EmptyHeader(props: HTMLAttributes<HTMLDivElement> & { [key: string]: any }): ReactElement;
-export declare function EmptyTitle(props: HTMLAttributes<HTMLHeadingElement> & { [key: string]: any }): ReactElement;
-export declare function EmptyDescription(props: HTMLAttributes<HTMLParagraphElement> & { [key: string]: any }): ReactElement;
-export declare function EmptyContent(props: HTMLAttributes<HTMLDivElement> & { [key: string]: any }): ReactElement;
-export declare function EmptyMedia(props: HTMLAttributes<HTMLDivElement> & { variant?: string; [key: string]: any }): ReactElement;
+import type { ComponentPropsWithRef, ReactElement } from 'react'
+import type { Part } from '../../internal/part'
+export declare const Empty: Part<'section'>
+export declare const EmptyHeader: Part<'div'>
+export declare const EmptyTitle: Part<'h3'>
+export declare const EmptyDescription: Part<'p'>
+export declare const EmptyContent: Part<'div'>
+export declare function EmptyMedia(
+  props: ComponentPropsWithRef<'div'> & { variant?: 'default' | 'icon' }
+): ReactElement

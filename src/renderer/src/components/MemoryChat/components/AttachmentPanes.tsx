@@ -4,7 +4,7 @@ import {
   FilePreview,
   type FilePreviewState
 } from '@offgrid/operator-ui/operator/media/file-preview'
-import pdfWorkerUrl from '@offgrid/operator-ui/pdf.worker.min.mjs?url'
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { captureUrlForPath } from '../../../../../shared/ogcapture-url'
 import { useMediaUrl, type MediaUrlState } from '@renderer/lib/media-url'
 import { AudioClip } from '../../AudioClip'

@@ -98,7 +98,7 @@ const ENTRIES: GuideFlowEntry[] = [
 ];
 
 let search: MiniSearch | null = null;
-const kb = () => (search ??= MiniSearch.loadJSON(GUIDE_KB_INDEX, GUIDE_KB_OPTIONS));
+const kb = (): MiniSearch => (search ??= MiniSearch.loadJSON(GUIDE_KB_INDEX, GUIDE_KB_OPTIONS));
 
 function visible(entry: { only?: GuideFlowPlatform[] }, platform?: GuideFlowPlatform): boolean {
   return !entry.only || !platform || entry.only.includes(platform);
@@ -148,7 +148,7 @@ function deviceAfter(question: string, word: "from" | "to"): Exclude<GuideFlowSu
 }
 
 const DEVICES_OF = new Map<GuideFlowEntry, Set<Exclude<GuideFlowSurface, "cross">>>();
-const devicesOf = (entry: GuideFlowEntry) => DEVICES_OF.get(entry) ?? DEVICES_OF.set(entry, guideFlowDevices(entry)).get(entry)!;
+const devicesOf = (entry: GuideFlowEntry): Set<Exclude<GuideFlowSurface, "cross">> => DEVICES_OF.get(entry) ?? DEVICES_OF.set(entry, guideFlowDevices(entry)).get(entry)!;
 
 /**
  * The flows and not-supported answers a question is about, best first. `coverage` is the share of
@@ -171,20 +171,20 @@ export function guideFindFlows(
   // The app asking is always in scope: on the computer, "is there an Android app?" is the
   // computer's own page about the phone app.
   const meant = new Set<GuideFlowSurface>([app, ...named]);
-  const inScope = (entry: GuideFlowEntry) => [...devicesOf(entry)].some((device) => meant.has(device));
-  const onNamed = (entry: GuideFlowEntry) => [...devicesOf(entry)].some((device) => named.has(device) && device !== app);
-  const joins = (entry: GuideFlowEntry) => onNamed(entry) && devicesOf(entry).has(app);
+  const inScope = (entry: GuideFlowEntry): boolean => [...devicesOf(entry)].some((device) => meant.has(device));
+  const onNamed = (entry: GuideFlowEntry): boolean => [...devicesOf(entry)].some((device) => named.has(device) && device !== app);
+  const joins = (entry: GuideFlowEntry): boolean => onNamed(entry) && devicesOf(entry).has(app);
   // "From my computer to my phone" and "from my phone to my computer" share every word: which way
   // it goes is in where it starts.
   // Sent "to my laptop" from the phone starts on the phone.
   const to = toDevice(question);
   const from = fromDevice(question) ?? (to && to !== app ? app : null);
-  const way = (entry: GuideFlowEntry) => {
+  const way = (entry: GuideFlowEntry): number => {
     const start = (from || to) && startDevice(entry);
     if (!start) return 1;
     return from ? (start === from ? 1.3 : 0.75) : start === to ? 0.75 : 1;
   };
-  const lift = (entry: GuideFlowEntry) => (joins(entry) ? 1.5 : onNamed(entry) ? 1.3 : 1) * way(entry);
+  const lift = (entry: GuideFlowEntry): number => (joins(entry) ? 1.5 : onNamed(entry) ? 1.3 : 1) * way(entry);
   return kb()
     .search(question, {
       boost: { lead: 2 },
@@ -236,7 +236,7 @@ function int8FromBase64(text: string): Int8Array {
 
 let MEANINGS: Array<Int8Array | null> | null = null;
 /** Each entry's phrasing vectors, decoded once, by entry position. */
-const meanings = () => (MEANINGS ??= ENTRIES.map((e) => (GUIDE_KB_VECTORS[e.item.id] ? int8FromBase64(GUIDE_KB_VECTORS[e.item.id]!.v) : null)));
+const meanings = (): Array<Int8Array | null> => (MEANINGS ??= ENTRIES.map((e) => (GUIDE_KB_VECTORS[e.item.id] ? int8FromBase64(GUIDE_KB_VECTORS[e.item.id]!.v) : null)));
 
 /** Cosine of a unit question vector to the nearest of an entry's int8 phrasing vectors. */
 function nearest(question: Float32Array, vectors: Int8Array): number {
@@ -384,7 +384,7 @@ function pickLabel(app: GuideApp, match: GuideFlowEntry): string {
 }
 
 /** How a guide answer says "pick one": the flow's id and its label. Apps show it as a row to tap. */
-const pickMarker = (app: GuideApp, match: GuideFlowEntry) => `[[pick:${match.item.id}|${pickLabel(app, match)}]]`;
+const pickMarker = (app: GuideApp, match: GuideFlowEntry): string => `[[pick:${match.item.id}|${pickLabel(app, match)}]]`;
 
 export type GuideFlowOutcome =
   | { kind: "flow"; match: GuideFlowMatch }
@@ -416,9 +416,9 @@ export function guideFlowOutcome(app: GuideApp, question: string, options: Guide
 
 // ── The flow graph: conditions and follow-ups.
 
-const entryById = (id: string) => ENTRIES.find((e) => e.item.id === id);
+const entryById = (id: string): GuideFlowEntry | undefined => ENTRIES.find((e) => e.item.id === id);
 const STOP = new Set(["the", "and", "both", "are", "with", "for", "you", "your", "has", "have", "must", "need", "needs", "be", "on", "in", "a", "an", "of", "to", "is", "it", "that", "this", "or"]);
-const conditionWords = (text: string) =>
+const conditionWords = (text: string): string[] =>
   text.toLowerCase().replace(/wi-?fi/g, "wifi").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
 /** "not", "different", "away": the question is about the condition failing. */
 const NEGATED = /\b(not|no|don'?t|doesn'?t|isn'?t|aren'?t|without|different|another|other|away|outside|lack|missing)\b/i;

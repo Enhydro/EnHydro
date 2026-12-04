@@ -1,1 +1,9 @@
-﻿/* placeholder */
+/* Press feedback for hand-built controls under the alive root. */
+#root[data-og-alive] :is(button, [role='button']):not(:disabled):active {
+  scale: 0.98;
+}
+@media (prefers-reduced-motion: reduce) {
+  #root[data-og-alive] :is(button, [role='button']):active {
+    scale: 1;
+  }
+}

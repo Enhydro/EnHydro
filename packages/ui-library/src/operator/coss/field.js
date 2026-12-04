@@ -1,1 +1,5 @@
-import { createElement as h } from 'react'; import { Field as B } from '@base-ui/react/field'; export function Field({className='',...props}) { return h(B.Root,{...props,'data-slot':'field',className:'ogad-field '+className}); } export function FieldError({className='',...props}) { return h(B.Error,{...props,'data-slot':'field-error',className}); }
+import { Field as Base } from '@base-ui/react/field'
+import { part } from '../../internal/part.js'
+
+export const Field = part(Base.Root, 'field', 'ogad-field')
+export const FieldError = part(Base.Error, 'field-error', 'ogad-field-error')

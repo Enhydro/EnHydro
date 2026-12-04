@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowClockwise, CalendarBlank, CheckCircle, Play } from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
@@ -58,10 +59,10 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
     setLoading(true)
     try {
       const [actRes, journalRes, actionsRes, aheadRes] = await Promise.all([
-        window.api.crmDayActivity?.(dayStart, dayEnd).catch(() => null),
+        availableDesktopApi().crmDayActivity?.(dayStart, dayEnd).catch(() => null),
         window.api.proInvoke?.('crm:day-journal-result', dayStart).catch(() => null),
-        window.api.crmListActions?.().catch(() => []),
-        window.api.crmAhead?.().catch(() => null)
+        availableDesktopApi().crmListActions?.().catch(() => []),
+        availableDesktopApi().crmAhead?.().catch(() => null)
       ])
       if (aheadRes && typeof aheadRes === 'object' && 'events' in aheadRes) {
         const ev = (aheadRes as { events?: typeof aheadEvents }).events
@@ -89,7 +90,7 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
 
   useEffect(() => {
     void load()
-    const off = window.api.onCrmChanged?.(() => void load())
+    const off = availableDesktopApi().onCrmChanged?.(() => void load())
     return () => off?.()
   }, [load])
 

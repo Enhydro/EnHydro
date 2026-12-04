@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="resources/logo.png" width="116" alt="EnHydro" />
+  <img src="resources/logo.png" width="156" alt="EnHydro crystal icon" />
 </p>
 
 <h1 align="center">EnHydro</h1>

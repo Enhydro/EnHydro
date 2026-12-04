@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { SettingsCard } from '@renderer/components/SettingsCard'
 import { Button } from '@renderer/components/ui/button'
@@ -102,7 +103,7 @@ export function CaptureSettingsSection(): React.JSX.Element {
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => void window.api.openScreenRecordingSettings?.()}
+              onClick={() => void availableDesktopApi().openScreenRecordingSettings?.()}
             >
               Review permissions
             </Button>
@@ -135,7 +136,7 @@ export function IdentitySettingsSection(): React.JSX.Element {
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
-    void window.api
+    void availableDesktopApi()
       .idGet?.()
       .then((id: unknown) => {
         if (id && typeof id === 'object') {
@@ -176,7 +177,7 @@ export function IdentitySettingsSection(): React.JSX.Element {
         size="sm"
         variant="secondary"
         onClick={async () => {
-          await window.api.idSet?.({ name, email })
+          await availableDesktopApi().idSet?.({ name, email })
           setSaved(true)
         }}
       >
@@ -202,7 +203,7 @@ export function SecretarySettingsSection(): React.JSX.Element {
   const [doc, setDoc] = useState('')
 
   useEffect(() => {
-    void window.api
+    void availableDesktopApi()
       .secretaryPrefsGet?.()
       .then((res: unknown) => {
         if (typeof res === 'string') setDoc(res)
@@ -224,7 +225,7 @@ export function SecretarySettingsSection(): React.JSX.Element {
         <Button
           size="sm"
           variant="secondary"
-          onClick={() => void window.api.secretaryPrefsSet?.(doc)}
+          onClick={() => void availableDesktopApi().secretaryPrefsSet?.(doc)}
         >
           Save preferences
         </Button>
@@ -232,7 +233,7 @@ export function SecretarySettingsSection(): React.JSX.Element {
           size="sm"
           variant="ghost"
           onClick={async () => {
-            const res = (await window.api.secretaryPrefsDistill?.()) as { doc?: string } | undefined
+            const res = (await availableDesktopApi().secretaryPrefsDistill?.()) as { doc?: string } | undefined
             if (typeof res?.doc === 'string') setDoc(res.doc)
           }}
         >
@@ -257,7 +258,7 @@ export function TaskWorkspaceSlot(): React.JSX.Element {
   const [widthPct, setWidthPct] = useState(40)
 
   useEffect(() => {
-    void window.api
+    void availableDesktopApi()
       .tasks?.list?.(50)
       .then((list: unknown) => {
         if (Array.isArray(list)) {
@@ -266,7 +267,7 @@ export function TaskWorkspaceSlot(): React.JSX.Element {
       })
       .catch(() => {})
 
-    const offTask = window.api.tasks?.onChanged?.((task: unknown) => {
+    const offTask = availableDesktopApi().tasks?.onChanged?.((task: unknown) => {
       if (!task || typeof task !== 'object') return
       const t = task as { id?: string; taskId?: string; title?: string; status?: string }
       const key = t.taskId ?? t.id
@@ -276,7 +277,7 @@ export function TaskWorkspaceSlot(): React.JSX.Element {
         return [t, ...filtered]
       })
     })
-    const offSessions = window.api.browser?.onSessionsState?.(() => {
+    const offSessions = availableDesktopApi().browser?.onSessionsState?.(() => {
       // subscribed for live browser task updates
     })
     return () => {

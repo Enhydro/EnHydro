@@ -15,10 +15,7 @@ export class Document<Metadata extends Record<string, unknown> = Record<string, 
   }
 }
 
-export abstract class BaseDocumentTransformer {
-  // The splitter passes its constructor fields up; nothing here needs them.
-  constructor(_fields?: unknown) {}
-}
+export abstract class BaseDocumentTransformer {}
 
 /** Used only by TokenTextSplitter, which this package never constructs. */
 export async function getEncoding(): Promise<never> {

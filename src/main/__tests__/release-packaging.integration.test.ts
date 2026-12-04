@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { withElectronViteBuildLock } from './electron-vite-build-lock'
 
 const root = path.resolve(import.meta.dirname, '../../..')
-const electronVite = path.join(root, 'node_modules', '.bin', 'electron-vite')
+const electronVite = path.join(root, 'node_modules', 'electron-vite', 'bin', 'electron-vite.js')
 const tempRoots: string[] = []
 const execFileAsync = promisify(execFile)
 const require = createRequire(import.meta.url)
@@ -57,8 +57,8 @@ function writeExecutable(file: string, source: string): void {
 
 async function buildArtifact(outDir: string, forceCore: '0' | '1'): Promise<void> {
   await execFileAsync(
-    electronVite,
-    ['build', '--outDir', outDir, '--sourcemap', '--logLevel', 'error'],
+    process.execPath,
+    [electronVite, 'build', '--outDir', outDir, '--sourcemap', '--logLevel', 'error'],
     {
       cwd: root,
       env: { ...process.env, OFFGRID_FORCE_CORE: forceCore },
@@ -254,7 +254,7 @@ describe.sequential('release packaging integration', () => {
         'src/renderer/src/components/pro/UpgradeScreen.tsx',
         'pro/main/index.ts',
         // The renderer entry is named by what it DELIVERS, not by the file that forwards it.
-        // `pro/renderer/index.tsx` is nothing but re-exports, so Rollup resolves them straight to
+        // `pro/renderer/index.ts` is nothing but re-exports, so Rollup resolves them straight to
         // their targets and the shell never appears in a sourcemap - an artifact that carries the
         // entire pro renderer read as one that carried none of it.
         'pro/renderer/activate-renderer.ts',

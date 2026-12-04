@@ -158,7 +158,7 @@ export function activateRenderer(api: ProRendererApi): void {
   api.registerSettingsSection({ id: 'secretary', component: SecretarySettingsSection, order: 160 })
 
   // Register renderer hooks
-  api.registerHook(NOTIFICATION_METADATA_HOOK, (record: NotificationSourceRecord) => {
+  api.registerHook(NOTIFICATION_METADATA_HOOK, (record?: NotificationSourceRecord | null) => {
     if (!record || typeof record.recordId !== 'number') return undefined
     return {
       dedupeKey: `${record.source}:${record.recordId}`,

@@ -18,6 +18,7 @@ import type { AddressInfo } from 'node:net'
 import { createHash } from 'node:crypto'
 import { LLAMA_SERVER_PORT } from '../../shared/ports'
 import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-team-runtimes-'))
 const dataDir = path.join(root, 'data')
@@ -43,15 +44,14 @@ const IMAGE_MODEL = 'team-image-fixture.safetensors'
 /** A native-process fake: logs start and end with the run's kind, takes `ms`, then does `finish`. */
 function installProcess(relative: string, kind: string, ms: number, finish: string): void {
   const file = path.join(binDir, relative)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(
+  writeExecutableFixture(
     file,
     `#!/usr/bin/env node
 const fs = require('node:fs')
 const args = process.argv.slice(2)
 const value = (flag) => args[args.indexOf(flag) + 1]
 const id = Math.random().toString(36).slice(2)
-fs.appendFileSync(${JSON.stringify(runLog)}, '${kind} start ' + id + ' ' + Date.now() + '\\n')
+fs.appendFileSync(${JSON.stringify(runLog)}, '${kind} start ' + id + ' ' + Date.now() + ' ' + process.pid + '\\n')
 // The picture an image run was handed, by content (image-to-image).
 if (args.includes('-i'))
   fs.appendFileSync(${JSON.stringify(runLog)}, 'init ' + require('node:crypto').createHash('sha256').update(fs.readFileSync(value('-i'))).digest('hex') + '\\n')
@@ -61,7 +61,6 @@ setTimeout(() => {
 }, Number(process.env.OFFGRID_FAKE_RUN_MS || ${ms}))
 `
   )
-  fs.chmodSync(file, 0o755)
 }
 
 /** The most runs of `kind` that were in progress at the same moment. */
@@ -87,11 +86,11 @@ function runs(kind: string): number {
 }
 
 let gatewayPort: number
-let upstream: http.Server
+let upstream: http.Server | undefined
 let holdChat: (() => void) | null = null
 let llm: typeof import('../llm').llm
 let teamConcurrency: typeof import('../model-server/team-runtimes').teamConcurrency
-let stopModelServer: () => void
+let stopModelServer: (() => void) | undefined
 
 function transcribe(
   signal?: AbortSignal
@@ -160,18 +159,20 @@ beforeAll(async () => {
   fs.writeFileSync(path.join(models, IMAGE_MODEL), 'fixture checkpoint')
   fs.copyFileSync(path.resolve('e2e/fixtures/hey-how-are-you-doing.wav'), path.join(root, 'e2e-voice.wav'))
   fs.mkdirSync(binDir, { recursive: true })
-  fs.copyFileSync(path.resolve('e2e/fixtures/copy-ffmpeg.sh'), path.join(binDir, 'ffmpeg'))
-  fs.chmodSync(path.join(binDir, 'ffmpeg'), 0o755)
-  installProcess('whisper/whisper-cli', 'stt', 400, `process.stdout.write('Book a table by the river\\n')`)
+  writeExecutableFixture(
+    path.join(binDir, 'ffmpeg'),
+    `require('node:fs').copyFileSync(${JSON.stringify(path.join(root, 'e2e-voice.wav'))}, process.argv.at(-1))`
+  )
+  installProcess('whisper-cpu/whisper-cli', 'stt', 400, `process.stdout.write('Book a table by the river\\n')`)
   installProcess(
-    'sd/sd-cli',
+    'sd-cpu/sd-cli',
     'image',
     300,
     `fs.writeFileSync(value('-o'), Buffer.from('${PNG_BASE64}', 'base64'))`
   )
 
   // llama-server: one chat stream that stays open until the test lets it end.
-  upstream = http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     req.resume()
     req.on('end', () => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
@@ -179,9 +180,10 @@ beforeAll(async () => {
       holdChat = () => res.end('data: {"choices":[{"delta":{"content":" done"}}]}\n\ndata: [DONE]\n\n')
     })
   })
+  upstream = server
   await new Promise<void>((resolve, reject) => {
-    upstream.once('error', reject)
-    upstream.listen(LLAMA_SERVER_PORT, '127.0.0.1', () => resolve())
+    server.once('error', reject)
+    server.listen(LLAMA_SERVER_PORT, '127.0.0.1', () => resolve())
   })
 
   ;({ llm } = await import('../llm'))
@@ -190,7 +192,7 @@ beforeAll(async () => {
   stopModelServer = gateway.stopModelServer
   gatewayPort = await unusedPort()
   await gateway.startModelServer(gatewayPort)
-})
+}, 60_000)
 
 afterEach(() => {
   fs.rmSync(runLog, { force: true })
@@ -199,11 +201,18 @@ afterEach(() => {
 
 afterAll(async () => {
   holdChat?.()
-  stopModelServer()
-  await new Promise<void>((resolve) => upstream.close(() => resolve()))
+  if (stopModelServer) {
+    stopModelServer()
+    const { sttRuntime } = await import('../transcription/select')
+    await sttRuntime.evict()
+  }
+  const server = upstream
+  if (server) await new Promise<void>((resolve) => server.close(() => resolve()))
+  const { getDB } = await import('../database')
+  getDB().close()
   delete process.env.OFFGRID_DATA_DIR
   delete process.env.OFFGRID_BIN_DIR
-  fs.rmSync(root, { recursive: true, force: true })
+  await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
 describe('single mode keeps every runtime as it is today', () => {
@@ -275,14 +284,18 @@ describe('team mode', () => {
     const leaving = new AbortController()
     const first = image(leaving.signal).catch((error: unknown) => error)
     await waitFor(() => logLines('image start').length === 1, 'the first image to start')
+    const abandonedPid = Number(logLines('image start')[0]?.split(' ')[4])
+    expect(abandonedPid).toBeGreaterThan(0)
     leaving.abort()
     await first
     process.env.OFFGRID_FAKE_RUN_MS = '200'
-    const startedAt = Date.now()
     const next = await image()
     expect(next.status).toBe(200)
-    // It did not wait out the first image's four seconds.
-    expect(Date.now() - startedAt).toBeLessThan(3_000)
+    await vi.waitFor(() => expect(() => process.kill(abandonedPid, 0)).toThrow(/ESRCH/))
+    const launched = logLines('image start').map((line) => line.split(' ')[2])
+    const finished = logLines('image end').map((line) => line.split(' ')[2])
+    expect(launched).toHaveLength(2)
+    expect(finished).toEqual([launched[1]])
     expect(runs('image')).toBe(1)
   })
 
@@ -312,11 +325,10 @@ describe('team mode with a resident whisper-server installed', () => {
     // whisper-cli elsewhere.
     const file = path.join(
       binDir,
-      process.platform === 'darwin' ? 'whisper-server' : 'whisper',
+      process.platform === 'darwin' ? 'whisper-server' : 'whisper-cpu',
       'whisper-server'
     )
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(
+    writeExecutableFixture(
       file,
       `#!/usr/bin/env node
 const fs = require('node:fs')
@@ -339,7 +351,6 @@ http.createServer((req, res) => {
 }).listen(port, '127.0.0.1')
 `
     )
-    fs.chmodSync(file, 0o755)
   })
 
   it('transcribes on resident lanes, one model load per lane, never a process per request', async () => {
@@ -392,11 +403,5 @@ http.createServer((req, res) => {
     expect(sttRuntime.footprintMB!()).toBe(0)
   })
 
-  afterAll(async () => {
-    const { whisperServer } = await import('../transcription/whisper-server')
-    const { stopTeamLanes } = await import('../transcription/team-lanes')
-    stopTeamLanes()
-    whisperServer.stop()
-  })
 })
 

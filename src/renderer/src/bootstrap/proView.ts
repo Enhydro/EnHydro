@@ -23,7 +23,7 @@ export interface ProViewContext {
   calendarEventTarget: number | null
   actionsMode: 'todo' | 'approvals' | null
   // When set, the Actions to-do list opens filtered to this entity ("all to-dos for Ali").
-  actionsEntity: { id: number; name: string } | null
+  actionsEntity?: { id: number; name: string } | null
   searchQuery: string
   onSearchQueryChange: (q: string) => void
   searchSources: string[]

@@ -204,7 +204,7 @@ export function videoVaeFilename(weight: string): string | null {
 export function isSupportedVideoWeight(name: string): boolean {
   return videoArchitecture(name) !== null;
 }
-export function videoModelDefaults(weight = "") {
+export function videoModelDefaults(weight = ""): Record<keyof typeof VIDEO_DEFAULTS, number> {
   const architecture = videoArchitecture(weight);
   // Wan plays at the frame rate it was trained at, or its motion runs at half speed: 16 fps for
   // Wan 2.1 (Wan-Video/Wan2.1 wan/configs/shared_config.py, sample_fps = 16) and 24 fps for
@@ -252,7 +252,13 @@ export function videoModelDefaults(weight = "") {
     };
   return VIDEO_DEFAULTS;
 }
-export function videoModelLimits(weight = "") {
+export function videoModelLimits(weight = ""): {
+  widthMax: number;
+  heightMax: number;
+  sizeStep: number;
+  frameStep: number;
+  framesMax: number;
+} {
   const ltx = videoArchitecture(weight)?.startsWith("ltx") ?? false;
   return {
     widthMax: 1280,

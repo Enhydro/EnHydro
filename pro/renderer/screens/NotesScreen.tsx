@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, Note, Plus, Trash } from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
@@ -78,7 +79,7 @@ export function NotesScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element
             variant="secondary"
             size="sm"
             onClick={async () => {
-              const chosen = await window.api.pickLocalFolder?.({
+              const chosen = await availableDesktopApi().pickLocalFolder?.({
                 title: 'Choose Notes / Obsidian folder',
                 defaultPath: vaultDir || undefined
               })

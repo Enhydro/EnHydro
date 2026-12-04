@@ -1,8 +1,20 @@
-import type { FC } from 'react';
-export declare function useSidebar(): { open: boolean; setOpen: (open: boolean) => void; animate: boolean };
-export declare const SidebarProvider: FC<Record<string, any>>;
-export declare const Sidebar: FC<Record<string, any>>;
-export declare const SidebarBody: FC<Record<string, any>>;
-export declare const DesktopSidebar: FC<Record<string, any>>;
-export declare const MobileSidebar: FC<Record<string, any>>;
-export declare const SidebarLink: FC<Record<string, any>>;
+import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from 'react'
+import type { Part } from '../../internal/part'
+export interface SidebarState {
+  open: boolean
+  setOpen: (open: boolean) => void
+  animate: boolean
+}
+export declare function useSidebar(): SidebarState
+export declare function SidebarProvider(
+  props: Partial<SidebarState> & { children?: ReactNode }
+): ReactElement
+export declare const Sidebar: typeof SidebarProvider
+export declare function DesktopSidebar(props: ComponentPropsWithoutRef<'div'>): ReactElement
+export declare const SidebarBody: typeof DesktopSidebar
+export declare const MobileSidebar: Part<'div'>
+export declare function SidebarLink(
+  props: ComponentPropsWithoutRef<'a'> & {
+    link: { href?: string; icon?: ReactNode; label?: ReactNode }
+  }
+): ReactElement

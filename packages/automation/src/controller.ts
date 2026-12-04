@@ -40,7 +40,7 @@ export function createComputerUseTask(input: CreateComputerUseTaskInput): Comput
   return createAutomationTask({ ...input, kind: 'computer_use' }) as ComputerUseTaskSnapshot
 }
 
-export function createWebUseTask(input: CreateWebUseTaskInput) {
+export function createWebUseTask(input: CreateWebUseTaskInput): WebUseTaskSnapshot {
   return createAutomationTask({ ...input, kind: 'web_use' }) as WebUseTaskSnapshot
 }
 

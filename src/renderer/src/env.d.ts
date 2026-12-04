@@ -330,7 +330,7 @@ interface RendererAPIOverrides {
     callback: (data: { conversationId: string; projectId: string | null }) => void
   ) => () => void
   setRagConversationProject: (id: string, projectId: string | null) => Promise<boolean>
-  getRagConversation: (id: string) => Promise<RagConversation | null>
+  getRagConversation?: (id: string) => Promise<RagConversation | null>
   getRagMessages: (conversationId: string) => Promise<RagMessage[]>
   addRagMessage: (
     conversationId: string,

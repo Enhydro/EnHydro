@@ -88,7 +88,7 @@ export function registerPersonalityService(api: ProMainApi): void {
 
     return rows.map((r) => ({
       id: String(r.id),
-      category: (r.category as LearnedTrait['category']) ?? 'style',
+      category: (r.category ?? 'style') as LearnedTrait['category'],
       label: String(r.label),
       value: String(r.value),
       confidence: Number(r.confidence ?? 0.6),
@@ -188,7 +188,7 @@ export function registerPersonalityService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     'pro:personality:set-scope',
-    (_e, input: { conversationId?: string; mode: PersonalityScopeMode; customAddendum?: string }) => {
+    (_e, input?: { conversationId?: string; mode?: PersonalityScopeMode; customAddendum?: string } | null) => {
       const mode: PersonalityScopeMode =
         input?.mode === 'chat-only' || input?.mode === 'off' ? input.mode : 'global'
       if (input?.conversationId) {
@@ -221,12 +221,12 @@ export function registerPersonalityService(api: ProMainApi): void {
     'pro:personality:observe',
     (
       _e,
-      signal: {
+      signal?: {
         conversationId?: string
         text?: string
         mode?: string
         verbosity?: 'concise' | 'detailed'
-      }
+      } | null
     ) => {
       const convId = signal?.conversationId
       const scope = getScope(convId)
@@ -278,13 +278,13 @@ export function registerPersonalityService(api: ProMainApi): void {
     'pro:personality:add-trait',
     (
       _e,
-      input: {
+      input?: {
         category?: LearnedTrait['category']
         label: string
         value: string
         pinned?: boolean
         conversationId?: string
-      }
+      } | null
     ) => {
       const scope = getScope(input?.conversationId)
       upsertTrait({

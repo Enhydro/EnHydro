@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import { DownloadSimple, Microphone, Stop, Trash } from '@phosphor-icons/react'
 import type { ProViewContext } from '@offgrid/core/renderer/src/bootstrap/proView'
@@ -40,9 +41,9 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
   const load = useCallback(async (): Promise<void> => {
     try {
       const [list, auto, info] = await Promise.all([
-        window.api.meetingList?.().catch(() => []),
-        window.api.meetingGetAutostop?.().catch(() => true),
-        window.api.getTranscriptionInfo?.().catch(() => null)
+        availableDesktopApi().meetingList?.().catch(() => []),
+        availableDesktopApi().meetingGetAutostop?.().catch(() => true),
+        availableDesktopApi().getTranscriptionInfo?.().catch(() => null)
       ])
       setMeetings(Array.isArray(list) ? (list as MeetingRow[]) : [])
       if (typeof auto === 'boolean') setAutostop(auto)
@@ -82,7 +83,7 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
               variant="secondary"
               size="sm"
               onClick={async () => {
-                await (rec.stop ? rec.stop() : window.api.meetingStop?.())
+                await (rec.stop ? rec.stop() : availableDesktopApi().meetingStop?.())
                 await load()
               }}
             >
@@ -93,7 +94,7 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
             <Button
               size="sm"
               onClick={async () => {
-                await (rec?.start ? rec.start('meeting') : window.api.meetingStart?.('meeting'))
+                await (rec?.start ? rec.start('meeting') : availableDesktopApi().meetingStart?.('meeting'))
                 await load()
               }}
             >
@@ -113,7 +114,7 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
             id="meeting-stt-model"
             value={sttInfo?.selectedId ?? ''}
             onChange={async (e) => {
-              await window.api.setActiveModalModel?.('transcription', e.target.value || null)
+              await availableDesktopApi().setActiveModalModel?.('transcription', e.target.value || null)
               await load()
             }}
             className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1 text-xs text-neutral-100"
@@ -135,7 +136,7 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
             checked={autostop}
             onChange={async (e) => {
               setAutostop(e.target.checked)
-              await window.api.meetingSetAutostop?.(e.target.checked)
+              await availableDesktopApi().meetingSetAutostop?.(e.target.checked)
             }}
           />
           Auto-stop when call ends
@@ -207,7 +208,7 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => void window.api.meetingExport?.(selected.id, 'transcript')}
+                    onClick={() => void availableDesktopApi().meetingExport?.(selected.id, 'transcript')}
                   >
                     <DownloadSimple className="h-4 w-4" />
                     Export
@@ -216,7 +217,7 @@ export function MeetingsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Elem
                     size="sm"
                     variant="secondary"
                     onClick={async () => {
-                      await window.api.meetingDelete?.(selected.id)
+                      await availableDesktopApi().meetingDelete?.(selected.id)
                       setSelectedId(null)
                       await load()
                     }}

@@ -1,3 +1,3 @@
-import type { FC } from 'react';
-export declare const LampContainer: FC<Record<string, any>>;
-export default LampContainer;
+import type { ComponentPropsWithoutRef, ReactElement } from 'react'
+export declare function LampContainer(props: ComponentPropsWithoutRef<'div'>): ReactElement
+export default LampContainer

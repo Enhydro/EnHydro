@@ -3,8 +3,8 @@
 module.exports = {
   resolve: {
     alias: {
-      '@offgrid/operator-ui/pdf.worker.min.mjs$': require.resolve(
-        '@offgrid/operator-ui/pdf.worker.min.mjs'
+      'pdfjs-dist/build/pdf.worker.min.mjs$': require.resolve(
+        'pdfjs-dist/build/pdf.worker.min.mjs'
       )
     }
   }

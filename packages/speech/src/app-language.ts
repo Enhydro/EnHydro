@@ -16,7 +16,7 @@ export function transcriptionLanguageFor(
   languages: readonly SpeechLanguage[],
   picked?: string | null,
 ): string {
-  const accepts = (code: string) => languages.some((language) => language.code === code);
+  const accepts = (code: string): boolean =>languages.some((language) => language.code === code);
   if (picked && accepts(picked)) return picked;
   const app = primary(appCode);
   if (accepts(app)) return app;

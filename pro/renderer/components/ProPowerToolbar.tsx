@@ -1,3 +1,4 @@
+import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
 import {
   Brain,
@@ -37,13 +38,7 @@ export function ProPowerToolbar({
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
-  const load = useCallback(async (): Promise<void> => {
-    const [intel, inc, pers, gpu] = await Promise.all([
-      window.api.proInvoke?.('pro:intelligence:get').catch(() => null),
-      window.api.proInvoke?.('pro:chat:incognito:get').catch(() => null),
-      window.api.proInvoke?.('pro:personality:get', conversationId).catch(() => null),
-      window.api.gpuInfo?.().catch(() => null)
-    ])
+  const apply = useCallback(([intel, inc, pers, gpu]: unknown[]): void => {
     if (intel && typeof intel === 'object') {
       const i = intel as { profile?: ProfileId; reasoningDepth?: 'off' | 'quick' | 'deep' }
       if (i.profile) setProfile(i.profile)
@@ -63,11 +58,22 @@ export function ProPowerToolbar({
         setGpuSummary(`${cards.length} GPU${cards.length > 1 ? 's' : ''} · ${gb} GB VRAM`)
       }
     }
-  }, [conversationId])
+  }, [])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    let current = true
+    void Promise.all([
+      window.api.proInvoke?.('pro:intelligence:get').catch(() => null),
+      window.api.proInvoke?.('pro:chat:incognito:get').catch(() => null),
+      window.api.proInvoke?.('pro:personality:get', conversationId).catch(() => null),
+      availableDesktopApi().gpuInfo?.().catch(() => null)
+    ]).then((results) => {
+      if (current) apply(results)
+    })
+    return () => {
+      current = false
+    }
+  }, [conversationId, apply])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {

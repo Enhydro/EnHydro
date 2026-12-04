@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-executorch-tts-'))
 const dataDir = path.join(root, 'data')
@@ -47,8 +48,7 @@ afterAll(() => {
 
 describe('ExecuTorch TTS asset integration', () => {
   it('downloads an uncached voice once, then speaks the exact reply from its cache', async () => {
-    fs.mkdirSync(path.dirname(executable), { recursive: true })
-    fs.writeFileSync(
+    writeExecutableFixture(
       executable,
       `#!/usr/bin/env node
 const fs = require('node:fs')
@@ -58,12 +58,11 @@ let input = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', chunk => { input += chunk })
 process.stdin.on('end', () => {
-  fs.writeFileSync('${inputRecord}', input)
-  fs.writeFileSync('${voiceRecord}', value('--voice'))
+  fs.writeFileSync(${JSON.stringify(inputRecord)}, input)
+  fs.writeFileSync(${JSON.stringify(voiceRecord)}, value('--voice'))
   fs.writeFileSync(value('--output'), Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60, 1)]))
 })
-`,
-      { mode: 0o755 }
+`
     )
 
     const requestedUrls: string[] = []

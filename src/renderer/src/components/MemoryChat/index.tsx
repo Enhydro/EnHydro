@@ -1778,8 +1778,8 @@ export function MemoryChat({
           const convId = openTarget.conversationId
           setActiveConversationId(convId)
           setOpenTabs((t) => (t.includes(convId) ? t : [...t, convId]))
-          const conv = await window.api.getRagConversation(convId)
-          setActiveProjectId((conv as { project_id?: string | null }).project_id ?? null)
+          const conv = await window.api.getRagConversation?.(convId)
+          setActiveProjectId(conv?.project_id ?? null)
           const nextMessages = await loadLatestConversationMessages(convId)
           if (nextMessages) replaceDurableMessages(convId, nextMessages)
           if (openTarget.approvalId) {

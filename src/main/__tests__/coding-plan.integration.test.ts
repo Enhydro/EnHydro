@@ -6,7 +6,7 @@ import { changePlan } from '../../../pro/main/power/coding-service'
 
 const roots: string[] = []
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
-function fixture() {
+function fixture(): Parameters<typeof changePlan>[0] {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'coding-plan-'))
   roots.push(workspace)
   fs.writeFileSync(path.join(workspace, 'a.txt'), 'old')
@@ -31,7 +31,7 @@ it('restores earlier files when a later write fails', () => {
   const write = fs.writeFileSync.bind(fs)
   vi.spyOn(fs, 'writeFileSync').mockImplementation((file, ...args) => {
     if (String(file).endsWith('b.txt')) throw new Error('synthetic write failure')
-    return (write as (...args: any[]) => void)(file, ...args)
+    return Reflect.apply(write, fs, [file, ...args])
   })
   expect(changePlan(plan, true).ok).toBe(false)
   expect(fs.readFileSync(path.join(plan.workspace, 'a.txt'), 'utf8')).toBe('old')

@@ -110,6 +110,8 @@ export default defineConfig(
   {
     ignores: [
       '**/node_modules/**',
+      // Machine-written data (the guide's knowledge base and vectors, several MB).
+      'packages/*/src/**/*.generated.ts',
       '**/dist/**',
       '**/out/**',
       'build/image-macos/**',

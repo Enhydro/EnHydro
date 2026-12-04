@@ -2,9 +2,15 @@
   "name": "@offgrid/operator-ui",
   "version": "0.0.0-local-recreation",
   "private": true,
-  "description": "Incomplete, isolated compatibility foundation for local core-build investigation; not a parity replacement.",
+  "description": "Local, from-scratch implementation of the parts of @offgrid/operator-ui that this app imports.",
   "type": "module",
   "peerDependencies": {
+    "@codemirror/state": "^6.7.0",
+    "@codemirror/view": "^6.43.0",
+    "@tanstack/react-virtual": "^3.14.0",
+    "motion": "^12.43.0",
+    "pdfjs-dist": "4.8.69",
+    "prop-types": "^15.8.1",
     "radix-ui": "^1.6.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -256,7 +262,6 @@
       "types": "./src/operator/workflows/voice-capture.d.ts",
       "import": "./src/operator/workflows/voice-capture.js"
     },
-    "./pdf.worker.min.mjs": "./src/pdf.worker.min.mjs",
     "./alive.css": "./src/alive.css",
     "./alive-semantic.css": "./src/alive-semantic.css",
     "./ogad/ui/animated-modal": {
@@ -333,5 +338,9 @@
   },
   "devDependencies": {
     "typescript": "^5.9.3"
+  },
+  "scripts": {
+    "inventory": "node inventory.mjs",
+    "test": "vitest run --root . --config vitest.config.mjs"
   }
 }

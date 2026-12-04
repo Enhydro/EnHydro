@@ -50,7 +50,7 @@ describe('<PresetSetup/> connector recommendation', () => {
 
     expect(await screen.findByText('Connect Gmail for direct access')).toBeTruthy()
     expect(
-      screen.getByText('You can continue without it. Off Grid AI will use Computer Use instead.')
+      screen.getByText('You can continue without it. EnHydro will use Computer Use instead.')
     ).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Connect' }))
     expect(onOpenConnectors).toHaveBeenCalledOnce()

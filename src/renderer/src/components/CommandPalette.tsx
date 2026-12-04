@@ -153,7 +153,7 @@ export function CommandPalette({
   const itemIds = groups.flatMap((group) => group.items)
   const activeId = highlighted && itemIds.includes(highlighted) ? highlighted : itemIds[0]
   const optionId = (id: string): string => `${listId}-${encodeURIComponent(id)}`
-  const itemProps = (id: string) => ({
+  const itemProps = (id: string): { id: string; 'aria-selected': boolean } => ({
     id: optionId(id),
     'aria-selected': id === activeId
   })

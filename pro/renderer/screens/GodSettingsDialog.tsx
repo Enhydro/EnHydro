@@ -365,7 +365,7 @@ function GodRoutines({ onRun }: { onRun: (prompt: string) => void }): React.JSX.
                   aria-label={`Run ${routine.name}`}
                   onClick={() => {
                     void change(async () => {
-                      const result = await invokeGod<{ ok: boolean; routine?: GodRoutine }>(
+                      const result = await invokeGod<{ ok: boolean; routine?: GodRoutine } | null | undefined>(
                         'god:routines:run',
                         routine.id
                       )

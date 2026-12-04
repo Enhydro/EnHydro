@@ -139,7 +139,7 @@ export function SettingsSelect<T extends string>({
           }
         </SelectValue>
       </SelectTrigger>
-      <SelectPopup portalProps={popupPortalProps}>
+      <SelectPopup portalProps={popupPortalProps} alignItemWithTrigger={false}>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
             <span>

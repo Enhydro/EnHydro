@@ -306,7 +306,7 @@ export function registerCodingService(api: ProMainApi): void {
   // Multi-file atomic edit plan: preview / apply-all / revert-all
   api.registerIpcHandler(
     'pro:coding:plan-edits',
-    (_e, edits: Array<{ relPath: string; proposed: string }>) => {
+    (_e, edits?: Array<{ relPath: string; proposed: string } | null> | null) => {
       const root = getWorkspace()
       if (!root) return { ok: false, error: 'Bind a workspace folder first.' }
       const ops: EditOperation[] = []

@@ -1208,8 +1208,9 @@ function AppContent(): React.JSX.Element {
   // One way in to a screen, used by the sidebar and by the command palette: switching screens also
   // drops whatever row was selected in the old one, so a stale detail pane never rides along.
   const goToView = (view: ViewMode, subroute: string | null = null): void => {
-    // Release the hover-opened rail after choosing a destination.
-    setSidebarHovered(false)
+    // Keep the hover-opened rail open until the pointer or focus actually leaves it. Clearing
+    // the hover here collapsed the sidebar on every nav click and the pointer immediately
+    // re-expanded it, which read as the rail flickering shut and back open.
     navigateTo(view, () => {
       setNavigationSubroute(isInternalTabView(view) ? subroute : null)
       setSettingsSection(view === 'settings' ? subroute : null)
@@ -1306,7 +1307,6 @@ function AppContent(): React.JSX.Element {
         ]}
         onGoTo={(view, subroute) => {
           goToView(view as ViewMode, subroute)
-          setSidebarHovered(false)
         }}
       />
       {/* Recording indicator — auto-records detected meetings; always visible. */}

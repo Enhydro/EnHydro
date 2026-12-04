@@ -1,1 +1,11 @@
-import type { ComponentProps } from 'react'; export declare const Menu: typeof import('@base-ui/react/menu').Menu.Root; export declare const MenuTrigger: typeof import('@base-ui/react/menu').Menu.Trigger; export declare function MenuItem(props: ComponentProps<'div'> & {variant?:string}): React.ReactElement; export declare function MenuPopup(props: ComponentProps<'div'> & {align?:'start'|'center'|'end';side?:string}): React.ReactElement;
+import type { Menu as Base } from '@base-ui/react/menu'
+import type { ComponentProps, ReactElement } from 'react'
+export declare const Menu: typeof Base.Root
+export declare const MenuTrigger: typeof Base.Trigger
+export declare function MenuItem(
+  props: ComponentProps<typeof Base.Item> & { variant?: 'default' | 'destructive' }
+): ReactElement
+type Placement = Pick<ComponentProps<typeof Base.Positioner>, 'align' | 'side' | 'sideOffset'>
+export declare function MenuPopup(
+  props: ComponentProps<typeof Base.Popup> & Placement
+): ReactElement

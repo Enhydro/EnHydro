@@ -195,12 +195,12 @@ export class UseEngine {
       { risk: record.risk, retryable: decision.retryable, autoRunnable },
       snapshot
     )
-    const send = (type: ActionMachineEvent['type']) => actor.send({ type })
+    const send = (type: ActionMachineEvent['type']): void => actor.send({ type })
     const rail = record.rail ?? handler.rail
     /** The last completed execution's executor verdict - fuzzy verify uses it. */
     let lastExecOk: boolean | undefined
 
-    const checkpoint = async () => {
+    const checkpoint = async (): Promise<void> => {
       record = { ...record, state: actor.getSnapshot().value as ActionRecord['state'], updatedAt: this.now() }
       await this.queue.update(message.id, JSON.stringify({ record, snapshot: actor.getPersistedSnapshot() }))
     }

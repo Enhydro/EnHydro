@@ -461,7 +461,7 @@ function gridSize(
   let width = aspect >= 1 ? short * aspect : short;
   let height = aspect >= 1 ? short : short / aspect;
   const scale = Math.min(1, limits.widthMax / width, limits.heightMax / height);
-  const snap = (value: number, min: number) =>
+  const snap = (value: number, min: number): number =>
     Math.max(min, Math.floor((value * scale) / limits.sizeStep) * limits.sizeStep);
   width = snap(width, 256);
   height = snap(height, 192);
@@ -515,7 +515,7 @@ function snapToGrid(
   limits: NonNullable<VideoModelInfo["limits"]>,
   request: ResolvedVideoRequest,
 ): SnappedVideo {
-  const fit = (value: number, max: number, min: number) =>
+  const fit = (value: number, max: number, min: number): number =>
     Math.max(min, Math.floor(Math.min(value, max) / limits.size_step) * limits.size_step);
   const width = fit(request.width, limits.width_max, 256);
   const height = fit(request.height, limits.height_max, 192);
@@ -769,7 +769,7 @@ export function videoApiProgress(job: Pick<VideoApiJob, "status" | "stage" | "pr
 }
 
 export function videoApiObject(job: VideoApiJob): VideoApiObject {
-  const seconds = (at: number) => Math.floor(at / 1000);
+  const seconds = (at: number): number =>Math.floor(at / 1000);
   const result = job.status === "completed" ? (job.result ?? null) : null;
   const shape = result ?? job.request;
   return {

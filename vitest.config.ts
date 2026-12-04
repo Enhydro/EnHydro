@@ -5,14 +5,11 @@ import { createVitestProjects } from './src/main/__tests__/vitest-projects'
 import { assetPathPlugin } from './scripts/config/vitest-asset-plugin'
 import { DurationSequencer } from './scripts/config/vitest-duration-sequencer'
 
-// The pro/ submodule is present in the working tree when you have access, absent
-// otherwise (and in a fork CI without the cross-repo token). Only enforce the
-// pro-specific threshold group when pro is actually checked out, so a core-only
-// run measures + gates core alone instead of erroring on an empty pro/** glob.
-const hasPro = existsSync(resolve(__dirname, 'pro/tsconfig.json'))
-// CI and the pre-push hook merge this report with the DB and optional e2e reports, then
-// gate only the lines this branch adds. The fast suite is one input to that aggregate,
-// so applying the whole-tree floor here would stop before the complementary reports run.
+// Use the actual Pro entry points. The root project owns their TypeScript configuration.
+const hasPro =
+  existsSync(resolve(__dirname, 'pro/main/index.ts')) &&
+  existsSync(resolve(__dirname, 'pro/renderer/index.ts'))
+// The fast suite is one input to CI's aggregate new-code coverage report.
 const usesAggregateCoverageGate = process.env.OFFGRID_AGGREGATE_COVERAGE === '1'
 // The pro test globs are gated the same way the pro thresholds already are:
 // a core-only checkout can carry stray pro/ files (this repo tracks a handful

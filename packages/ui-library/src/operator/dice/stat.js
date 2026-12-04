@@ -1,4 +1,5 @@
-import { createElement as h } from 'react'
-export function Stat({ children, className = '', ...rest }) { return h('div', { className, ...rest }, children) }
-export function StatLabel({ children, className = '', ...rest }) { return h('div', { className: `text-xs text-neutral-500 ${className}`.trim(), ...rest }, children) }
-export function StatValue({ children, className = '', ...rest }) { return h('div', { className: `text-lg font-semibold ${className}`.trim(), ...rest }, children) }
+import { part } from '../../internal/part.js'
+
+export const Stat = part('div', 'stat', 'ogad-stat')
+export const StatLabel = part('div', 'stat-label', 'ogad-stat-label')
+export const StatValue = part('div', 'stat-value', 'ogad-stat-value')

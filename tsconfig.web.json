@@ -32,7 +32,7 @@
         "./src/*"
       ],
       "@offgrid/pro/renderer": [
-        "./pro/renderer/index.tsx"
+        "./pro/renderer/index.ts"
       ],
       "@offgrid/pro/*": [
         "./pro/*",

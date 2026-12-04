@@ -1,12 +1,13 @@
-import type { ButtonHTMLAttributes, ForwardRefExoticComponent, RefAttributes } from 'react';
-export declare function buttonVariants(opts?: Record<string, any>): string;
-export declare const Button: ForwardRefExoticComponent<
-  ButtonHTMLAttributes<HTMLButtonElement> & {
-    variant?: string;
-    size?: string;
-    loading?: boolean;
-    asChild?: boolean;
-    className?: string;
-    [key: string]: any;
-  } & RefAttributes<HTMLButtonElement>
->;
+import type { ReactElement } from 'react'
+import type {
+  ButtonProps as BaseProps,
+  ButtonSize,
+  ButtonVariant
+} from '../../operator/coss/button'
+export type ButtonProps = BaseProps & { asChild?: boolean }
+export declare function buttonVariants(options?: {
+  variant?: ButtonVariant
+  size?: ButtonSize
+  className?: string
+}): string
+export declare function Button(props: ButtonProps): ReactElement

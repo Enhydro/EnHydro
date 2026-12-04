@@ -16,7 +16,12 @@ type NewBoardRun = Pick<BoardRun, 'projectId' | 'conversationId' | 'goal' | 'age
 export interface BoardStore {
   createRun(run: NewBoardRun): BoardRun
   getRun(id: string): BoardRun | null
+  /** Newest first. */
+  listRuns(): BoardRun[]
   setOutcome(id: string, outcome: RunOutcome): void
+  markRunning(id: string): void
+  setAgentPaused(runId: string, agentId: string, paused: boolean): void
+  listPausedAgentIds(runId: string): string[]
   /** Runs left running by a closed app reopen paused. Returns how many. */
   pauseInterruptedRuns(): number
   appendMessage(message: NewBoardMessage): BoardMessage
@@ -76,6 +81,11 @@ const SCHEMA = `
     created_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS pro_board_messages_run ON pro_board_messages (run_id, seq);
+  CREATE TABLE IF NOT EXISTS pro_board_paused_agents (
+    run_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    PRIMARY KEY (run_id, agent_id)
+  );
 `
 
 function toRun(row: RunRow): BoardRun {
@@ -120,6 +130,30 @@ export function createBoardStore(api: Pick<ProMainApi, 'getDB' | 'runMigration'>
 
   return {
     getRun,
+    listRuns() {
+      const rows = db
+        .prepare('SELECT * FROM pro_board_runs ORDER BY started_at DESC, rowid DESC')
+        .all() as RunRow[]
+      return rows.map(toRun)
+    },
+    markRunning(id) {
+      db.prepare(
+        `UPDATE pro_board_runs SET state = 'running', pause_reason = NULL, ended_at = NULL
+         WHERE id = ?`
+      ).run(id)
+    },
+    setAgentPaused(runId, agentId, paused) {
+      const sql = paused
+        ? 'INSERT OR IGNORE INTO pro_board_paused_agents (run_id, agent_id) VALUES (?, ?)'
+        : 'DELETE FROM pro_board_paused_agents WHERE run_id = ? AND agent_id = ?'
+      db.prepare(sql).run(runId, agentId)
+    },
+    listPausedAgentIds(runId) {
+      const rows = db
+        .prepare('SELECT agent_id FROM pro_board_paused_agents WHERE run_id = ?')
+        .all(runId) as Array<{ agent_id: string }>
+      return rows.map((row) => row.agent_id)
+    },
     createRun(run) {
       const id = randomUUID()
       db.prepare(

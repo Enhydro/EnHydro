@@ -24,6 +24,10 @@ export interface BoardPorts {
   }): Promise<AgentReply>
   /** Read before every turn, so the user can pause an agent mid-run. */
   isAgentPaused(agentId: string): boolean
+  /** The board as saved now, so posts made while the loop runs are seen. */
+  listMessages?(): readonly BoardMessage[]
+  /** Holds an attempt until the model is free. The reply timeout starts once it is. */
+  admit?<T>(attempt: () => Promise<T>, signal: AbortSignal): Promise<T>
 }
 
 export interface BoardRunRequest {
@@ -63,7 +67,20 @@ export function mentionedAgentIds(text: string, agents: readonly BoardAgent[]): 
   return [...new Set(ids)]
 }
 
-/** A mention in the latest message wins; otherwise the next agent in order takes the turn. */
+/** Agents the user mentioned who have not yet had a turn that saw that post, oldest first. */
+function awaitedByUser(history: readonly BoardMessage[]): string[] {
+  const position = new Map(history.map((message, index) => [message.id, index]))
+  const sawPost = (turn: BoardMessage, post: number): boolean =>
+    turn.replyTo !== null && (position.get(turn.replyTo) ?? -1) >= post
+  return history.flatMap((message, post) => {
+    if (message.authorKind !== 'user') return []
+    return message.mentions.filter(
+      (id) => !history.slice(post + 1).some((turn) => turn.agentId === id && sawPost(turn, post))
+    )
+  })
+}
+
+/** The user's mentions come first, then the latest message's, then the next agent in order. */
 function nextSpeaker(
   agents: readonly BoardAgent[],
   history: readonly BoardMessage[],
@@ -71,9 +88,10 @@ function nextSpeaker(
 ): BoardAgent | null {
   const latest = history.at(-1)
   const available = (agent: BoardAgent): boolean => !isPaused(agent.id)
-  for (const id of latest?.mentions ?? []) {
+  const handedOver = (latest?.mentions ?? []).filter((id) => id !== latest?.agentId)
+  for (const id of [...awaitedByUser(history), ...handedOver]) {
     const mentioned = agents.find((agent) => agent.id === id)
-    if (mentioned && mentioned.id !== latest?.agentId && available(mentioned)) return mentioned
+    if (mentioned && available(mentioned)) return mentioned
   }
   const lastAgentId = history.findLast((message) => message.agentId !== null)?.agentId
   const start = agents.findIndex((agent) => agent.id === lastAgentId) + 1
@@ -81,19 +99,44 @@ function nextSpeaker(
   return rotation.find(available) ?? null
 }
 
+const lastUserIndex = (history: readonly BoardMessage[]): number =>
+  history.findLastIndex((message) => message.authorKind === 'user')
+
+/** Whether the agent already said this since the user last posted. */
 function isRepeat(history: readonly BoardMessage[], agentId: string, text: string): boolean {
   const normalize = (value: string): string => value.trim().toLowerCase().replace(/\s+/g, ' ')
-  return history.some(
-    (message) =>
-      message.authorKind === 'agent' &&
-      message.agentId === agentId &&
-      normalize(message.text) === normalize(text)
-  )
+  return history
+    .slice(lastUserIndex(history) + 1)
+    .some(
+      (message) =>
+        message.authorKind === 'agent' &&
+        message.agentId === agentId &&
+        normalize(message.text) === normalize(text)
+    )
 }
 
-function consecutiveAgentTurns(history: readonly BoardMessage[]): number {
-  const lastUser = history.findLastIndex((message) => message.authorKind === 'user')
-  return history.slice(lastUser + 1).filter((message) => message.agentId !== null).length
+/** The limit that keeps another agent turn from starting, if one is reached. */
+export function reachedLimit(
+  history: readonly BoardMessage[],
+  limits: RunLimits
+): 'turn-limit' | 'needs-user' | null {
+  const agentTurns = (messages: readonly BoardMessage[]): number =>
+    messages.filter((message) => message.agentId !== null).length
+  if (agentTurns(history) >= limits.maxTurns) return 'turn-limit'
+  const sinceUser = history.slice(lastUserIndex(history) + 1)
+  return agentTurns(sinceUser) >= limits.maxAgentRepliesBeforeUser ? 'needs-user' : null
+}
+
+/** `work`, rejected as soon as `signal` aborts, even if `work` ignores the signal. */
+function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = (): void => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    work
+      .then((value) => (signal.aborted ? abort() : resolve(value)), reject)
+      .finally(() => signal.removeEventListener('abort', abort))
+    if (signal.aborted) abort()
+  })
 }
 
 async function replyWithRetry(
@@ -101,11 +144,16 @@ async function replyWithRetry(
   agent: BoardAgent,
   history: readonly BoardMessage[]
 ): Promise<AgentReply | { failure: string }> {
+  const generate = async (): Promise<AgentReply> => {
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.replyTimeoutMs)])
+    const reply = await unlessAborted(request.ports.generate({ agent, history, signal }), signal)
+    if (!reply.text.trim()) throw new Error('The model returned an empty reply.')
+    return reply
+  }
   let failure = ''
   for (let attempt = 0; attempt < ATTEMPTS_PER_TURN; attempt += 1) {
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.replyTimeoutMs)])
     try {
-      return await request.ports.generate({ agent, history, signal })
+      return await (request.ports.admit?.(generate, request.signal) ?? generate())
     } catch (error) {
       if (request.signal.aborted) break
       failure = error instanceof Error ? error.message : String(error)
@@ -122,15 +170,13 @@ const stopRequested = (signal: AbortSignal): boolean => signal.aborted
 export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
   const { runId, agents, limits, ports, signal } = request
   assertValidAgents(agents, limits)
-  const history = [...request.history]
+  const appended = [...request.history]
+  const board = (): readonly BoardMessage[] => ports.listMessages?.() ?? appended
 
   while (!stopRequested(signal)) {
-    if (history.filter((message) => message.agentId !== null).length >= limits.maxTurns) {
-      return { state: 'paused', reason: 'turn-limit' }
-    }
-    if (consecutiveAgentTurns(history) >= limits.maxAgentRepliesBeforeUser) {
-      return { state: 'paused', reason: 'needs-user' }
-    }
+    const history = [...board()]
+    const limit = reachedLimit(history, limits)
+    if (limit) return { state: 'paused', reason: limit }
     const agent = nextSpeaker(agents, history, (id) => ports.isAgentPaused(id))
     if (!agent) return { state: 'paused', reason: 'no-agent-available' }
 
@@ -140,7 +186,11 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
 
     const failed = 'failure' in reply
     const repeated = !failed && isRepeat(history, agent.id, reply.text)
-    history.push(
+    // A post made during this reply still gets answered, so it outranks the repetition pause.
+    const userPosted = board()
+      .slice(history.length)
+      .some((message) => message.authorKind === 'user')
+    appended.push(
       ports.append({
         runId,
         authorKind: failed ? 'system' : 'agent',
@@ -152,7 +202,7 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
         tokens: failed ? null : reply.tokens
       })
     )
-    if (repeated) return { state: 'paused', reason: 'repetition' }
+    if (repeated && !userPosted) return { state: 'paused', reason: 'repetition' }
   }
   return { state: 'stopped' }
 }

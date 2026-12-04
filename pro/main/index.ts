@@ -17,6 +17,7 @@ import { registerCodingService } from './power/coding-service'
 import { registerKnowledgeWorkflowsService } from './power/knowledge-workflows-service'
 import { registerPersonalityService } from './personality/personality-service'
 import { registerSkillDrafts } from './power/skill-drafts'
+import { registerBoardService } from './board/board-service'
 
 export { registerEntitlementProvider }
 
@@ -44,4 +45,5 @@ export function activateMain(api: ProMainApi): void {
   registerKnowledgeWorkflowsService(api)
   registerPersonalityService(api)
   registerSkillDrafts(api)
+  registerBoardService(api)
 }

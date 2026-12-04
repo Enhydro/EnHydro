@@ -25,7 +25,7 @@ import { projectDocumentsMode, type ProjectDocumentsMode } from './documents/pro
 import { buildContentParts } from './llm/chat-payload'
 import { readImages } from './llm/read-images'
 import { stripTags, htmlToText } from './tools-parsers'
-import { evaluateArithmetic } from './calculator'
+import { evaluateExpression } from './calculator'
 import type { SearchKind, SearchResult } from '../shared/search-contract'
 import { selectToolExtensions } from './tools/extension-select'
 import { isTaskAction } from './tools/nativeActionToolExtension-logic'
@@ -75,6 +75,7 @@ import {
   type ToolOrigin
 } from './tools/tool-origin'
 import { selectChatToolSchemas } from './tools/chat-tool-selection'
+import { directWebLookup } from './tools/direct-web-lookup'
 import { budgetTools } from './tools/tool-budget'
 import {
   claimsTaskLaunch,
@@ -416,18 +417,24 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'calculator',
-    description: 'Evaluate a basic arithmetic expression and return the numeric result.',
+    description:
+      'Calculate a maths or science expression exactly. Use it for any sum, percentage, power, root, logarithm, trigonometry, factorial, combination or statistic instead of working it out yourself.',
     parameters: {
       type: 'object',
-      properties: { expression: { type: 'string', description: 'e.g. "(3+4)*2/7"' } },
+      properties: {
+        expression: {
+          type: 'string',
+          description:
+            'Operators + - * / ^ % ! and parentheses. sqrt, root, exp, ln, log, sin, cos, tan and their inverses (radians; write 30 deg for degrees), nCr, nPr, gcd, mean, median, stdev, pi, e, speed_of_light and other constants. e.g. "sin(30 deg) + ln(100)"'
+        }
+      },
       required: ['expression']
     },
     run: (a) => {
-      const expr = String(a.expression ?? '')
       try {
-        return String(evaluateArithmetic(expr))
-      } catch {
-        return 'Error: only basic arithmetic is allowed.'
+        return String(evaluateExpression(String(a.expression ?? '')))
+      } catch (e) {
+        return `Error: ${(e as Error).message}.`
       }
     }
   },
@@ -838,16 +845,27 @@ export async function selectChatTools(
       : []
   const otherExtSchemas = extSchemas.filter((schema) => !assistantRequiredTools.includes(schema))
   const rawTools = [...assistantRequiredTools, ...builtins, ...otherExtSchemas]
+  const directName = query && opts.origin !== 'bridge' ? directWebLookup(query)?.name : undefined
+  const directSchema = directName
+    ? builtins.find(
+        (schema) => (schema as { function?: { name?: unknown } }).function?.name === directName
+      )
+    : undefined
   const {
     tools: relevantTools,
     protectedToolCount,
     droppedCount
-  } = await selectChatToolSchemas(query, rawTools, assistantRequiredTools, {
-    ...opts,
-    imageAvailable,
-    history,
-    contextSize: await llm.contextWindow()
-  })
+  } = await selectChatToolSchemas(
+    query,
+    rawTools,
+    [...assistantRequiredTools, ...(directSchema ? [directSchema] : [])],
+    {
+      ...opts,
+      imageAvailable,
+      history,
+      contextSize: await llm.contextWindow()
+    }
+  )
   const relevantNames = new Set(
     relevantTools.flatMap((schema) => {
       const name = (schema as { function?: { name?: unknown } }).function?.name
@@ -1056,12 +1074,15 @@ export async function toolChat(
   const projectKnowledgeMode = opts.projectId
     ? projectDocumentsMode(getSetting<unknown>('knowledgeBaseRetrieval', null))
     : undefined
+  const offeredNames = new Set(
+    tools.map((schema) => (schema as { function?: { name?: unknown } }).function?.name)
+  )
   // The system prompt in order, each addition named by its source so the request log can show
   // where the prompt goes. The text sent is the parts joined as they are.
   const systemParts: [source: string, text: string][] = [
     [
       'base',
-      'You are Off Grid AI, a private on-device assistant. Answer general questions using your knowledge. Use the provided tools when they help answer precisely. Before calling web_use, use the full conversation and ask the user one concise set of questions only when a material fact is missing. Answer questions directly. Call web_use only when the user asks you to do something on a website. Keep answers concise.'
+      'You are Off Grid AI, a private on-device assistant. Answer general questions using your knowledge. Use the provided tools when they help answer precisely. Answer questions directly and concisely.'
     ],
     [
       'memory',
@@ -1072,10 +1093,26 @@ export async function toolChat(
     ['projectKnowledge', opts.projectId ? projectKnowledgeHint(projectKnowledgeMode) : ''],
     ['projectInstructions', projectPrompt ? `\n\nProject instructions:\n${projectPrompt}` : ''],
     [
+      'webReading',
+      [
+        offeredNames.has('web_search')
+          ? ' Use web_search for current information such as weather, news, or prices.'
+          : '',
+        offeredNames.has('read_url')
+          ? ' Use read_url to read or summarize a specific web page.'
+          : ''
+      ].join('')
+    ],
+    [
       'acting',
-      opts.assistantOnly
-        ? ' web_use and computer_use are available when the user asks you to do something on a website or in a desktop app.'
-        : ''
+      [
+        offeredNames.has('web_use')
+          ? ' Call web_use only when the user asks you to do something on a website. Use the full conversation and ask one concise set of questions only when a material fact is missing.'
+          : '',
+        offeredNames.has('computer_use')
+          ? ' Use computer_use when the user asks you to do something in a desktop app.'
+          : ''
+      ].join('')
     ],
     ...hints.map((hint, index): [string, string] => [hintSources[index] ?? 'tools', ` ${hint}`]),
     [
@@ -1086,7 +1123,7 @@ export async function toolChat(
     ],
     [
       'pairedTab',
-      opts.startTab
+      opts.startTab && offeredNames.has('web_use')
         ? '\nThis request comes from a paired browser tab. Use web_use for requested work on that website, including opening notifications. It will use that tab and its current login. Prefer visible page controls; do not invent URL paths or supply a guessed starting URL.'
         : ''
     ],
@@ -1377,6 +1414,8 @@ export async function toolChat(
   const answerFrom = (content: string): string => {
     return stripChatControlTokens(stripQwenToolCallMarkup(content))
   }
+  const directLookup =
+    opts.origin !== 'bridge' && !opts.startTab ? directWebLookup(query) : undefined
   let round = 0
   // Every call this response made or declined, in order, for repeat detection.
   const callRecords: ToolCallRecord[] = []
@@ -1422,13 +1461,28 @@ export async function toolChat(
     // Stream this round: reasoning + any answer text flow through onDelta live; tool_calls
     // are accumulated and returned. Tool-calling rounds can also contain visible prose;
     // keep it in the returned answer as well as the live stream.
+    const preselectedLookup =
+      round === 0 &&
+      directLookup &&
+      roundTools.some(
+        (tool) => (tool as { function?: { name?: unknown } }).function?.name === directLookup.name
+      )
+        ? {
+            content: '',
+            toolCalls: [{ id: 'call_direct_web_lookup', ...directLookup }],
+            reasoningDetails: undefined,
+            finishReason: null,
+            metrics: undefined
+          }
+        : undefined
     const {
       content,
       toolCalls: calls,
       reasoningDetails,
       finishReason,
       metrics
-    } = await withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
+    } = preselectedLookup ??
+    (await withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
       llm.streamChat(messages, onDelta, {
         tools: roundTools,
         toolChoice: roundTools.length ? 'auto' : undefined,
@@ -1461,7 +1515,7 @@ export async function toolChat(
               }
             : undefined
       })
-    )
+    ))
 
     // Stop pressed during the round: streamCompletion resolves with the partial
     // tool_calls it assembled (it doesn't reject on abort), so we MUST NOT execute

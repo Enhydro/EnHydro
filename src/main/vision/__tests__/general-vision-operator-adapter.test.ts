@@ -54,6 +54,7 @@ import {
 } from '../vision-policy-runner'
 import { VisionGuard } from '../vision-guard'
 import { runVisionTaskGraph } from '../vision-task-graph'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const model = {
   id: 'unsloth/gemma-4-E4B-it-GGUF',
@@ -128,10 +129,11 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  llm.stop()
+  // Wait for the engine to exit: a bare stop() lets its exit log land after the worker closes.
+  await llm.unload()
   await brain.close()
   for (const { pid } of engine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
-  fs.rmSync(PROFILE, { recursive: true, force: true })
+  await removeProfile(PROFILE)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR

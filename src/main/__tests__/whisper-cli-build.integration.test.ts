@@ -3,17 +3,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
+import { isExecutable, posixScriptEnv, posixShell, runScript } from './harness/posix-shell'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..')
 const BUILD_SCRIPT = path.join(REPO_ROOT, 'scripts', 'build-whisper-cli.sh')
 const tempRoots: string[] = []
 
 type FixtureMode =
-  | 'healthy'
-  | 'foreign-homebrew'
-  | 'missing-rpath'
-  | 'newer-minos'
-  | 'non-real-rpath'
+  'healthy' | 'foreign-homebrew' | 'missing-rpath' | 'newer-minos' | 'non-real-rpath'
+
+const slashed = (text: string): string => text.replace(/\\/g, '/')
 
 function writeExecutable(file: string, source: string): void {
   fs.writeFileSync(file, source, { mode: 0o755 })
@@ -125,11 +124,10 @@ printf '    /usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current ver
 `
   )
 
-  const result = spawnSync('bash', [BUILD_SCRIPT], {
+  const result = spawnSync(posixShell('bash'), [BUILD_SCRIPT], {
     cwd: REPO_ROOT,
     env: {
-      ...process.env,
-      PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
+      ...posixScriptEnv(fakeBin),
       MACOS_DEPLOYMENT_TARGET: '13.0',
       OFFGRID_BUILD_ROOT: sandbox,
       WHISPER_REF: 'fixture-ref'
@@ -163,16 +161,17 @@ describe('pinned Whisper CLI build and staging', () => {
     expect(cmake).toContain('--target whisper-cli')
     expect(result.stdout).toContain('built whisper-cli minos=13.0 (want <= 13.0)')
     expect(result.stdout).toContain('@loader_path only, no foreign deps, all @rpath libs present')
-    expect(fs.statSync(path.join(destination, 'whisper-cli')).mode & 0o111).not.toBe(0)
+    expect(isExecutable(path.join(destination, 'whisper-cli'))).toBe(true)
     for (const name of ['libwhisper.1.dylib', 'libggml.0.dylib', 'libggml-base.0.dylib']) {
       const stat = fs.lstatSync(path.join(destination, name))
       expect(stat.isFile(), name).toBe(true)
       expect(stat.isSymbolicLink(), name).toBe(false)
     }
     expect(audited).toEqual(expect.arrayContaining(staged))
-    const rpathEdits = fs.readFileSync(result.rpathEditLog, 'utf8')
+    // The script joins staged names onto its folder with `/` on every host.
+    const rpathEdits = slashed(fs.readFileSync(result.rpathEditLog, 'utf8'))
     for (const name of staged) {
-      const file = path.join(destination, name)
+      const file = slashed(path.join(destination, name))
       expect(rpathEdits).toContain(`-delete_rpath /var/folders/fixture/T/build/bin ${file}`)
       expect(rpathEdits).toContain(`-add_rpath @loader_path ${file}`)
     }
@@ -215,7 +214,7 @@ describe('pinned Whisper CLI build and staging', () => {
     const result = runBuild('healthy')
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0)
     const executable = path.join(result.sandbox, 'resources', 'bin', 'whisper', 'whisper-cli')
-    const help = spawnSync(executable, ['--help'], { encoding: 'utf8' })
+    const help = runScript(executable, ['--help'])
     expect(help.status, help.stderr).toBe(0)
     expect(help.stdout).toContain('usage: whisper-cli')
   })

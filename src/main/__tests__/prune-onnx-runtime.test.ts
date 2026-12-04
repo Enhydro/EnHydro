@@ -13,7 +13,12 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
 })
 
-function context(root: string): { appOutDir: string; electronPlatformName: string; arch: number; packager: { appInfo: { productFilename: string; }; }; } {
+function context(root: string): {
+  appOutDir: string
+  electronPlatformName: string
+  arch: number
+  packager: { appInfo: { productFilename: string } }
+} {
   return {
     appOutDir: root,
     electronPlatformName: 'linux',
@@ -41,7 +46,7 @@ describe('packaged ONNX Runtime pruning', () => {
         electronPlatformName: 'darwin',
         packager: { appInfo: { productFilename: 'Off Grid AI Desktop' } }
       })
-    ).toBe('/build/mac-arm64/Off Grid AI Desktop.app/Contents/Resources')
+    ).toBe(path.normalize('/build/mac-arm64/Off Grid AI Desktop.app/Contents/Resources'))
   })
 
   it('keeps only the packaged platform and architecture', async () => {

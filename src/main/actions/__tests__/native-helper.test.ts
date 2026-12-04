@@ -5,6 +5,7 @@
  * non-zero-exit-with-stdout salvage, and the spawn failure - each of which
  * must degrade to a reported { ok: false }, never a throw into the loop.
  */
+import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const execFileMock = vi.hoisted(() => vi.fn())
@@ -18,6 +19,7 @@ vi.mock('fs', async (importOriginal) => {
 })
 
 let existingPaths = new Set<string>()
+const devHelper = path.join(process.cwd(), 'scripts', 'actions-helper', 'actions-helper')
 
 // promisify(execFile) consumes the callback-style mock; script it per-case.
 type ExecCallback = (error: Error | null, result: { stdout: string; stderr: string }) => void
@@ -54,7 +56,7 @@ describe('runNativeAction', () => {
 
   it('runs the first existing candidate and parses its response', async () => {
     const { runNativeAction } = await import('../native-helper')
-    existingPaths = new Set([`${process.cwd()}/scripts/actions-helper/actions-helper`])
+    existingPaths = new Set([devHelper])
     scriptExec(() => ({ stdout: '{"ok":true,"result":{"id":"r1"}}\n' }))
     const res = await runNativeAction({ command: 'reminders.create', args: { title: 'x' } })
     expect(res).toEqual({ ok: true, result: { id: 'r1' } })
@@ -62,7 +64,7 @@ describe('runNativeAction', () => {
 
   it('salvages the response a dying helper printed before its non-zero exit', async () => {
     const { runNativeAction } = await import('../native-helper')
-    existingPaths = new Set([`${process.cwd()}/scripts/actions-helper/actions-helper`])
+    existingPaths = new Set([devHelper])
     const error = Object.assign(new Error('exited 1'), {
       stdout: '{"ok":false,"error":"Reminders access denied"}\n'
     })
@@ -73,7 +75,7 @@ describe('runNativeAction', () => {
 
   it('a spawn failure with no output degrades to the error message', async () => {
     const { runNativeAction } = await import('../native-helper')
-    existingPaths = new Set([`${process.cwd()}/scripts/actions-helper/actions-helper`])
+    existingPaths = new Set([devHelper])
     scriptExec(() => ({ error: Object.assign(new Error('spawn EPERM'), { stdout: '' }) }))
     const res = await runNativeAction({ command: 'reminders.list', args: {} })
     expect(res).toEqual({ ok: false, error: 'spawn EPERM' })

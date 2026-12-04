@@ -14,7 +14,15 @@ const newRun = {
   conversationId: null,
   goal: 'Compare two designs',
   agents: [
-    { id: 'a', name: 'scout', model: null, role: 'scout', instructions: 'Look.', tools: [] }
+    {
+      id: 'a',
+      name: 'scout',
+      model: null,
+      role: 'scout',
+      instructions: 'Look.',
+      tools: [],
+      skills: []
+    }
   ],
   limits: DEFAULT_RUN_LIMITS
 }
@@ -41,6 +49,53 @@ describe('board store', () => {
 
     expect(store.getRun(run.id)).toEqual(run)
     expect(store.listMessages(run.id)).toEqual([first, second])
+  })
+
+  it('pins and unpins a message, leaving the others as they were', () => {
+    const store = openStore()
+    const run = store.createRun(newRun)
+    const base = { runId: run.id, model: null, replyTo: null, tokens: null, mentions: [] }
+    const first = store.appendMessage({ ...base, authorKind: 'user', agentId: null, text: 'One' })
+    const second = store.appendMessage({ ...base, authorKind: 'agent', agentId: 'a', text: 'Two' })
+    expect([first.pinned, second.pinned]).toEqual([false, false])
+
+    store.setPinned(second.id, true)
+    store.setPinned(second.id, true)
+    expect(store.listMessages(run.id)).toEqual([first, { ...second, pinned: true }])
+
+    store.setPinned(second.id, false)
+    expect(store.listMessages(run.id)).toEqual([first, second])
+  })
+
+  it('reads messages saved before pins existed as unpinned and keeps pins on reopen', () => {
+    const db = new Database(':memory:')
+    const api = { getDB: () => db, runMigration: (sql: string) => void db.exec(sql) }
+    const store = createBoardStore(api)
+    const run = store.createRun(newRun)
+    const message = store.appendMessage({
+      runId: run.id,
+      authorKind: 'user',
+      agentId: null,
+      model: null,
+      replyTo: null,
+      mentions: [],
+      text: 'Keep it local.',
+      tokens: null
+    })
+    db.exec('DROP TABLE pro_board_pins')
+
+    const upgraded = createBoardStore(api)
+    expect(upgraded.listMessages(run.id)).toEqual([message])
+    upgraded.setPinned(message.id, true)
+    expect(createBoardStore(api).listMessages(run.id)).toEqual([{ ...message, pinned: true }])
+  })
+
+  it('reads a run saved before skills existed with an empty skill list', () => {
+    const store = openStore()
+    const older = { id: 'a', name: 'scout', model: null, role: '', instructions: '' }
+    const run = store.createRun({ ...newRun, agents: [older as (typeof newRun.agents)[number]] })
+
+    expect(store.getRun(run.id)?.agents).toEqual([{ ...older, tools: [], skills: [] }])
   })
 
   it('reopens an interrupted run paused and leaves a stopped one stopped', () => {

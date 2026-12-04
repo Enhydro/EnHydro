@@ -27,7 +27,7 @@ function SkillMentionJourney(): React.ReactElement {
 describe('<MemoryChat/> clickable skill mentions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-      ; (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = () => { }
+    ;(Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = () => {}
   })
 
   afterEach(() => {
@@ -69,11 +69,11 @@ describe('<MemoryChat/> clickable skill mentions', () => {
       getSkill: vi.fn(async (name: string) =>
         name === 'proofread'
           ? {
-            name: 'proofread',
-            description: 'Make writing clearer',
-            instructions: 'Preserve the meaning.',
-            trigger: null
-          }
+              name: 'proofread',
+              description: 'Make writing clearer',
+              instructions: 'Preserve the meaning.',
+              trigger: null
+            }
           : null
       )
     })
@@ -93,7 +93,13 @@ describe('<MemoryChat/> clickable skill mentions', () => {
     expect(screen.queryByRole('button', { name: 'Open /usr skill' })).toBeNull()
   })
 
-  it('reloads a newly saved slash command in an already-open chat', async () => {
+  it.each([
+    ['/calculator-check 8 * 7', '8 * 7'],
+    [
+      'Please use the calculator check skill for 8 * 7',
+      'Please use the calculator check skill for 8 * 7'
+    ]
+  ])('loads a newly saved skill for %s in an already-open chat', async (input, request) => {
     const boundary = new ChatBoundary()
     let notify: () => void = () => {}
     Object.assign(boundary.api, {
@@ -108,17 +114,21 @@ describe('<MemoryChat/> clickable skill mentions', () => {
     })
     installBoundary(boundary)
     const user = userEvent.setup()
-    render(<TooltipProvider><MemoryChat /></TooltipProvider>)
+    render(
+      <TooltipProvider>
+        <MemoryChat />
+      </TooltipProvider>
+    )
     await waitFor(() => expect(boundary.api.listSkills).toHaveBeenCalled())
     boundary.api.listSkills.mockResolvedValue([
       { name: 'calculator-check', description: 'Verify arithmetic' }
     ])
     await act(async () => notify())
 
-    await send('/calculator-check 8 * 7', user)
+    await send(input, user)
     await waitFor(() => expect(boundary.toolQueries).toHaveLength(1))
     expect(boundary.toolQueries[0]?.query).toBe(
-      '# Skill: calculator-check\nUse the calculator to verify the result.\n\n8 * 7'
+      `# Skill: calculator-check\nUse the calculator to verify the result.\n\n${request}`
     )
     await act(async () => boundary.resolve(0, '56'))
   })

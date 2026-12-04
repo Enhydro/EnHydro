@@ -8,8 +8,17 @@ import { BrowserBookmarksStore } from '../browser/browser-bookmarks-store'
 import { BrowserOpenTabsStore } from '../browser/browser-open-tabs-store'
 
 const directories: string[] = []
+const connections: Database.Database[] = []
+
+/** A connection the test closes afterwards: Windows refuses to delete an open database. */
+function open(file: string): Database.Database {
+  const connection = new Database(file)
+  connections.push(connection)
+  return connection
+}
 
 afterEach(() => {
+  for (const connection of connections.splice(0)) connection.close()
   for (const directory of directories.splice(0))
     fs.rmSync(directory, { recursive: true, force: true })
 })
@@ -24,7 +33,7 @@ describe('browser history', () => {
   it('finds visits by any words in the title or address, newest first, after a restart', () => {
     const file = databaseFile()
     let now = 1_000
-    const db = new Database(file)
+    const db = open(file)
     const visits = new BrowserVisitsStore(db, () => now)
     visits.migrate()
     const docs = visits.record({ url: 'https://example.com/docs', title: '' })
@@ -36,7 +45,7 @@ describe('browser history', () => {
     visits.retitle(docs!, 'Example documentation')
     db.close()
 
-    const reopened = new BrowserVisitsStore(new Database(file), () => now)
+    const reopened = new BrowserVisitsStore(open(file), () => now)
     reopened.migrate()
     expect(reopened.search().map((visit) => visit.url)).toEqual([
       'https://shop.test/cart',
@@ -54,7 +63,7 @@ describe('browser history', () => {
 
   it('keeps a task trail the agent can read, and clears by time', () => {
     let now = 10_000
-    const visits = new BrowserVisitsStore(new Database(databaseFile()), () => now)
+    const visits = new BrowserVisitsStore(open(databaseFile()), () => now)
     visits.migrate()
     for (const url of ['https://a.test/', 'https://b.test/', 'https://a.test/']) {
       now += 1_000
@@ -77,7 +86,7 @@ describe('browser history', () => {
   })
 
   it('never records a page that is not on the web', () => {
-    const visits = new BrowserVisitsStore(new Database(databaseFile()))
+    const visits = new BrowserVisitsStore(open(databaseFile()))
     visits.migrate()
     expect(visits.record({ url: 'about:blank', title: '' })).toBeNull()
     expect(visits.record({ url: 'file:///etc/passwd', title: '' })).toBeNull()
@@ -87,10 +96,10 @@ describe('browser history', () => {
   it('drops visits older than 90 days when it opens', () => {
     const file = databaseFile()
     const day = 86_400_000
-    const first = new BrowserVisitsStore(new Database(file), () => 0)
+    const first = new BrowserVisitsStore(open(file), () => 0)
     first.migrate()
     first.record({ url: 'https://old.test/', title: 'Old' })
-    const later = new BrowserVisitsStore(new Database(file), () => 91 * day)
+    const later = new BrowserVisitsStore(open(file), () => 91 * day)
     later.migrate()
     expect(later.search()).toEqual([])
   })
@@ -99,11 +108,11 @@ describe('browser history', () => {
 describe('bookmarks', () => {
   it('stars and unstars a page, one bookmark per address, kept across a restart', () => {
     const file = databaseFile()
-    const bookmarks = new BrowserBookmarksStore(new Database(file), () => 5)
+    const bookmarks = new BrowserBookmarksStore(open(file), () => 5)
     bookmarks.migrate()
     expect(bookmarks.toggle({ url: 'https://example.com/', title: 'Example' })).toBe(true)
     expect(bookmarks.toggle({ url: 'about:blank', title: '' })).toBe(false)
-    const reopened = new BrowserBookmarksStore(new Database(file))
+    const reopened = new BrowserBookmarksStore(open(file))
     reopened.migrate()
     expect(reopened.has('https://example.com/')).toBe(true)
     const [saved] = reopened.list()
@@ -117,13 +126,13 @@ describe('bookmarks', () => {
 describe('open tabs', () => {
   it('brings back the open tabs in order with the active one marked', () => {
     const file = databaseFile()
-    const tabs = new BrowserOpenTabsStore(new Database(file))
+    const tabs = new BrowserOpenTabsStore(open(file))
     tabs.migrate()
     tabs.save([
       { historyId: 'one', active: false },
       { historyId: 'two', active: true }
     ])
-    const reopened = new BrowserOpenTabsStore(new Database(file))
+    const reopened = new BrowserOpenTabsStore(open(file))
     reopened.migrate()
     expect(reopened.list()).toEqual([
       { historyId: 'one', active: false },

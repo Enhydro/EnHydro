@@ -48,6 +48,7 @@ import { setRemoteVisionServerSettings } from '../../vision/remote-vision-server
 import { addBrowserLink, getBridgeService } from '../../extension-bridge/bridge-electron'
 import { exportPublicKey, generateKeyPair } from '../../extension-bridge/bridge-protocol'
 import type { BrowserLink } from '../../extension-bridge/bridge-socket'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 /** What the paired browser was asked over its socket. */
 const asked: string[] = []
@@ -89,10 +90,10 @@ beforeAll(async () => {
   await import('../../browser/web-use-host')
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(profile)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(profile, { recursive: true, force: true })
 })
 
 describe('Continue', () => {

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { configureRuntime } from '../runtime-env'
 import { transcriptionService } from '../transcription/whisper-cli'
 import { HINDI_SCRIPT_RECOVERY_MESSAGE } from '../../shared/transcription-recovery'
+import { writeExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
 
 describe('Hindi transcription native recovery journey', () => {
   let root = ''
@@ -19,28 +21,24 @@ describe('Hindi transcription native recovery journey', () => {
     modelsDir = path.join(root, 'data', 'models')
     wavPath = path.join(root, 'speech.wav')
     logPath = path.join(root, 'whisper-args.jsonl')
-    fs.mkdirSync(path.join(binDir, 'whisper'), { recursive: true })
     fs.mkdirSync(modelsDir, { recursive: true })
     fs.writeFileSync(wavPath, 'wav')
-    const whisper = path.join(binDir, 'whisper', 'whisper-cli')
-    fs.writeFileSync(
-      whisper,
-      `#!/usr/bin/env node
-const fs = require('fs')
+    writeExecutableFixture(
+      path.join(binDir, 'whisper', 'whisper-cli'),
+      `const fs = require('fs')
 fs.appendFileSync(process.env.OFFGRID_TEST_WHISPER_LOG, JSON.stringify(process.argv.slice(2)) + '\\n')
 const model = process.argv[process.argv.indexOf('-m') + 1]
 process.stdout.write(model.includes('medium') ? 'नमस्ते, आप कैसे हैं?' : 'Thalo, How are you?')
 `
     )
-    fs.chmodSync(whisper, 0o755)
     process.env.OFFGRID_TEST_WHISPER_LOG = logPath
     configureRuntime({ dataDir: path.join(root, 'data'), binRoots: [binDir] })
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     configureRuntime({ dataDir: undefined, binRoots: undefined })
     delete process.env.OFFGRID_TEST_WHISPER_LOG
-    fs.rmSync(root, { recursive: true, force: true })
+    await removeProfile(root, path.join(root, 'data'))
   })
 
   it('forces Hindi decoding and retries with a stronger installed multilingual model', async () => {

@@ -1,12 +1,12 @@
 /**
- * The message board's main-process service: its IPC channels and run lifecycle. It registers no
- * hook and has no approval path, so nothing posted on a board can approve an action.
+ * The message board's main-process service: IPC, Chat guidance, and run lifecycle.
  */
 import { BrowserWindow } from 'electron'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import {
   BOARD_CHANNELS,
-  DEFAULT_RUN_LIMITS,
+  type BoardMessage,
   type BoardRun,
   type BoardSnapshot
 } from '../../shared/board'
@@ -14,6 +14,7 @@ import { flag, requiredText, startInput } from './board-input'
 import { createBoardLoops } from './board-loops'
 import { mentionedAgentIds, reachedLimit } from './board-run'
 import { createBoardStore } from './board-store'
+import { boardSummary } from './board-summary'
 
 function broadcastChanged(runId: string): void {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -28,6 +29,7 @@ export function registerBoardService(api: ProMainApi): void {
     store,
     llm: api.llm,
     tools: api.agentTools,
+    skills: api.skills,
     runtimeSignal: api.runtimeSignal,
     changed: broadcastChanged
   })
@@ -36,11 +38,15 @@ export function registerBoardService(api: ProMainApi): void {
   const snapshot = (runId: string): BoardSnapshot | null => {
     const run = store.getRun(runId)
     if (!run) return null
+    const messages = store.listMessages(runId)
+    const summary = boardSummary(run, messages)
     return {
       run,
-      messages: store.listMessages(runId),
+      messages,
       pausedAgentIds: store.listPausedAgentIds(runId),
-      generatingAgentId: loops.generatingAgentId(runId)
+      generatingAgentId: loops.generatingAgentId(runId),
+      loadingModel: loops.loadingModel(runId),
+      ...(summary ? { summary } : {})
     }
   }
 
@@ -59,11 +65,27 @@ export function registerBoardService(api: ProMainApi): void {
     return run
   }
 
-  // The turn limit covers the whole run and is never reset: a run that used it is finished.
-  const assertTurnsLeft = (run: BoardRun): void => {
-    if (reachedLimit(store.listMessages(run.id), run.limits) === 'turn-limit') {
+  /** A post the user may pin: something said or done, on this run's thread. */
+  const pinnableMessage = (run: BoardRun, messageId: unknown): BoardMessage => {
+    const id = requiredText(messageId, 'The message id')
+    const message = store.listMessages(run.id).find((candidate) => candidate.id === id)
+    if (!message) throw new Error('That message is not on this board.')
+    if (message.authorKind === 'system' || message.authorKind === 'skill') {
+      throw new Error('Board notices and skill records cannot be pinned.')
+    }
+    return message
+  }
+
+  const assertBudgetLeft = (run: BoardRun): void => {
+    const limit = reachedLimit(store.listMessages(run.id), run.limits)
+    if (limit === 'turn-limit') {
       throw new Error(
         `This run reached its turn limit of ${run.limits.maxTurns} agent turns. Start a new board to continue.`
+      )
+    }
+    if (limit === 'token-limit') {
+      throw new Error(
+        `This run reached its token limit of ${run.limits.maxOutputTokens}. Start a new board to continue.`
       )
     }
   }
@@ -82,17 +104,26 @@ export function registerBoardService(api: ProMainApi): void {
   }
 
   const proceed = (run: BoardRun): void => {
-    store.markRunning(run.id)
+    store.markRunning(run.id, run.limits)
     loops.start({ ...run, state: 'running', pauseReason: null })
     broadcastChanged(run.id)
   }
 
   api.registerIpcHandler(BOARD_CHANNELS.start, (_event, input: unknown) => {
-    const run = store.createRun({
-      ...startInput(input),
-      conversationId: null,
-      limits: DEFAULT_RUN_LIMITS
-    })
+    const setup = startInput(input)
+    if (setup.conversationId) {
+      const chat = api
+        .getDB()
+        .prepare(
+          "SELECT id FROM rag_conversations WHERE id = ? AND COALESCE(surface, 'chat') = 'chat'"
+        )
+        .get(setup.conversationId)
+      if (!chat) throw new Error('That chat no longer exists.')
+      if (store.openChatRun(setup.conversationId)) {
+        throw new Error('This chat already has an open board run. Stop it before starting another.')
+      }
+    }
+    const run = store.createRun(setup)
     loops.start(run)
     broadcastChanged(run.id)
     return snapshot(run.id)
@@ -113,10 +144,7 @@ export function registerBoardService(api: ProMainApi): void {
     snapshot(requiredText(runId, 'The board id'))
   )
 
-  api.registerIpcHandler(BOARD_CHANNELS.post, (_event, runId: unknown, value: unknown) => {
-    const text = requiredText(value, 'The message')
-    const run = openRun(runId)
-    assertTurnsLeft(run)
+  const appendGuidance = (run: BoardRun, text: string): void => {
     loops.append({
       runId: run.id,
       authorKind: 'user',
@@ -129,24 +157,73 @@ export function registerBoardService(api: ProMainApi): void {
     })
     // A post waits with the run while a call is waiting for approval.
     if (run.state === 'paused' && !loops.awaitingApproval(run.id)) proceed(run)
+  }
+
+  api.registerHook(HOOKS.boardObserveChatPost, (conversationId: string, content: string) => {
+    const text = content.trim()
+    if (!text) return
+    const run = store.openChatRun(conversationId)
+    if (run) appendGuidance(run, text)
+  })
+
+  api.registerIpcHandler(BOARD_CHANNELS.post, (_event, runId: unknown, value: unknown) => {
+    const text = requiredText(value, 'The message')
+    const run = openRun(runId)
+    if (run.conversationId) throw new Error('Send guidance from the linked chat.')
+    assertBudgetLeft(run)
+    appendGuidance(run, text)
     return snapshot(run.id)
   })
 
-  api.registerIpcHandler(BOARD_CHANNELS.resume, (_event, runId: unknown) => {
-    const run = openRun(runId)
-    if (run.state === 'paused') {
+  api.registerIpcHandler(BOARD_CHANNELS.resume, (_event, runId: unknown, keepRunning?: unknown) => {
+    const current = existingRun(runId)
+    const continuous = keepRunning === undefined ? false : flag(keepRunning, 'Continuous')
+    if (current.state === 'stopped' && !continuous) {
+      throw new Error('This board was stopped. Choose Continue run to reopen it.')
+    }
+    const run = continuous ? { ...current, limits: { ...current.limits, continuous } } : current
+    if (run.state !== 'running') {
       if (loops.awaitingApproval(run.id)) {
         throw new Error('Approve or decline the waiting action in Actions > Approvals first.')
       }
-      assertTurnsLeft(run)
+      const linked = run.conversationId ? store.openChatRun(run.conversationId) : null
+      if (linked && linked.id !== run.id) {
+        throw new Error('Stop the other run linked to this chat before continuing this one.')
+      }
+      assertBudgetLeft(run)
       // Resuming is the user's go-ahead, and the only one a board without a post box has.
-      if (reachedLimit(store.listMessages(run.id), run.limits) === 'needs-user') {
+      if (current.state === 'stopped') {
+        notice(run.id, 'You reopened this run and kept its message history.')
+      } else if (continuous && !current.limits.continuous) {
+        notice(run.id, 'You enabled continuous discussion.')
+      } else if (reachedLimit(store.listMessages(run.id), run.limits) === 'needs-user') {
         notice(run.id, 'You let the agents continue.')
       }
       proceed(run)
     }
     return snapshot(run.id)
   })
+
+  api.registerIpcHandler(
+    BOARD_CHANNELS.setAgentModel,
+    (_event, runId: unknown, agentId: unknown, selection: unknown) => {
+      const run = existingRun(runId)
+      if (run.state === 'running' || loops.awaitingApproval(run.id)) {
+        throw new Error(
+          'Wait until this run is stopped or paused without an approval before changing models.'
+        )
+      }
+      const agent = run.agents.find((member) => member.id === agentId)
+      if (!agent) throw new Error('That agent is not on this board.')
+      const model = selection === null ? null : requiredText(selection, 'The model')
+      store.setAgents(
+        run.id,
+        run.agents.map((member) => (member.id === agent.id ? { ...member, model } : member))
+      )
+      broadcastChanged(run.id)
+      return snapshot(run.id)
+    }
+  )
 
   api.registerIpcHandler(BOARD_CHANNELS.stop, (_event, runId: unknown) => {
     const run = existingRun(runId)
@@ -158,11 +235,24 @@ export function registerBoardService(api: ProMainApi): void {
     return snapshot(run.id)
   })
 
+  // A pin takes effect from the next turn. It starts and resumes nothing, so a stopped run takes it.
+  api.registerIpcHandler(
+    BOARD_CHANNELS.setPinned,
+    (_event, runId: unknown, messageId: unknown, pinned: unknown) => {
+      const run = existingRun(runId)
+      if (run.projectId === null) throw new Error('Only a Project board can pin messages.')
+      const wanted = flag(pinned, 'Pinned')
+      store.setPinned(pinnableMessage(run, messageId).id, wanted)
+      broadcastChanged(run.id)
+      return snapshot(run.id)
+    }
+  )
+
   // Pausing takes effect from the next turn; a reply already being written is kept.
   api.registerIpcHandler(
     BOARD_CHANNELS.setAgentPaused,
     (_event, runId: unknown, agentId: unknown, paused: unknown) => {
-      const run = openRun(runId)
+      const run = existingRun(runId)
       const agent = run.agents.find((candidate) => candidate.id === agentId)
       if (!agent) throw new Error('That agent is not on this board.')
       store.setAgentPaused(run.id, agent.id, flag(paused, 'Paused'))

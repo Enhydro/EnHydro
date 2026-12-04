@@ -61,6 +61,7 @@ jobs:
       changed: ${{ steps.update.outputs.changed }}
       branch: ${{ steps.update.outputs.branch }}
       version: ${{ steps.update.outputs.version }}
+      storage: ${{ steps.ready.outputs.storage }}
     env:
       BASE: ${{ inputs.base || vars.ENGINE_UPDATE_BASE || 'main' }}
     steps:
@@ -69,12 +70,41 @@ jobs:
           ref: ${{ env.BASE }}
           lfs: false
           token: ${{ secrets.ENGINE_BOT_TOKEN || github.token }}
+      # New archives go to the pinned release in this repository; without it the build fails only
+      # after 20 minutes. The storage keys are needed only for CUDA packs and live app updates.
+      - id: ready
+        name: Check what this repository can publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ] && [ -n "$R2_SECRET_ACCESS_KEY" ]; then
+            echo storage=true >> "$GITHUB_OUTPUT"
+          else
+            echo "No storage keys: CUDA packs and live engine updates are skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          release=$(jq -r .archives.release resources/engine-pins.json)
+          if gh release view "$release" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            echo ready=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          message="Engines cannot be published: this repository has no release $release."
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          # A run someone started by hand must not look like it worked.
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::warning::$message"
       - name: Set up Node
+        if: steps.ready.outputs.ready == 'true'
         uses: ./.github/actions/setup-desktop
         with:
           workspace: 'false'
       - id: update
         name: Move the pins to the newest upstream engines
+        if: steps.ready.outputs.ready == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ENGINES: ${{ inputs.engines || vars.ENGINE_UPDATE_ENGINES || 'llama,prism,sd,whisper,sherpa,mlx,ffmpeg,nvidia' }}
@@ -117,6 +147,7 @@ jobs:
 
   packs:
     needs: [check, build]
+    if: needs.check.outputs.storage == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -199,10 +230,14 @@ jobs:
           git push origin "HEAD:$BASE"
           git push origin --delete "${{ needs.check.outputs.branch }}"
 
-  # on-merge: a person merges the PR; publish-engine.yml then runs from main.
+  # on-merge: a person merges the PR; publish-engine.yml then runs from main. Without storage there
+  # is nothing to publish straight to apps, so the nightly channel opens the PR too.
   pull-request:
-    needs: [check, pin-packs]
-    if: (inputs.channel || vars.ENGINE_UPDATE_CHANNEL) != 'nightly'
+    needs: [check, build, pin-packs]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.check.outputs.storage != 'true' ||
+      (needs.pin-packs.result == 'success' && (inputs.channel || vars.ENGINE_UPDATE_CHANNEL) != 'nightly'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -216,6 +251,7 @@ jobs:
           path: ${{ runner.temp }}/artifacts/engine-update-summary
       - name: Open or refresh the PR
         env:
+          STORAGE: ${{ needs.check.outputs.storage }}
           GH_TOKEN: ${{ secrets.ENGINE_BOT_TOKEN || github.token }}
           BASE: ${{ inputs.base || vars.ENGINE_UPDATE_BASE || 'main' }}
           BRANCH: ${{ needs.check.outputs.branch }}
@@ -228,11 +264,17 @@ jobs:
             echo '**Built and checked by CI**'
             echo '- macOS archive: llama.cpp, Prism, stable-diffusion.cpp, whisper.cpp from source (universal, macOS 13+); chat and transcription smoke tests'
             echo '- Linux archive: llama.cpp and Prism (Vulkan, CPU), stable-diffusion.cpp (Vulkan); chat and transcription smoke tests'
-            echo "- CUDA packs \`${{ needs.check.outputs.version }}\` on R2 for Windows and Linux, pinned in \`resources/performance-packs.json\`"
+            if [ "$STORAGE" = true ]; then
+              echo "- CUDA packs \`${{ needs.check.outputs.version }}\` on R2 for Windows and Linux, pinned in \`resources/performance-packs.json\`"
+            fi
             echo '- Windows installers fetch the pinned upstream zips (hash-checked) at release time'
             echo '- Every release job fetches the pinned sherpa-onnx build (hash-checked) and starts it once'
             echo
-            echo '**Merging publishes these engines to every app** through the engine update channel.'
+            if [ "$STORAGE" = true ]; then
+              echo '**Merging publishes these engines to every app** through the engine update channel.'
+            else
+              echo '**Merging changes what the next release ships.** No storage keys, so installed apps are not updated.'
+            fi
             echo 'Before merging, run a CUDA chat and an image on an NVIDIA machine (CI has no GPU).'
           } > "$RUNNER_TEMP/body.md"
           if gh pr view "$BRANCH" --json state -q .state 2>/dev/null | grep -q OPEN; then

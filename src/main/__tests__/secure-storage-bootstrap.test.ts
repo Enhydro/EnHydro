@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { repairMissingDefaultKeychainAtBootstrap } from '../secure-storage-bootstrap'
 
@@ -46,7 +47,9 @@ describe('secure storage bootstrap', () => {
     })
 
     expect(repairMissingDefaultKeychainAtBootstrap('darwin', true)).toBeNull()
-    expect(exists).toHaveBeenCalledWith(expect.stringContaining('/bin/keychain-bootstrap.node'))
+    expect(exists).toHaveBeenCalledWith(
+      expect.stringContaining(path.join(path.sep, 'bin', 'keychain-bootstrap.node'))
+    )
     expect(error).toHaveBeenCalledWith(
       '[secure-storage] Keychain recovery returned an invalid response'
     )

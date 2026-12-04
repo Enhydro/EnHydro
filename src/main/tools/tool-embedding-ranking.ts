@@ -6,7 +6,7 @@
 // isn't ready. Tool embeddings are cached by content hash (name+description
 // rarely change), so across turns only the query is embedded fresh.
 
-import { requestSentences, toolIntentExamples, toolIntents } from './tool-intent'
+import { requestSentences, routedByDescription, toolIntents } from './tool-intent'
 
 export interface EmbedDeps {
   /** Returns a NORMALIZED embedding (so cosine similarity == dot product). */
@@ -147,7 +147,7 @@ export async function selectRelevantToolsSemantic(
   const qv = await deps.embed(query)
   await cacheToolVectors(tools, deps)
   // Tools with example requests are judged against them and against chat answers (tool-intent);
-  // the rest by their description.
+  // the rest by their description, as are the few that gain from both.
   const toolName = (tool: unknown): string => {
     const t = tool as { name?: string; function?: { name?: string } }
     return t.function?.name ?? t.name ?? ''
@@ -157,7 +157,7 @@ export async function selectRelevantToolsSemantic(
   const byExample = tools
     .filter((tool) => intents.has(toolName(tool)))
     .sort((a, b) => (intents.get(toolName(b)) ?? 0) - (intents.get(toolName(a)) ?? 0))
-  const described = tools.filter((tool) => !toolIntentExamples(toolName(tool)))
+  const described = tools.filter((tool) => routedByDescription(toolName(tool)))
   const scored = await Promise.all(
     described.map(async (tool, index) => {
       try {
@@ -179,7 +179,7 @@ export async function selectRelevantToolsSemantic(
           )
           .map((candidate) => candidate.tool)
 
-  return [...byExample, ...byDescription].slice(0, MAX_RELEVANT_TOOLS)
+  return [...new Set([...byExample, ...byDescription])].slice(0, MAX_RELEVANT_TOOLS)
 }
 
 /** Test-only: clear the tool-embedding cache between cases. */

@@ -1,6 +1,7 @@
 import { useState, type Ref } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Input } from '@offgrid/operator-ui/operator/coss/input'
+import { useLabels } from '@renderer/lib/labels'
 
 interface NewProjectNameFieldProps {
   readonly inputRef: Ref<HTMLInputElement>
@@ -23,6 +24,7 @@ export function NewProjectNameField({
 }: NewProjectNameFieldProps): React.JSX.Element {
   const [name, setName] = useState('')
   const reduceMotion = useReducedMotion()
+  const labels = useLabels()
 
   return (
     <motion.div
@@ -41,7 +43,7 @@ export function NewProjectNameField({
           if (e.key === 'Escape') onCancel()
         }}
         onBlur={() => onCreate(name)}
-        placeholder="New project name…  (Enter to create, Esc to cancel)"
+        placeholder={labels.newProjectNamePlaceholder}
         className="text-xs"
       />
     </motion.div>

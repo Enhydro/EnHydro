@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { configureRuntime } from '../../runtime-env'
 import { WhisperServerService } from '../whisper-server'
 import { WhisperServerTranscription } from '../whisper-server-transcription'
+import { writeExecutableFixture } from '../../__tests__/harness/executable-fixture'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const previousBinDir = process.env.OFFGRID_BIN_DIR
 const previousTrace = process.env.OFFGRID_WHISPER_TEST_TRACE
@@ -42,11 +44,9 @@ function installWhisperBoundary(root: string): { trace: string; state: string } 
   const runtimeDir = path.join(binDir, process.platform === 'darwin' ? 'whisper-server' : 'whisper')
   const trace = path.join(root, 'trace.log')
   const state = path.join(root, 'state.txt')
-  fs.mkdirSync(runtimeDir, { recursive: true })
-  fs.writeFileSync(
+  writeExecutableFixture(
     path.join(runtimeDir, 'whisper-server'),
-    `#!/usr/bin/env node
-const fs = require('fs')
+    `const fs = require('fs')
 const http = require('http')
 const args = process.argv.slice(2)
 const port = Number(args[args.indexOf('--port') + 1])
@@ -69,8 +69,7 @@ const server = http.createServer((req, res) => {
   })
 })
 server.listen(port, '127.0.0.1')
-`,
-    { mode: 0o755 }
+`
   )
   process.env.OFFGRID_BIN_DIR = binDir
   process.env.OFFGRID_WHISPER_TEST_TRACE = trace
@@ -142,7 +141,7 @@ describe('resident Whisper request cancellation', () => {
       expect(inferencePids(trace)[1]).not.toBe(firstPid)
     } finally {
       runtime.stop()
-      fs.rmSync(root, { recursive: true, force: true })
+      await removeProfile(root, path.join(root, 'data'))
     }
   })
 })

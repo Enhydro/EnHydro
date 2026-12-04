@@ -6,6 +6,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { withElectronViteBuildLock } from './electron-vite-build-lock'
+import { isExecutable, posixScriptEnv, posixShell, runScript } from './harness/posix-shell'
 
 const root = path.resolve(import.meta.dirname, '../../..')
 const electronVite = path.join(root, 'node_modules', 'electron-vite', 'bin', 'electron-vite.js')
@@ -50,6 +51,8 @@ function repositorySources(dir: string): Set<string> {
 
   return new Set(sources)
 }
+
+const slashed = (text: string): string => text.replace(/\\/g, '/')
 
 function writeExecutable(file: string, source: string): void {
   fs.writeFileSync(file, source, { mode: 0o755 })
@@ -179,11 +182,10 @@ printf '    /usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current ver
 `
   )
 
-  const result = spawnSync('bash', [path.join(root, 'scripts', 'build-llama.sh')], {
+  const result = spawnSync(posixShell('bash'), [path.join(root, 'scripts', 'build-llama.sh')], {
     cwd: root,
     env: {
-      ...process.env,
-      PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
+      ...posixScriptEnv(fakeBin),
       LLAMA_REF: 'fixture-ref',
       LLAMA_ARCH: 'arm64',
       MACOS_DEPLOYMENT_TARGET: '13.0',
@@ -308,9 +310,9 @@ describe.sequential('release packaging integration', () => {
     const stat = fs.statSync(helper)
     expect(stat.isFile()).toBe(true)
     expect(stat.size).toBeGreaterThan(0)
-    expect(stat.mode & 0o111).not.toBe(0)
+    expect(isExecutable(helper)).toBe(true)
     expect(fs.readFileSync(helper, 'utf8')).not.toContain('git-lfs.github.com/spec')
-    const launched = spawnSync(helper, ['--help'], { encoding: 'utf8' })
+    const launched = runScript(helper, ['--help'])
     expect(launched.status, launched.stderr).toBe(0)
   })
 
@@ -329,7 +331,7 @@ describe.sequential('release packaging integration', () => {
 
     expect(result.stdout).toContain('built llama-server minos=13.0 (want <= 13.0)')
     expect(result.stdout).toContain('@loader_path only, no foreign deps, all @rpath libs present')
-    expect(fs.statSync(path.join(llamaDir, 'llama-server')).mode & 0o111).not.toBe(0)
+    expect(isExecutable(path.join(llamaDir, 'llama-server'))).toBe(true)
     for (const name of [
       'libggml-base.0.dylib',
       'libggml.0.dylib',
@@ -341,9 +343,10 @@ describe.sequential('release packaging integration', () => {
       expect(stat.isSymbolicLink(), name).toBe(false)
     }
     expect([...audited]).toEqual(expect.arrayContaining(staged))
-    const rpathEdits = fs.readFileSync(result.rpathEditLog, 'utf8')
+    // The script joins staged names onto its folder with `/` on every host.
+    const rpathEdits = slashed(fs.readFileSync(result.rpathEditLog, 'utf8'))
     for (const name of staged) {
-      const file = path.join(llamaDir, name)
+      const file = slashed(path.join(llamaDir, name))
       expect(rpathEdits).toContain(`-delete_rpath /var/folders/fixture/T/build/bin ${file}`)
       expect(rpathEdits).toContain(`-add_rpath @loader_path ${file}`)
     }

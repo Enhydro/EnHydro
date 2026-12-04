@@ -10,6 +10,7 @@ const host = vi.hoisted(() => ({ pipeline: vi.fn(), env: {} as Record<string, un
 vi.mock('@huggingface/transformers', () => ({ pipeline: host.pipeline, env: host.env }))
 
 import { disposeEmbeddingModel } from '../embeddings-core'
+import { removeProfile } from './harness/remove-profile'
 
 let profile: string
 let selected: string
@@ -24,7 +25,7 @@ afterEach(async () => {
   host.pipeline.mockReset()
   vi.unstubAllEnvs()
   configureRuntime({ dataDir: undefined, modelsDir: undefined })
-  fs.rmSync(profile, { recursive: true, force: true })
+  await removeProfile(profile)
 })
 
 it('loads embeddings from a scan folder while the chosen folder is offline', async () => {

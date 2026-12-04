@@ -16,6 +16,7 @@ import {
   type Skill,
   type SkillTrigger
 } from './skills-parse'
+import { STARTER_SKILLS } from './starter-skills'
 
 // Re-export the pure types so existing importers of './skills' are unchanged.
 export type { Skill }
@@ -32,6 +33,44 @@ You are a careful proofreader. Correct grammar, spelling, and punctuation, and
 improve clarity, but DO NOT change the meaning, voice, or tone. Return only the
 corrected text. If the input is already clean, return it unchanged.
 `
+
+/** Names of the starter skills already offered, so one the user deleted does not come back. */
+const STARTER_RECORD = '.starter-skills.json'
+
+function offeredStarters(record: string): string[] {
+  if (!fs.existsSync(record)) return []
+  const parsed: unknown = JSON.parse(fs.readFileSync(record, 'utf8'))
+  if (!Array.isArray(parsed)) throw new Error('the starter skill record is not a list')
+  return parsed.filter((name): name is string => typeof name === 'string')
+}
+
+/** Adds starter skills this profile has not had yet. A skill of the same name is left alone. */
+function addStarterSkills(dir: string): void {
+  const record = path.join(dir, STARTER_RECORD)
+  try {
+    const offered = offeredStarters(record)
+    const fresh = STARTER_SKILLS.filter((skill) => !offered.includes(skill.name))
+    if (fresh.length === 0) return
+    const taken = new Set(
+      fs.readdirSync(dir).map((entry) => readEntry(dir, entry)?.name.toLowerCase())
+    )
+    for (const skill of fresh) {
+      const folder = path.join(dir, slugify(skill.name))
+      if (taken.has(skill.name) || fs.existsSync(folder)) continue
+      fs.mkdirSync(folder)
+      const markdown = `---
+name: ${skill.name}
+description: ${skill.description}
+---
+${skill.instructions}
+`
+      fs.writeFileSync(path.join(folder, 'SKILL.md'), markdown, { flag: 'wx' })
+    }
+    writeAtomically(record, JSON.stringify([...offered, ...fresh.map((skill) => skill.name)]))
+  } catch (error) {
+    console.error('[skills] could not add the starter skills', error)
+  }
+}
 
 /** Create the .skills folder (and a sample skill) the first time it's needed. */
 function ensureSkillsDir(): string {
@@ -64,6 +103,7 @@ function ensureSkillsDir(): string {
   } catch {
     /* The retired bundled skill is absent or the profile is read-only. */
   }
+  addStarterSkills(dir)
   return dir
 }
 
@@ -111,7 +151,8 @@ export interface SkillSaveInput {
   trigger?: SkillTrigger | null
   action?: string
   connectors?: boolean
-  command?: { kind: 'create' } | { kind: 'update'; expected: Pick<Skill, 'description' | 'instructions'> }
+  command?:
+    { kind: 'create' } | { kind: 'update'; expected: Pick<Skill, 'description' | 'instructions'> }
 }
 
 /** Create or update a skill folder (<slug>/SKILL.md). Renaming removes the old one. */
@@ -151,9 +192,9 @@ function saveChatCommand(dir: string, name: string, input: SkillSaveInput): Skil
   if (!/^[a-z0-9][a-z0-9_-]{0,59}$/i.test(name)) {
     throw new Error('Use a slash command of up to 60 letters, numbers, hyphens, or underscores.')
   }
-  const existing = fs.readdirSync(dir).find((entry) =>
-    readEntry(dir, entry)?.name.toLowerCase() === name.toLowerCase()
-  )
+  const existing = fs
+    .readdirSync(dir)
+    .find((entry) => readEntry(dir, entry)?.name.toLowerCase() === name.toLowerCase())
   if (command.kind === 'create') {
     const folder = path.join(dir, slugify(name))
     if (existing || fs.existsSync(folder)) throw new Error('That slash command is already in use.')
@@ -167,8 +208,11 @@ function saveChatCommand(dir: string, name: string, input: SkillSaveInput): Skil
   const location = path.join(dir, existing)
   const file = fs.statSync(location).isDirectory() ? path.join(location, 'SKILL.md') : location
   const current = readEntry(dir, existing)
-  if (!current || current.description !== command.expected.description ||
-      current.instructions !== command.expected.instructions) {
+  if (
+    !current ||
+    current.description !== command.expected.description ||
+    current.instructions !== command.expected.instructions
+  ) {
     throw new Error('This skill changed after you opened it. Reopen it before saving.')
   }
   if (current.description === description && current.instructions === instructions) return current
@@ -182,11 +226,25 @@ function saveChatCommand(dir: string, name: string, input: SkillSaveInput): Skil
   const markdown = `---\n${lines.join('\n')}\n---\n${instructions}\n`
   const revisions = readRevisions(file)
   const previous = revisions[0]
-  if (!previous || previous.description !== current.description || previous.instructions !== current.instructions) {
-    writeAtomically(revisionsPath(file), JSON.stringify([
-      { id: randomUUID(), savedAt: Date.now(), description: current.description, instructions: current.instructions },
-      ...revisions
-    ].slice(0, 25)))
+  if (
+    !previous ||
+    previous.description !== current.description ||
+    previous.instructions !== current.instructions
+  ) {
+    writeAtomically(
+      revisionsPath(file),
+      JSON.stringify(
+        [
+          {
+            id: randomUUID(),
+            savedAt: Date.now(),
+            description: current.description,
+            instructions: current.instructions
+          },
+          ...revisions
+        ].slice(0, 25)
+      )
+    )
   }
   writeAtomically(file, markdown)
   return parseSkill(markdown, name)
@@ -211,19 +269,27 @@ function readRevisions(skillFile: string): SkillRevision[] {
   if (!fs.existsSync(file)) return []
   const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
   if (!Array.isArray(parsed)) throw new Error('Could not read the revision history.')
-  return parsed.filter((entry): entry is SkillRevision =>
-    entry && typeof entry.id === 'string' && Number.isFinite(entry.savedAt) &&
-    typeof entry.description === 'string' && typeof entry.instructions === 'string'
+  return parsed.filter(
+    (entry): entry is SkillRevision =>
+      entry &&
+      typeof entry.id === 'string' &&
+      Number.isFinite(entry.savedAt) &&
+      typeof entry.description === 'string' &&
+      typeof entry.instructions === 'string'
   )
 }
 
 export function listSkillRevisions(name: string): SkillRevision[] {
   const dir = ensureSkillsDir()
   const target = name.trim().toLowerCase()
-  const entry = fs.readdirSync(dir).find((item) => readEntry(dir, item)?.name.toLowerCase() === target)
+  const entry = fs
+    .readdirSync(dir)
+    .find((item) => readEntry(dir, item)?.name.toLowerCase() === target)
   if (!entry) return []
   const location = path.join(dir, entry)
-  return readRevisions(fs.statSync(location).isDirectory() ? path.join(location, 'SKILL.md') : location)
+  return readRevisions(
+    fs.statSync(location).isDirectory() ? path.join(location, 'SKILL.md') : location
+  )
 }
 
 /** Delete a skill by name (removes its folder or .md file). */

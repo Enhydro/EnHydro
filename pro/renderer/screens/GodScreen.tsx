@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ArrowUpRight,
-  Briefcase,
-  Check,
-  Compass,
-  Gear,
-  Heart,
-  Heartbeat,
-  Palette,
-  Sliders,
-  Wallet,
-  Wrench,
-  X
+  ArrowUpRightIcon,
+  BriefcaseIcon,
+  CompassIcon,
+  GearIcon,
+  HeartIcon,
+  HeartbeatIcon,
+  PaletteIcon,
+  SlidersIcon,
+  WalletIcon,
+  WrenchIcon,
+  XIcon
 } from '@phosphor-icons/react'
 import { PageShell } from '@renderer/components/PageShell'
 import { Button } from '@renderer/components/ui/button'
@@ -27,6 +26,9 @@ import { MemoryChat } from '@renderer/components/MemoryChat'
 import type { GodChatRequest, MemoryChatProps } from '@renderer/components/MemoryChat/interfaces'
 import { GOD_PERSONALITIES, isGodPersonalityId } from '../../shared/god-personalities'
 import { resolveGodSettings, type GodSettings } from '../../shared/god-settings'
+import { godByName } from '../../shared/gods'
+import { GodPicker } from './GodPicker'
+import { GodModeSelect } from './GodModeSelect'
 import { ProPowerToolbar } from '../components/ProPowerToolbar'
 import { ProStudioPanel, type StudioTab } from '../components/ProStudioPanel'
 import { GodSettingsDialog } from './GodSettingsDialog'
@@ -35,15 +37,21 @@ import './god-screen.css'
 
 const PERSONALITY_IDS = Object.keys(GOD_PERSONALITIES).filter(isGodPersonalityId)
 const ICONS = {
-  general: Compass,
-  work: Briefcase,
-  relationships: Heart,
-  wellbeing: Heartbeat,
-  money: Wallet,
-  creativity: Palette
+  general: CompassIcon,
+  work: BriefcaseIcon,
+  relationships: HeartIcon,
+  wellbeing: HeartbeatIcon,
+  money: WalletIcon,
+  creativity: PaletteIcon
 }
+const PERSONALITY_OPTIONS = PERSONALITY_IDS.map((id) => ({
+  value: id,
+  label: GOD_PERSONALITIES[id].label,
+  description: GOD_PERSONALITIES[id].description,
+  icon: ICONS[id]
+}))
 
-export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.Element {
+export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): React.JSX.Element {
   const [settings, setSettings] = useState<GodSettings | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -95,6 +103,12 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
   const personality = GOD_PERSONALITIES[personalityId]
   const PersonalityIcon = ICONS[personalityId]
   const companion = settings?.name || 'Ares'
+  const godVoice = godByName(companion)?.voice ?? ''
+  const updateChoice = (
+    patch: Partial<Pick<GodSettings, 'name' | 'personality' | 'useMemory'>>
+  ): void => {
+    void updateSettings('god:settings:set', [patch])
+  }
   const showStudio = (tab: StudioTab): void => {
     setStudioTab(tab)
     setStudioOpen(true)
@@ -104,11 +118,10 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
     <PageShell
       fill
       title="God Mode"
-      description={`Choose how ${companion} helps with different parts of your life.`}
       actions={
         <>
           <Button size="sm" variant="outline" onClick={() => setStudioOpen(true)}>
-            <Wrench size={16} /> Studio
+            <WrenchIcon size={16} /> Studio
           </Button>
           <Button
             size="sm"
@@ -116,75 +129,58 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
             disabled={!settings}
             onClick={() => setSettingsOpen(true)}
           >
-            <Gear size={16} /> God Mode settings
+            <GearIcon size={16} /> God Mode settings
           </Button>
         </>
       }
     >
       {!settings ? (
-        <div className="god-personality-panel p-4 text-sm text-foreground" aria-busy="true">
-          <span role="status">Loading God Mode…</span>
-        </div>
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading God Mode…
+        </p>
       ) : (
         <>
-          <section
-            className="god-personality-panel mb-3 shrink-0"
-            aria-labelledby="god-personalities"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 pt-3">
-              <h2 id="god-personalities" className="text-sm font-semibold text-foreground">
-                Personalities
-              </h2>
-              <Button
-                size="sm"
-                variant="outline"
-                aria-pressed={settings.useMemory}
-                disabled={saving}
-                aria-label="Use saved memory in God Mode"
-                onClick={() =>
-                  void updateSettings('god:settings:set', [{ useMemory: !settings.useMemory }])
-                }
-              >
-                <Sliders size={15} /> {settings.useMemory ? 'Memory on' : 'Memory off'}
+          <div className="god-control-row" role="group" aria-label="God Mode options">
+            <GodPicker
+              companion={companion}
+              disabled={saving}
+              onPick={(name) => updateChoice({ name })}
+            />
+            <GodModeSelect
+              label="Personality"
+              current={personality.label}
+              currentIcon={PersonalityIcon}
+              options={PERSONALITY_OPTIONS}
+              value={personalityId}
+              disabled={saving}
+              onPick={(id) => updateChoice({ personality: id })}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              className="god-memory-control"
+              aria-pressed={settings.useMemory}
+              disabled={saving}
+              aria-label="Use saved memory in God Mode"
+              onClick={() => updateChoice({ useMemory: !settings.useMemory })}
+            >
+              <SlidersIcon size={15} aria-hidden="true" />{' '}
+              {settings.useMemory ? 'Memory on' : 'Memory off'}
+            </Button>
+          </div>
+          {loadError && (
+            <div role="alert" className="mb-3 flex shrink-0 flex-wrap items-center gap-2 text-sm">
+              Saved settings could not load. God Mode is available with temporary settings.
+              <Button size="sm" variant="outline" onClick={() => void load()}>
+                Retry settings
               </Button>
             </div>
-            <div className="god-personality-grid p-3.5" aria-label="Choose a personality">
-              {PERSONALITY_IDS.map((id) => {
-                const item = GOD_PERSONALITIES[id]
-                const Icon = ICONS[id]
-                return (
-                  <button
-                    type="button"
-                    key={id}
-                    className="god-personality-button"
-                    aria-pressed={id === personalityId}
-                    disabled={saving}
-                    onClick={() => void updateSettings('god:settings:set', [{ personality: id }])}
-                  >
-                    <Icon size={19} weight={id === personalityId ? 'fill' : 'regular'} />
-                    <span>{item.label}</span>
-                    {id === personalityId && <Check size={14} aria-hidden="true" />}
-                  </button>
-                )
-              })}
-            </div>
-            {loadError && (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 px-3.5 pb-3 text-sm"
-              >
-                Saved settings could not load. God Mode is available with temporary settings.
-                <Button size="sm" variant="outline" onClick={() => void load()}>
-                  Retry settings
-                </Button>
-              </div>
-            )}
-            {!settingsOpen && saveError && (
-              <p role="alert" className="px-3.5 pb-3 text-sm text-foreground">
-                {saveError}
-              </p>
-            )}
-          </section>
+          )}
+          {!settingsOpen && saveError && (
+            <p role="alert" className="mb-3 shrink-0 text-sm text-foreground">
+              {saveError}
+            </p>
+          )}
 
           {chat && (
             <div className="god-chat-frame flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -197,6 +193,7 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
                   context: () => '',
                   rules: () => [
                     `You are ${companion}, the God Mode companion, using the ${personality.label} personality. ${personality.guidance}`,
+                    godVoice,
                     settings.personalityNotes[personalityId] ?? '',
                     ...settings.rules
                   ],
@@ -205,12 +202,15 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
                   voiceMode: false,
                   request,
                   welcome: (ask) => (
-                    <div className="god-welcome mx-auto grid w-full max-w-xl gap-4 p-5 sm:p-7">
-                      <span className="god-personality-icon">
-                        <PersonalityIcon size={23} weight="duotone" />
-                      </span>
+                    <div className="mx-auto grid w-full max-w-xl gap-4 p-5 sm:p-7">
                       <div>
-                        <h3 className="text-xl font-semibold tracking-tight text-foreground">
+                        <h3 className="flex items-center justify-center gap-2 text-xl font-semibold tracking-tight text-foreground">
+                          <PersonalityIcon
+                            size={23}
+                            weight="duotone"
+                            className="god-choice-symbol"
+                            aria-hidden="true"
+                          />
                           {personality.label}
                         </h3>
                         <p className="mt-1 text-sm leading-6 text-muted-foreground">
@@ -221,13 +221,13 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
                         {personality.starters.map((prompt) => (
                           <Button
                             key={prompt}
-                            variant="outline"
+                            variant="ghost"
                             disabled={saving}
                             className="h-auto min-h-11 justify-between gap-2 whitespace-normal px-3 py-2 text-left"
                             onClick={() => ask(prompt)}
                           >
                             <span>{prompt}</span>
-                            <ArrowUpRight size={15} className="shrink-0" />
+                            <ArrowUpRightIcon size={15} className="shrink-0" />
                           </Button>
                         ))}
                       </div>
@@ -266,7 +266,7 @@ export function GodScreenSlot({ chat }: { chat?: MemoryChatProps }): React.JSX.E
                 className="absolute right-4 top-4"
                 aria-label="Close Studio"
               >
-                <X size={16} />
+                <XIcon size={16} />
               </Button>
             </DialogClose>
           </DialogHeader>

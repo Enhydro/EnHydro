@@ -14,11 +14,14 @@ import os from 'node:os'
 import path from 'node:path'
 import React from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useIsolatedHome } from '../src/main/__tests__/harness/isolated-home'
+import { removeProfile } from '../src/main/__tests__/harness/remove-profile'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-manual-setup-'))
 const dataDir = path.join(testRoot, 'data')
 process.env.OFFGRID_DATA_DIR = dataDir
+const restoreHome = useIsolatedHome(testRoot)
 
 vi.mock('electron', () => ({
   app: {
@@ -193,7 +196,8 @@ afterAll(async () => {
   await manager.deleteModel(unchosenModel.id)
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
-  fs.rmSync(testRoot, { recursive: true, force: true })
+  restoreHome()
+  await removeProfile(testRoot, path.join(testRoot, 'data'))
 })
 
 describe('manual model setup', () => {

@@ -1,10 +1,14 @@
 /** The live run loops: at most one per run, and one model reply at a time across all runs. */
 import { Mutex } from 'async-mutex'
+import { explainFailure } from '@offgrid/failures'
 import { runExclusiveAbortable } from '@offgrid/core/main/llm/abortable-exclusive'
 import { CHAT_JOB, modalityQueue } from '@offgrid/core/main/modality-queue/queue'
+import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import type { BoardMessage, BoardRun, NewBoardMessage, PendingApproval } from '../../shared/board'
 import { createBoardGenerate, type BoardLlm } from './board-model'
-import { runBoard, type BoardPorts } from './board-run'
+import { BoardModelRelay } from './board-model-relay'
+import { BoardModelUnavailableError, runBoard, type BoardPorts } from './board-run'
+import type { BoardSkills } from './board-skills'
 import type { BoardTools } from './board-tools'
 import type { BoardStore } from './board-store'
 
@@ -12,16 +16,28 @@ const BOARD_JOB = Object.freeze({ ...CHAT_JOB, label: 'agent board' })
 /** Generous, because a local model on a modest machine can take minutes for one reply. */
 const REPLY_TIMEOUT_MS = 5 * 60_000
 
+/** A missing chat model will not appear by retrying, so say what to do and skip those agents. */
+function activeChatError(error: unknown): unknown {
+  const message = error instanceof Error ? error.message : String(error)
+  return explainFailure(message).code === 'no-text-model'
+    ? new BoardModelUnavailableError(
+        'No chat model yet. Load a chat model, or choose a local model for this agent.'
+      )
+    : error
+}
+
 interface ActiveLoop {
   stop: AbortController
   generatingAgentId: string | null
+  loadingModel: boolean
   done: Promise<void>
 }
 
 export interface BoardLoopDependencies {
   store: BoardStore
-  llm: BoardLlm
+  llm: BoardLlm & Partial<Pick<ProMainApi['llm'], 'textModelKey'>>
   tools: BoardTools
+  skills: BoardSkills
   runtimeSignal: AbortSignal
   /** The run's messages or state changed. */
   changed(runId: string): void
@@ -36,16 +52,18 @@ export interface BoardLoops {
   /** Whether a call of this run is still waiting for the user's decision. */
   awaitingApproval(runId: string): boolean
   generatingAgentId(runId: string): string | null
+  loadingModel(runId: string): boolean
   /** Halts every loop and leaves its run paused, as the app closing does. */
   shutdown(): Promise<void>
 }
 
 export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoops {
-  const { store, llm, tools, runtimeSignal, changed } = dependencies
+  const { store, llm, tools, skills, runtimeSignal, changed } = dependencies
   /** The call each run is waiting on, by run id. */
   const waiting = new Map<string, string>()
   const active = new Map<string, ActiveLoop>()
   const modelLock = new Mutex()
+  const relay = new BoardModelRelay()
 
   const append = (message: NewBoardMessage): BoardMessage => {
     const saved = store.appendMessage(message)
@@ -54,9 +72,10 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
   }
 
   const ports = (run: BoardRun, loop: ActiveLoop): BoardPorts => {
-    const generate = createBoardGenerate(llm, tools, run)
-    const setGenerating = (agentId: string | null): void => {
+    const generate = createBoardGenerate(llm, tools, skills, run)
+    const setGenerating = (agentId: string | null, loadingModel = false): void => {
       loop.generatingAgentId = agentId
+      loop.loadingModel = loadingModel
       changed(run.id)
     }
     return {
@@ -70,9 +89,25 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
           signal
         ),
       async generate(request) {
-        setGenerating(request.agent.id)
+        const { agent, signal } = request
+        setGenerating(agent.id, agent.model !== null)
         try {
-          return await generate(request)
+          if (agent.model === null) {
+            const modelKey = llm.textModelKey?.()
+            const model = modelKey?.startsWith('remote:')
+              ? modelKey.slice('remote:'.length)
+              : modelKey?.slice('local:'.length).split(/[\\/]/).at(-1)
+            const reply = await generate(request).catch((error: unknown) => {
+              throw activeChatError(error)
+            })
+            return { ...reply, ...(model ? { model } : {}) }
+          }
+          return await relay.withModel(
+            agent.model,
+            signal,
+            () => setGenerating(agent.id),
+            (relayLlm) => createBoardGenerate(relayLlm, tools, skills, run)(request)
+          )
         } finally {
           setGenerating(null)
         }
@@ -116,7 +151,7 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
       })
       const current = store.getRun(run.id)
       if (current?.pauseReason !== 'needs-approval') return
-      store.markRunning(run.id)
+      store.markRunning(run.id, run.limits)
       start({ ...current, state: 'running', pauseReason: null })
       changed(run.id)
     }
@@ -149,10 +184,21 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
   }
 
   function start(run: BoardRun): void {
-    if (active.has(run.id) || runtimeSignal.aborted) return
+    if (runtimeSignal.aborted) return
+    const previous = active.get(run.id)
+    if (previous) {
+      if (previous.stop.signal.aborted) {
+        void previous.done.then(() => {
+          const current = store.getRun(run.id)
+          if (current?.state === 'running') start(current)
+        })
+      }
+      return
+    }
     const loop: ActiveLoop = {
       stop: new AbortController(),
       generatingAgentId: null,
+      loadingModel: false,
       done: Promise.resolve()
     }
     active.set(run.id, loop)
@@ -176,6 +222,10 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
       const loop = active.get(runId)
       return loop && !loop.stop.signal.aborted ? loop.generatingAgentId : null
     },
+    loadingModel(runId) {
+      const loop = active.get(runId)
+      return Boolean(loop?.loadingModel && !loop.stop.signal.aborted)
+    },
     async shutdown() {
       const closing = [...active].map(([runId, loop]) => {
         if (!loop.stop.signal.aborted) {
@@ -185,6 +235,7 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
         return loop.done
       })
       await Promise.all(closing)
+      await relay.shutdown()
     }
   }
 }

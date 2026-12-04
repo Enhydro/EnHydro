@@ -1,6 +1,7 @@
 import { appLocationPath, replaceAppLocation } from './lib/app-location'
 import { openModelsTab } from './lib/readiness-actions'
 import { FEATURE_NAMES } from '@offgrid/features'
+import { useLabels } from './lib/labels'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { ChatDetail } from './components/ChatDetail'
 import { CommandPalette } from './components/CommandPalette'
@@ -385,6 +386,7 @@ function AppContent(): React.JSX.Element {
   // Main owns entitlement truth. The preload value seeds this renderer, then
   // license:changed keeps it live without a restart.
   const { isPro, setIsPro } = useRendererEntitlement()
+  const labels = useLabels()
   // Re-render once pro renderer features have activated (registers the view-router).
   const [proReady, setProReady] = useState(false)
   const [proActivation, setProActivation] = useState<ProRendererActivation>('none')
@@ -1126,7 +1128,7 @@ function AppContent(): React.JSX.Element {
         proItem('actions'),
         boardEntry
           ? {
-              label: boardEntry.label,
+              label: labels.board,
               icon: <boardEntry.icon className="h-5 w-5 shrink-0" />,
               view: 'board' as const
             }
@@ -1134,7 +1136,7 @@ function AppContent(): React.JSX.Element {
         proItem('entities'),
         proItem('notes'),
         {
-          label: FEATURE_NAMES.projects,
+          label: labels.projects,
           icon: <IconFolders className="h-5 w-5 shrink-0" />,
           view: 'projects' as ViewMode
         },
@@ -1460,7 +1462,7 @@ function AppContent(): React.JSX.Element {
                 <div
                   className={cn('flex items-center py-2', sidebarOpen ? 'gap-2' : 'justify-center')}
                 >
-                  <img src={logo} alt="EnHydro" className="h-8 w-8 shrink-0 rounded-lg" />
+                  <img src={logo} alt="EnHydro" className="h-10 w-10 shrink-0 rounded-lg" />
                   {sidebarOpen ? (
                     <span className="flex-1 whitespace-pre text-left text-sm font-semibold tracking-tight text-foreground">
                       EnHydro

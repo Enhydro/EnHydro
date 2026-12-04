@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   formatDiagnosticLog,
   flushDiagnosticLog,
@@ -60,7 +60,33 @@ describe('diagnostic log', () => {
     expect(lines).toHaveLength(2)
     expect(lines[0]).toContain('INFO [tts] request.started requestId="tts-1" chars=10')
     expect(lines[1]).toContain('INFO [tts] request.completed requestId="tts-1" wavBytes=100')
-    expect(fs.statSync(logPath).mode & 0o777).toBe(0o600)
+    // Windows has no owner/group permission bits; the profile folder's ACL keeps the log private.
+    if (process.platform !== 'win32') expect(fs.statSync(logPath).mode & 0o777).toBe(0o600)
+  })
+
+  it('releases the log handle after a burst and reopens it for later events', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-diagnostics-handles-'))
+    roots.push(root)
+    const logPath = path.join(root, 'desktop.log')
+    process.env.OFFGRID_DIAGNOSTIC_LOG = logPath
+    const captured: fs.promises.FileHandle[] = []
+    const openFile = fs.promises.open.bind(fs.promises)
+    const open = vi.spyOn(fs.promises, 'open').mockImplementation(async (file, flags, mode) => {
+      const handle = await openFile(file, flags, mode)
+      if (file === logPath) captured.push(handle)
+      return handle
+    })
+    try {
+      writeDiagnosticLog('tts', 'request.started')
+      await flushDiagnosticLog()
+      expect(captured.map(({ fd }) => fd)).toEqual([-1])
+      writeDiagnosticLog('tts', 'request.completed')
+      await flushDiagnosticLog()
+      expect(captured.map(({ fd }) => fd)).toEqual([-1, -1])
+      expect(fs.readFileSync(logPath, 'utf8')).toContain('[tts] request.completed')
+    } finally {
+      open.mockRestore()
+    }
   })
 
   it('traces real handler lifecycles at the Electron boundary without logging payloads', async () => {

@@ -6,6 +6,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import '../../__tests__/harness/preload-icons'
 
 const EXTERNAL_ID = 'external:lmstudio-qwen'
 let installed = [EXTERNAL_ID]

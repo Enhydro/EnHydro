@@ -18,6 +18,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseWindowsListenerPids, sysTool } from '../kill-orphan-port'
 import net from 'node:net'
+import { writeExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
 
 const fixture = (() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-port-owner-'))
@@ -74,11 +76,7 @@ function createValidGguf(filePath: string): void {
 
 function installNativeBoundary(): string {
   const executable = path.join(fixture.binDir, 'llama', 'llama-server')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
-    executable,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
+  const source = `const fs = require('node:fs')
 const http = require('node:http')
 const args = process.argv.slice(2)
 if (args.includes('--list-devices')) {
@@ -107,14 +105,10 @@ server.listen(port, '127.0.0.1', () => {
 })
 process.on('SIGTERM', () => server.close(() => process.exit(0)))
 `
-  )
-  fs.chmodSync(executable, 0o755)
+  writeExecutableFixture(executable, source)
   // This fixture is a CPU-only server. Linux and Windows now probe the GPU
   // variants before launch, so give the contender the CPU fallback path.
-  const cpuExecutable = path.join(fixture.binDir, 'llama-cpu', 'llama-server')
-  fs.mkdirSync(path.dirname(cpuExecutable), { recursive: true })
-  fs.copyFileSync(executable, cpuExecutable)
-  fs.chmodSync(cpuExecutable, 0o755)
+  writeExecutableFixture(path.join(fixture.binDir, 'llama-cpu', 'llama-server'), source)
   return executable
 }
 
@@ -241,7 +235,7 @@ afterAll(async () => {
   else process.env.OFFGRID_DATA_DIR = previousDataDir
   if (previousBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previousBinDir
-  fs.rmSync(fixture.root, { recursive: true, force: true })
+  await removeProfile(fixture.root, fixture.dataDir)
 })
 
 describe('model port ownership', () => {

@@ -5,6 +5,7 @@ import { CHAT_IMAGE_MODE_EVENT, takeImageModeRequest } from '@/lib/chat-image-mo
 import { openFailureStep } from '@/lib/failure-step'
 import { explainFailure } from '@offgrid/failures'
 import { FEATURE_NAMES } from '@offgrid/features'
+import { useLabels } from '@renderer/lib/labels'
 import { reportChatInput } from '@renderer/lib/usage-tracker'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
@@ -63,7 +64,13 @@ import {
 import { ChatThinkingBlock } from '../ChatThinkingBlock'
 import { ChatToolRows } from '../ChatToolRows'
 import { ArtifactCanvas, parseArtifact, type Artifact } from '../ArtifactCanvas'
-import { stopAllVoicePlayback } from '@renderer/lib/voice-playback-bus'
+import {
+  claimVoicePlayback,
+  onVoicePlaybackClaim,
+  stopAllVoicePlayback
+} from '@renderer/lib/voice-playback-bus'
+import { createVoiceStreamer } from '@renderer/lib/voice-streamer'
+import { toSpeakableText } from '@renderer/lib/speakable'
 import { ChatVoiceComposer, VoiceModeControl } from '../ChatVoiceComposer'
 import { ChatDraftInput, ChatDraftSendButton, type ChatDraftInputHandle } from '../ChatDraftInput'
 import { createChatDraftStore } from '../chat-draft-store'
@@ -83,6 +90,7 @@ import { REQUEST_FORM_URL, presetById, type DemoPreset } from '../explore/preset
 import { useChatVoiceTurns } from '../use-chat-voice-turns'
 import { LiveTranscript } from '../LiveTranscript'
 import { SkillsPanel } from '../SkillsPanel'
+import { findSkillInvocation } from '../../../../shared/skill-invocation'
 import { ModelPicker } from '../ModelPicker'
 import { SettingsPanel } from '../SettingsPanel'
 import { OPEN_ACTIVE_MODELS_PANEL_EVENT } from '@renderer/lib/model-settings-panel'
@@ -370,6 +378,7 @@ export function MemoryChat({
   onPaneCountChange
 }: MemoryChatProps): React.JSX.Element {
   const { isPro } = useRendererEntitlement()
+  const labels = useLabels()
   // God's chat keeps its own conversations, tabs and layout; Chat leaves God's to God.
   const surface = god ? 'god' : 'chat'
   // A split-view pane can answer with its own remote model; empty = the active model.
@@ -784,11 +793,11 @@ export function MemoryChat({
   const [voicePlaybackOwner, setVoicePlaybackOwner] = useState<string | null>(null)
   useEffect(() => {
     console.log('MemoryChat effect: voice mode playback state')
-    if (!voiceMode) {
+    if (!voiceMode || !ttsEnabled) {
       stopAllVoicePlayback()
       setVoicePlaybackOwner(null)
     }
-  }, [voiceMode])
+  }, [voiceMode, ttsEnabled])
 
   // Composer preferences persist across sessions (memory scope, thinking, connectors,
   // voice mode). Assistant is deliberately per turn and is not in this snapshot. Main owns the durable values. This snapshot distinguishes hydration
@@ -1002,6 +1011,60 @@ export function MemoryChat({
     persistChangedPreference('imgStyle', activeStyle)
   }, [activeStyle, persistChangedPreference])
   const [autoPlayId, setAutoPlayId] = useState<string | null>(null) // assistant reply to auto-speak once
+  // In voice mode the reply is spoken sentence by sentence while it is still being written, so the
+  // first words are heard after the first sentence rather than after the whole answer.
+  const speakWhileStreaming = useRef(false)
+  speakWhileStreaming.current = voiceMode && ttsEnabled
+  const voiceConversation = useRef(activeConversationId)
+  voiceConversation.current = activeConversationId
+  const ttsSpeedRef = useRef(ttsSpeed)
+  ttsSpeedRef.current = ttsSpeed
+  const spokenWhileStreaming = useRef(new Set<string>())
+  const voiceStreamerRef = useRef<ReturnType<typeof createVoiceStreamer> | null>(null)
+  // A reply the user silenced (Stop, another message played, chat switched) stays silent.
+  const silencedStreams = useRef(new Set<string>())
+  const silenceStreamedSpeech = useCallback((): void => {
+    const streamId = voiceStreamerRef.current?.streamId()
+    if (streamId && streamConvRef.current.has(streamId)) silencedStreams.current.add(streamId)
+    voiceStreamerRef.current?.stop()
+  }, [])
+  const [voiceStreamer] = useState(() =>
+    createVoiceStreamer({
+      synthesize: async (text) => {
+        const settings = await window.api.getSettings()
+        const voice = typeof settings.ttsVoice === 'string' ? settings.ttsVoice : undefined
+        return window.api.speak(text, voice)
+      },
+      play: (dataUrl, signal) =>
+        new Promise<void>((resolve) => {
+          const audio = new Audio(dataUrl)
+          audio.playbackRate = ttsSpeedRef.current
+          const done = (): void => {
+            audio.pause()
+            signal.removeEventListener('abort', done)
+            resolve()
+          }
+          audio.addEventListener('ended', done, { once: true })
+          audio.addEventListener('error', done, { once: true })
+          signal.addEventListener('abort', done, { once: true })
+          audio.play().catch(done)
+        }),
+      clean: toSpeakableText,
+      onSpeaking: (streamId, speaking) => {
+        if (speaking) claimVoicePlayback(streamId)
+        setVoicePlaybackOwner((current) => nextVoicePlaybackOwner(current, streamId, speaking))
+      }
+    })
+  )
+  voiceStreamerRef.current = voiceStreamer
+  // Any other playback (a message's play button, Stop, voice mode off, a chat switch) silences it.
+  useEffect(
+    () =>
+      onVoicePlaybackClaim((messageId) => {
+        if (messageId !== voiceStreamer.streamId()) silenceStreamedSpeech()
+      }),
+    [voiceStreamer, silenceStreamedSpeech]
+  )
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const [speakLoadingId, setSpeakLoadingId] = useState<string | null>(null)
   const [speakError, setSpeakError] = useState<{ id: string; message: string } | null>(null)
@@ -2142,17 +2205,13 @@ export function MemoryChat({
     reportSent()
     if (isInput) setAttachments([])
 
-    // An installed /skill-name anywhere in the prompt prepends that skill's instructions.
     if (isInput || regen) {
-      const skillMention = /(^|\s)\/([A-Za-z0-9_-]+)(?=\s|$)/.exec(typed)
-      const skillName = skillMention?.[2]
-      if (skillName && skills.some((s) => s.name.toLowerCase() === skillName.toLowerCase())) {
+      const invocation = findSkillInvocation(typed, skills)
+      if (invocation) {
         try {
-          const sk = await window.api.getSkill(skillName)
+          const sk = await window.api.getSkill(invocation.name)
           if (sk) {
-            const rest =
-              `${typed.slice(0, skillMention!.index)}${skillMention![1]}${typed.slice(skillMention!.index + skillMention![0].length)}`.trim()
-            modelQuery = `# Skill: ${sk.name}\n${sk.instructions}\n\n${rest}`.trim()
+            modelQuery = `# Skill: ${sk.name}\n${sk.instructions}\n\n${invocation.prompt}`.trim()
           }
         } catch (e) {
           console.error('skill load failed', e)
@@ -2581,6 +2640,8 @@ export function MemoryChat({
       // step, then the answer - and the stop button aborts it via rag:cancel.
       if (cancelledRef.current.has(convId)) return
       const toolStreamId = `a-${crypto.randomUUID()}`
+      const canAutoPlayVoice = (): boolean =>
+        convId === voiceConversation.current && !silencedStreams.current.has(toolStreamId)
       activeStreamId = toolStreamId
       streamConvRef.current.set(toolStreamId, convId!)
       const toolStreamMessage: ChatMessage = {
@@ -2777,9 +2838,11 @@ export function MemoryChat({
           earlyComicCancelled = true
           if (earlyComicImages.size) await window.api.cancelImageGen().catch(() => {})
           await earlyComicChain
+          if (voiceStreamer.streamId() === toolStreamId) voiceStreamer.stop()
           throw error
         })
         .finally(() => earlyImageRequestByStream.current.delete(toolStreamId))
+      voiceStreamer.finish(toolStreamId)
       const toolCalls: ProjectedSyncedTool[] = (tr?.toolCalls || []).map(
         (c: { name: string; result: string; status?: 'completed' | 'failed' | 'pending' }) => ({
           name: c.name,
@@ -3267,7 +3330,14 @@ export function MemoryChat({
               : message
           )
         )
-        if (voiceMode) setAutoPlayId(storedId)
+        // A reply already spoken while it streamed is not read out a second time.
+        if (
+          speakWhileStreaming.current &&
+          canAutoPlayVoice() &&
+          !spokenWhileStreaming.current.has(toolStreamId)
+        ) {
+          setAutoPlayId(storedId)
+        }
         if (
           tr?.answer &&
           !tr.cutoff &&
@@ -3290,7 +3360,13 @@ export function MemoryChat({
         }
       } catch {
         /* ignore */
-        if (voiceMode) setAutoPlayId(toolStreamId)
+        if (
+          speakWhileStreaming.current &&
+          canAutoPlayVoice() &&
+          !spokenWhileStreaming.current.has(toolStreamId)
+        ) {
+          setAutoPlayId(toolStreamId)
+        }
       }
       return
     } catch (e) {
@@ -3369,6 +3445,10 @@ export function MemoryChat({
         /* ignore */
       }
     } finally {
+      if (activeStreamId) {
+        spokenWhileStreaming.current.delete(activeStreamId)
+        silencedStreams.current.delete(activeStreamId)
+      }
       await settleRun()
       if (activeStreamId) {
         streamConvRef.current.delete(activeStreamId)
@@ -3678,8 +3758,9 @@ export function MemoryChat({
     task: Pick<TaskSession, 'taskId' | 'journeyId' | 'kind'> | null,
     preserveQueue = false,
     requestedTarget?: RunStopTarget
-  ): Promise<void> =>
-    stopChatRun(
+  ): Promise<void> => {
+    silenceStreamedSpeech()
+    return stopChatRun(
       {
         activeConversationId,
         cancelledRef,
@@ -3712,6 +3793,7 @@ export function MemoryChat({
       preserveQueue,
       requestedTarget
     )
+  }
 
   // Send-to-all: this pane reports whether it is answering, and stops when the shared Stop is pressed.
   const paneGenerating = Boolean(activeConversationId && generatingConvs.has(activeConversationId))
@@ -4124,6 +4206,7 @@ export function MemoryChat({
       ) {
         // The same model restarts after a GPU fault, or its streamed answer was dropped (it
         // claimed a task started without starting one): the reply placeholder starts over.
+        if (voiceStreamer.streamId() === data.streamId) voiceStreamer.stop()
         reasoningByStream.current[data.streamId] = ''
         answerByStream.current[data.streamId] = ''
         timelineByStream.current[data.streamId] = []
@@ -4281,6 +4364,16 @@ export function MemoryChat({
       if (data.type === 'content') {
         answerByStream.current[data.streamId] =
           (answerByStream.current[data.streamId] || '') + (data.text || '')
+        if (
+          speakWhileStreaming.current &&
+          data.text &&
+          cid === voiceConversation.current &&
+          rendererOwnsRun(cid) &&
+          !silencedStreams.current.has(data.streamId)
+        ) {
+          spokenWhileStreaming.current.add(data.streamId)
+          voiceStreamer.feed(data.streamId, data.text)
+        }
       }
       applyStreamViewEvent(data.streamId, data, streamApplier)
     })
@@ -4329,6 +4422,14 @@ export function MemoryChat({
   }, [activeConversationId, markGenerating, setConvMessages, paneKey, openTabsKey])
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  // The "Copied" confirmation clears itself, and never after the chat has gone.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    []
+  )
   const copyText = useCallback(async (t: string, key?: string) => {
     // Electron's renderer navigator.clipboard is flaky (silent reject), so copy via
     // the main-process clipboard; fall back to navigator if the bridge is missing.
@@ -4341,7 +4442,8 @@ export function MemoryChat({
     // Brief "Copied" confirmation on the button that was pressed.
     const k = key ?? 'copy'
     setCopiedKey(k)
-    setTimeout(() => setCopiedKey((prev) => (prev === k ? null : prev)), 1500)
+    if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    copiedTimer.current = setTimeout(() => setCopiedKey((prev) => (prev === k ? null : prev)), 1500)
   }, [])
 
   const replacementDependencies = (): ReplacementDependencies => ({
@@ -5070,7 +5172,7 @@ export function MemoryChat({
           activeProjectId && activeProjectName ? (
             <button
               onClick={() => onOpenProject?.(activeProjectId)}
-              title={`Open project “${activeProjectName}”`}
+              title={`${labels.openProject} “${activeProjectName}”`}
               className="flex max-w-full items-center gap-1 truncate text-xs text-neutral-500 transition-colors hover:text-green-500"
             >
               <FolderOpen className="h-3 w-3 shrink-0" />
@@ -5132,7 +5234,7 @@ export function MemoryChat({
             ) : activeProjectId && activeProjectName ? (
               <button
                 onClick={() => onOpenProject?.(activeProjectId)}
-                title={`Open project “${activeProjectName}”`}
+                title={`${labels.openProject} “${activeProjectName}”`}
                 className="flex max-w-full items-center gap-1 truncate text-xs text-neutral-500 transition-colors hover:text-green-500"
               >
                 <FolderOpen className="h-3 w-3 shrink-0" />
@@ -6133,7 +6235,7 @@ export function MemoryChat({
                                 {projects.length > 0 ? (
                                   <DropdownMenuSub>
                                     <DropdownMenuSubTrigger>
-                                      <FolderOpen /> Add to project
+                                      <FolderOpen /> {labels.addToProject}
                                     </DropdownMenuSubTrigger>
                                     <DropdownMenuSubContent className="max-h-72 w-52 overflow-y-auto">
                                       {projects.map((p) => (
@@ -6153,13 +6255,13 @@ export function MemoryChat({
                                       ))}
                                       <DropdownMenuSeparator />
                                       <DropdownMenuItem onSelect={() => setProjCreating(true)}>
-                                        <FolderPlus /> New project
+                                        <FolderPlus /> {labels.newProject}
                                       </DropdownMenuItem>
                                     </DropdownMenuSubContent>
                                   </DropdownMenuSub>
                                 ) : (
                                   <DropdownMenuItem onSelect={() => setProjCreating(true)}>
-                                    <FolderPlus /> Add to project
+                                    <FolderPlus /> {labels.addToProject}
                                   </DropdownMenuItem>
                                 )}
                                 <DropdownMenuSeparator />
@@ -6300,7 +6402,7 @@ export function MemoryChat({
                                   <>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                      Project memory
+                                      {labels.chatProjectMemory}
                                     </DropdownMenuLabel>
                                     {/* About eight projects, then it scrolls: the choices above and
                                         "New project" below stay in view however many there are. */}
@@ -6329,7 +6431,7 @@ export function MemoryChat({
                                 )}
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={() => setProjCreating(true)}>
-                                  <FolderPlus /> New project
+                                  <FolderPlus /> {labels.newProject}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu></>

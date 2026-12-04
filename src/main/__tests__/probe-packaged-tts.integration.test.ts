@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..')
 const PROBE = path.join(REPO_ROOT, 'scripts', 'probe-packaged-tts.mjs')
@@ -14,13 +15,11 @@ function createPackagedAppFixture(valid = true): string {
   tempRoots.push(root)
   const app = path.join(root, 'Off Grid AI Desktop.app')
   const runtime = path.join(app, 'Contents', 'Resources', 'bin', 'executorch-speech')
-  fs.mkdirSync(path.dirname(runtime), { recursive: true })
-  fs.writeFileSync(
+  writeExecutableFixture(
     runtime,
-    `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(
+    `process.stdout.write(${JSON.stringify(
       valid ? '{"runtime":"executorch","kokoro":true}' : '{"runtime":"other"}'
-    )})\n`,
-    { mode: 0o755 }
+    )})\n`
   )
   return app
 }

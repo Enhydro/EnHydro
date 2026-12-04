@@ -7,6 +7,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
+import { writeExecutableFixture } from '../../__tests__/harness/executable-fixture'
+import { useIsolatedHome } from '../../__tests__/harness/isolated-home'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -15,6 +18,7 @@ const dataDir = path.join(testRoot, 'data')
 const binDir = path.join(testRoot, 'bin')
 process.env.OFFGRID_DATA_DIR = dataDir
 process.env.OFFGRID_BIN_DIR = binDir
+const restoreHome = useIsolatedHome(path.join(testRoot, 'home'))
 
 vi.mock('electron', () => ({
   // Activating a Computer Use model tells open windows its role changed: there are none here.
@@ -69,11 +73,6 @@ const speechModel = CATALOG.find(
 if (!speechModel) throw new Error('Model catalog needs an installable Parakeet fixture')
 
 const installedByTest = new Set<string>()
-
-function executable(file: string, source: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, source, { mode: 0o755 })
-}
 
 function modelBytes(file: ModelFile, seed: number): Buffer {
   if (file.name.endsWith('.gguf')) {
@@ -173,11 +172,11 @@ beforeAll(() => {
 
   // Native process boundaries only. The real transcription service resolves this
   // executable and passes the downloaded Parakeet paths to it.
-  executable(
+  writeExecutableFixture(
     path.join(binDir, 'parakeet', 'bin', 'sherpa-onnx-offline'),
-    '#!/bin/sh\nprintf \'%s\\n\' \'{"text":"downloaded model dictation works"}\'\n'
+    'process.stdout.write(\'{"text":"downloaded model dictation works"}\\n\')\n'
   )
-  executable(path.join(binDir, 'sd', 'sd-cli'), '#!/bin/sh\nexit 0\n')
+  writeExecutableFixture(path.join(binDir, 'sd', 'sd-cli'), 'process.exit(0)\n')
 })
 
 afterEach(async () => {
@@ -192,12 +191,13 @@ afterEach(async () => {
   fs.rmSync(path.join(dataDir, 'models', 'active-modalities.json'), { force: true })
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(testRoot, dataDir)
+  restoreHome()
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
   if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = originalBinDir
-  fs.rmSync(testRoot, { recursive: true, force: true })
 })
 
 describe('model download release matrix', () => {

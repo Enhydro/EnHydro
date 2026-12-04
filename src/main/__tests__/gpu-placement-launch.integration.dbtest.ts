@@ -4,10 +4,20 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { LLMService } from '../llm'
+import { writeExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
 
-const FAKE_ENGINE = path.join(__dirname, '..', 'llm', '__tests__', 'fixtures', 'placement-llama-server.mjs')
+const FAKE_ENGINE = path.join(
+  __dirname,
+  '..',
+  'llm',
+  '__tests__',
+  'fixtures',
+  'placement-llama-server.mjs'
+)
 // Bigger than the fake card's 8 GiB and than a Mac's Metal working set, without allocating it.
 const TOO_BIG = Math.max(os.totalmem(), 16 * 1024 ** 3)
 
@@ -47,19 +57,20 @@ describe('GPU placement at launch', () => {
   beforeEach(() => {
     profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-placement-')))
     fs.mkdirSync(path.join(profile, 'models'))
-    const engineDir = path.join(profile, 'bin', 'llama')
-    fs.mkdirSync(engineDir, { recursive: true })
-    fs.copyFileSync(FAKE_ENGINE, path.join(engineDir, 'llama-server'))
-    fs.chmodSync(path.join(engineDir, 'llama-server'), 0o755)
+    writeExecutableFixture(
+      path.join(profile, 'bin', 'llama', 'llama-server'),
+      `import(${JSON.stringify(pathToFileURL(FAKE_ENGINE).href)})`
+    )
     launchLog = path.join(profile, 'launches.jsonl')
     process.env.OFFGRID_DATA_DIR = profile
     process.env.OFFGRID_BIN_DIR = path.join(profile, 'bin')
     process.env.PLACEMENT_LAUNCH_LOG = launchLog
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     service?.stop()
     service = null
+    await removeProfile(profile)
     for (const [key, value] of [
       ['OFFGRID_DATA_DIR', previous.dataDir],
       ['OFFGRID_BIN_DIR', previous.binDir],
@@ -68,7 +79,6 @@ describe('GPU placement at launch', () => {
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
     }
-    fs.rmSync(profile, { recursive: true, force: true })
   })
 
   async function activate(file: string, experts: number, size: number): Promise<LLMService> {
@@ -83,7 +93,11 @@ describe('GPU placement at launch', () => {
 
   const launches = (): string[][] =>
     fs.existsSync(launchLog)
-      ? fs.readFileSync(launchLog, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+      ? fs
+          .readFileSync(launchLog, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line))
       : []
 
   it('starts on Auto: no layer count, so llama-server places the layers itself', async () => {
@@ -92,7 +106,7 @@ describe('GPU placement at launch', () => {
     expect(owner.launchArgs()).not.toContain('-ngl')
   })
 
-  it('passes the person\'s layer count under Manual and keeps it after a restart', async () => {
+  it("passes the person's layer count under Manual and keeps it after a restart", async () => {
     const owner = await activate('dense.gguf', 0, 1024)
     await owner.pause()
     await owner.setSettings({ gpuPlacement: 'manual', gpuLayers: 20 }, { emitSync: false })
@@ -103,7 +117,7 @@ describe('GPU placement at launch', () => {
     expect(args[args.indexOf('-ngl') + 1]).toBe('20')
   })
 
-  it('keeps an older install\'s own layer count as Manual', async () => {
+  it("keeps an older install's own layer count as Manual", async () => {
     fs.writeFileSync(
       path.join(profile, 'models', 'llm-settings.json'),
       JSON.stringify({ gpuLayers: 12 })
@@ -136,7 +150,7 @@ describe('GPU placement at launch', () => {
     expect(small.launchArgs()).not.toContain('-ub')
   })
 
-  it('keeps the person\'s own batch size over the MoE batch', async () => {
+  it("keeps the person's own batch size over the MoE batch", async () => {
     const owner = await activate('moe-30b-a3b.gguf', 128, TOO_BIG)
     await owner.pause()
     await owner.setSettings({ batchSize: 512 }, { emitSync: false })

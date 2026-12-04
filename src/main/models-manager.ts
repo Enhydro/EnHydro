@@ -1876,12 +1876,32 @@ type LlamaModelKindGate = (kind: string) => boolean
 
 type LlamaModelFiles = { id: string; primary: string; mmproj: string | null }
 
+/** Board relay uses only installed local chat weights and never changes the active model. */
+export async function resolveInstalledChatModel(modelId: string): Promise<{
+  id: string
+  primaryPath: string
+  bytes: number
+}> {
+  const result = await resolveLlamaModelFiles(
+    modelId,
+    (kind) => kind === 'text' || kind === 'vision',
+    'a chat model',
+    { installedOnly: true }
+  )
+  if ('error' in result) throw new Error(result.error)
+  const directory = llm.getModelsDir()
+  const bytes = fileSizeOf(directory, result.files.primary)
+  if (bytes <= 0) throw new Error('The selected chat weights are no longer installed.')
+  return { id: result.files.id, primaryPath: modelFilePath(directory, result.files.primary), bytes }
+}
+
 /** The files an installed llama.cpp model loads from (file names in the models directory, or an
  *  imported model's own paths), or why it cannot load as `expectedKind`. Changes nothing. */
 async function resolveLlamaModelFiles(
   modelId: string,
   acceptsKind: LlamaModelKindGate,
-  expectedKind: string
+  expectedKind: string,
+  { installedOnly = false }: { installedOnly?: boolean } = {}
 ): Promise<{ files: LlamaModelFiles } | { error: string }> {
   // Imported local model: resolve from the local registry (not the catalog).
   if (modelId.startsWith('local:') || modelId.startsWith('external:')) {
@@ -1918,7 +1938,7 @@ async function resolveLlamaModelFiles(
     const mmproj = downloadedProjector(transferred) ?? null
     return { files: { id: transferred.id, primary, mmproj } }
   }
-  const entry = catalogEntry ?? (await resolveHuggingFaceModel(modelId))
+  const entry = catalogEntry ?? (installedOnly ? null : await resolveHuggingFaceModel(modelId))
   if (!entry) return { error: 'unknown model' }
   if (!acceptsKind(entry.kind)) {
     return { error: `${entry.kind} models are not loadable as ${expectedKind}` }
@@ -2587,7 +2607,6 @@ function localProtectedNames(): Set<string> {
   return s
 }
 
-/** A real GGUF starts with the "GGUF" magic and is more than a few bytes. */
 /** Import a local .gguf: validate, stream-copy into the models dir (with progress),
  *  and register it so it shows up as an installed, activatable model. */
 export async function importLocalModel(

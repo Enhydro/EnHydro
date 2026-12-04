@@ -10,6 +10,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, beforeEach } from 'vitest'
+import '../../__tests__/harness/preload-icons'
 
 interface Cfg {
   enabled: boolean

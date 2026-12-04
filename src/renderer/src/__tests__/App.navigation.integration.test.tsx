@@ -29,6 +29,7 @@ import {
   installAppBrowserBoundary,
   installAppStorage
 } from './harness/app-boundary'
+import './harness/preload-icons'
 
 let App: typeof import('../App').default
 

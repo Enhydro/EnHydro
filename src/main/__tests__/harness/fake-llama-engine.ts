@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
+import { writeBareNameExecutableFixture } from './executable-fixture'
 
 const SCRIPT = `#!/usr/bin/env node
 const fs = require('node:fs')
@@ -112,10 +113,7 @@ export function installFakeLlamaEngine(
   binaryName = 'llama-server'
 ): FakeLlamaEngine {
   for (const folder of folders) {
-    const executable = path.join(binDir, folder, binaryName)
-    fs.mkdirSync(path.dirname(executable), { recursive: true })
-    fs.writeFileSync(executable, SCRIPT)
-    fs.chmodSync(executable, 0o755)
+    writeBareNameExecutableFixture(path.join(binDir, folder, binaryName), SCRIPT)
   }
   const read = (name: string): string[] => {
     try {

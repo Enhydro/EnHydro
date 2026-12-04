@@ -5,16 +5,17 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { closeProfileDatabase, removeProfile } from './harness/remove-profile'
 
 // The person's Computer Use settings live in the app's real settings store, in a temp profile.
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-supervisor-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 process.env.OFFGRID_DATA_DIR = profile
-afterAll(() => {
+afterAll(async () => {
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(profile, { recursive: true, force: true })
+  await removeProfile(profile)
 })
 
 const electron = vi.hoisted(() => ({
@@ -93,6 +94,11 @@ vi.mock('electron', () => ({
 }))
 
 describe('Computer Use supervisor window', () => {
+  // Each test resets the module registry, which opens the profile database again.
+  afterEach(async () => {
+    await closeProfileDatabase(profile)
+  })
+
   beforeEach(async () => {
     vi.resetModules()
     // Picture in picture is on, set the way the Settings screen sets it.

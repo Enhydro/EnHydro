@@ -104,7 +104,7 @@ vi.mock('electron', () => {
   }
 })
 vi.mock('node:child_process', async (importOriginal) => {
-  const { macOsCommands } = await import('./harness/fake-mac-desktop')
+  const { macOsCommands } = await import('./harness/fake-mac-commands')
   return macOsCommands(await importOriginal<typeof import('node:child_process')>())
 })
 
@@ -115,6 +115,7 @@ import { setWebUseSettings } from '../web-use-settings'
 import { DECIDER_2B, importLocalModel, setActiveModel } from '../models-manager'
 import { decisionRuntime } from '../accessibility/decision-runtime'
 import { holdDecisionPorts } from './harness/decision-port-lock'
+import { removeProfile } from './harness/remove-profile'
 import { llm } from '../llm'
 import { addBrowserLink, getBridgeService } from '../extension-bridge/bridge-electron'
 import { exportPublicKey, generateKeyPair } from '../extension-bridge/bridge-protocol'
@@ -235,12 +236,12 @@ afterAll(async () => {
   llm.stop()
   await brain.close()
   for (const { pid } of engine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
+  await removeProfile(root, path.join(root, 'profile'))
   Object.defineProperty(process, 'platform', previous.platform)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previous.bin
-  fs.rmSync(root, { recursive: true, force: true })
 })
 
 describe('task history IPC composition', () => {

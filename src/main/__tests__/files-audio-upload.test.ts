@@ -24,22 +24,23 @@ for (const [file, script] of [
   ['ffmpeg', "require('node:fs').copyFileSync(process.argv[4], process.argv.at(-1))"],
   ['whisper/whisper-cli', '']
 ] as const) {
-  fs.mkdirSync(path.dirname(path.join(bin, file)), { recursive: true })
-  fs.writeFileSync(path.join(bin, file), `#!/usr/bin/env node\n${script}\n`, { mode: 0o755 })
+  writeExecutableFixture(path.join(bin, file), script)
 }
 fs.mkdirSync(path.join(userData, 'models'), { recursive: true })
 fs.writeFileSync(path.join(userData, 'models', 'ggml-base.bin'), Buffer.alloc(1024, 1))
 
 import { processUpload } from '../files'
 import { configureRuntime } from '../runtime-env'
+import { removeProfile } from './harness/remove-profile'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 configureRuntime({ dataDir: userData })
 
-afterAll(() => {
+afterAll(async () => {
   configureRuntime({ dataDir: undefined })
   if (previousBin === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previousBin
-  fs.rmSync(userData, { recursive: true, force: true })
+  await removeProfile(userData)
 })
 
 describe('processUpload audio', () => {

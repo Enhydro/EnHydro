@@ -35,13 +35,23 @@ describe('<SettingsPanel/> tool settings', () => {
     const view = render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
     await user.click(await screen.findByRole('switch', { name: 'Enable Calendar tools' }))
     await waitFor(() =>
-      expect(screen.getByRole('switch', { name: 'Enable Calendar tools' }).hasAttribute('data-mixed')).toBe(true)
+      expect(
+        screen.getByRole('switch', { name: 'Enable Calendar tools' }).hasAttribute('data-mixed')
+      ).toBe(true)
     )
     view.unmount()
     render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
     await user.click(await screen.findByRole('button', { name: /^Calendar/ }))
-    expect(screen.getByRole('switch', { name: 'Enable calendar_create_event' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByRole('switch', { name: 'Enable calendar_list_events' }).getAttribute('aria-checked')).toBe('true')
+    expect(
+      screen
+        .getByRole('switch', { name: 'Enable calendar_create_event' })
+        .getAttribute('aria-checked')
+    ).toBe('false')
+    expect(
+      screen
+        .getByRole('switch', { name: 'Enable calendar_list_events' })
+        .getAttribute('aria-checked')
+    ).toBe('true')
   })
 
   it('turns all chat tools off from the side panel', async () => {
@@ -70,7 +80,9 @@ describe('<SettingsPanel/> tool settings', () => {
   it('shows and saves the maximum tool-call setting', async () => {
     let settings = { maxToolCalls: 25 }
     const saved: Array<{ maxToolCalls?: number }> = []
-    const setLlmSettings = async (patch: { maxToolCalls?: number }): Promise<{ maxToolCalls: number; }> => {
+    const setLlmSettings = async (patch: {
+      maxToolCalls?: number
+    }): Promise<{ maxToolCalls: number }> => {
       saved.push(patch)
       settings = { ...settings, ...patch }
       return settings
@@ -151,7 +163,7 @@ describe('<SettingsPanel/> tool settings', () => {
         },
         {
           name: 'calculator',
-          description: 'Evaluate basic arithmetic.',
+          description: 'Calculate a maths or science expression exactly.',
           enabled: true
         }
       ],

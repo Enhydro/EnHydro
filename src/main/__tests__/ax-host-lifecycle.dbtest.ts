@@ -28,6 +28,7 @@ import {
   type ModelBrain
 } from './harness/fake-llama-engine'
 import { holdDecisionPorts } from './harness/decision-port-lock'
+import { removeProfile } from './harness/remove-profile'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-ax-host-'))
 const bin = path.join(root, 'bin')
@@ -97,7 +98,7 @@ vi.mock('electron', () => {
   }
 })
 vi.mock('node:child_process', async (importOriginal) => {
-  const { macOsCommands } = await import('./harness/fake-mac-desktop')
+  const { macOsCommands } = await import('./harness/fake-mac-commands')
   return macOsCommands(await importOriginal<typeof import('node:child_process')>())
 })
 
@@ -211,12 +212,12 @@ afterAll(async () => {
   llm.stop()
   await brain.close()
   for (const { pid } of engine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
+  await removeProfile(root, path.join(root, 'profile'))
   Object.defineProperty(process, 'platform', previous.platform)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previous.bin
-  fs.rmSync(root, { recursive: true, force: true })
 })
 
 const lastState = (taskId: string): Record<string, unknown> | undefined =>

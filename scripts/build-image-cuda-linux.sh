@@ -27,7 +27,7 @@ if [ "${OFFGRID_BUILD_IMAGE_CUDA_FROM_SOURCE:-0}" != 1 ]; then
     cp "$OFFGRID_IMAGE_ARCHIVE_CACHE_DIR/$IMAGE_ARCHIVE" "$IMAGE_WORK/$IMAGE_ARCHIVE"
   else
     curl --fail --location --retry 3 --silent --show-error \
-      "https://github.com/off-grid-ai/OGAD/releases/download/$IMAGE_RELEASE/$IMAGE_ARCHIVE" \
+      "https://github.com/${GITHUB_REPOSITORY:-Enhydro/Enhydro}/releases/download/$IMAGE_RELEASE/$IMAGE_ARCHIVE" \
       --output "$IMAGE_WORK/$IMAGE_ARCHIVE"
   fi
   printf '%s  %s\n' "$IMAGE_SHA256" "$IMAGE_WORK/$IMAGE_ARCHIVE" | sha256sum --check --status

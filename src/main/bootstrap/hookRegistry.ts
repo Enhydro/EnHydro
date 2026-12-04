@@ -96,6 +96,8 @@ export const HOOKS = {
   /** ({ conversationId, message }) => Promise<{ answer: string } | null> - lets Pro resolve a
    * confirmation written in an Action's execution chat before the model can infer a new Action. */
   actionsResolveChatDecision: 'actions:resolveChatDecision',
+  /** (conversationId: string, text: string) => void — relay a saved user turn to its linked board. */
+  boardObserveChatPost: 'board:observeChatPost',
   /** (task: TaskRunSnapshot) => void - lets Pro project the normal task outcome onto the
    * approval that started the task. Core task state remains the single source of truth. */
   actionsObserveTaskResult: 'actions:observeTaskResult',

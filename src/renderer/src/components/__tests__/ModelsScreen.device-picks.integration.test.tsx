@@ -6,6 +6,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
+import '../../__tests__/harness/preload-icons'
 
 const model = (id: string, name: string, params: number, gb: number): Record<string, unknown> => ({
   id,

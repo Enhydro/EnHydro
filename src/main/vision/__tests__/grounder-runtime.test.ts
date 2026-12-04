@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { configureRuntime, dataDir, binRoots } from '../../runtime-env'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const previousDataDir = dataDir()
 const previousBinRoots = binRoots()
@@ -62,9 +63,9 @@ afterEach(async () => {
   runtime = undefined
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(profile)
   configureRuntime({ dataDir: previousDataDir, binRoots: previousBinRoots })
-  fs.rmSync(profile, { recursive: true, force: true })
 })
 
 describe('GrounderRuntime', () => {
@@ -104,7 +105,9 @@ describe('GrounderRuntime', () => {
       writeEngine(true)
       configureRuntime({ binRoots: [binaries] })
       runtime = new GrounderRuntime()
-      await expect(runtime.connection(modelId)).rejects.toThrow('Out of memory - this model is too large')
+      await expect(runtime.connection(modelId)).rejects.toThrow(
+        'Out of memory - this model is too large'
+      )
       expect(runtime.running).toBe(false)
     }
   )

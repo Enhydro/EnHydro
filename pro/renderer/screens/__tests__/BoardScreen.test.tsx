@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import {
@@ -11,6 +11,7 @@ import {
   type BoardToolInfo,
   type StartBoardInput
 } from '../../../shared/board'
+import { setBeeTheme } from '@renderer/lib/labels'
 import { BoardScreen } from '../BoardScreen'
 
 function boardRun(overrides: Partial<BoardRun> = {}): BoardRun {
@@ -20,8 +21,24 @@ function boardRun(overrides: Partial<BoardRun> = {}): BoardRun {
     conversationId: null,
     goal: 'Plan the launch',
     agents: [
-      { id: 'a1', name: 'Planner', model: null, role: 'Plans', instructions: '', tools: [] },
-      { id: 'a2', name: 'Reviewer', model: null, role: 'Reviews', instructions: '', tools: [] }
+      {
+        id: 'a1',
+        name: 'Planner',
+        model: null,
+        role: 'Plans',
+        instructions: '',
+        tools: [],
+        skills: []
+      },
+      {
+        id: 'a2',
+        name: 'Reviewer',
+        model: null,
+        role: 'Reviews',
+        instructions: '',
+        tools: [],
+        skills: []
+      }
     ],
     limits: DEFAULT_RUN_LIMITS,
     state: 'running',
@@ -44,6 +61,7 @@ function boardMessage(overrides: Partial<BoardMessage> = {}): BoardMessage {
     text: 'First step: list the risks.',
     tokens: null,
     createdAt: 2_000,
+    pinned: false,
     ...overrides
   }
 }
@@ -57,6 +75,7 @@ function snapshotOf(
 
 interface FakeBoard {
   proInvoke: Mock<(channel: string, ...args: unknown[]) => Promise<unknown>>
+  listSkills: Mock<() => Promise<Array<{ name: string; description: string }>>>
   listeners: Set<(...args: unknown[]) => void>
   /** Replaces the run's snapshot and announces the change, as main does. */
   change: (next: BoardSnapshot) => void
@@ -64,6 +83,7 @@ interface FakeBoard {
 
 const TOOLS: BoardToolInfo[] = [
   { name: 'calculator', title: 'Calculator', needsApproval: false, leavesDevice: false },
+  { name: 'get_datetime', title: 'Date and time', needsApproval: false, leavesDevice: false },
   {
     name: 'mcp__1__delete_page',
     title: 'Docs: delete_page',
@@ -72,10 +92,16 @@ const TOOLS: BoardToolInfo[] = [
   }
 ]
 
-/** The preload boundary: the board's IPC channels answered from memory. */
+const SKILLS = [
+  { name: 'proofread', description: 'Improve writing' },
+  { name: 'summarize', description: 'Summarize text' }
+]
+
+/** The preload boundary: the board's IPC channels and the skill list answered from memory. */
 function installBoard(initial: BoardSnapshot | null = null): FakeBoard {
   const board = { snapshot: initial }
   const listeners = new Set<(...args: unknown[]) => void>()
+  const listSkills = vi.fn(async () => SKILLS)
   const current = (): BoardSnapshot => {
     if (!board.snapshot) throw new Error('No run')
     return board.snapshot
@@ -90,7 +116,13 @@ function installBoard(initial: BoardSnapshot | null = null): FakeBoard {
         return board.snapshot
       case BOARD_CHANNELS.start: {
         const input = args[0] as StartBoardInput
-        board.snapshot = snapshotOf(boardRun({ goal: input.goal, projectId: input.projectId }))
+        board.snapshot = snapshotOf(
+          boardRun({
+            goal: input.goal,
+            projectId: input.projectId,
+            conversationId: input.conversationId ?? null
+          })
+        )
         return board.snapshot
       }
       case BOARD_CHANNELS.stop:
@@ -108,11 +140,21 @@ function installBoard(initial: BoardSnapshot | null = null): FakeBoard {
         listeners.add(listener)
         return () => listeners.delete(listener)
       },
-      listProjects: async () => [{ id: 'project-1', name: 'Launch' }]
+      listProjects: async () => [{ id: 'project-1', name: 'Launch' }],
+      getRagConversations: async () => [{ id: 'chat-1', title: 'Launch chat' }],
+      getInstalledModels: async () => [],
+      getModelCatalog: async () => ({
+        models: [
+          { id: 'local:mini', name: 'Mini', kind: 'text' },
+          { id: 'local:image', name: 'Image model', kind: 'image' }
+        ]
+      }),
+      listSkills
     }
   })
   return {
     proInvoke,
+    listSkills,
     listeners,
     change(next: BoardSnapshot): void {
       board.snapshot = next
@@ -127,7 +169,27 @@ afterEach(() => {
 })
 
 describe('BoardScreen', () => {
-  it('starts a run from the two default agents and the chosen project', async () => {
+  it('starts a board for the selected chat and links back to it', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    const openChat = vi.fn()
+    render(<BoardScreen onOpenChat={openChat} />)
+
+    await user.type(await screen.findByLabelText('Goal'), 'Review the launch timing')
+    await screen.findByRole('option', { name: 'Launch chat' })
+    await user.selectOptions(screen.getByLabelText('Linked chat (optional)'), 'chat-1')
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Open linked chat' }))
+    expect(openChat).toHaveBeenCalledWith('chat-1')
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({ conversationId: 'chat-1', projectId: null })
+    )
+    expect(screen.getByText('Send guidance from the linked chat.')).toBeTruthy()
+  })
+
+  it('starts a run from four default agents and the chosen project', async () => {
     const user = userEvent.setup()
     const { proInvoke } = installBoard()
     render(<BoardScreen />)
@@ -143,9 +205,107 @@ describe('BoardScreen', () => {
       projectId: 'project-1',
       agents: [
         expect.objectContaining({ name: 'Planner' }),
-        expect.objectContaining({ name: 'Reviewer' })
+        expect.objectContaining({ name: 'Reviewer' }),
+        expect.objectContaining({ name: 'Developer' }),
+        expect.objectContaining({ name: 'Coordinator' })
       ]
     })
+  })
+
+  it('sets a moderator, a local model and an output budget on a new run', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    Object.assign(window.api, { getInstalledModels: async () => ['local:mini', 'local:image'] })
+    render(<BoardScreen />)
+
+    await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
+    await screen.findAllByRole('option', { name: 'Mini (local CPU)' })
+    const planner = within(screen.getByRole('group', { name: 'Agent 1' }))
+    await user.selectOptions(planner.getByRole('combobox', { name: 'Model' }), 'local:mini')
+    expect(screen.queryByRole('option', { name: 'Image model (local CPU)' })).toBeNull()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Moderator' }), '2')
+    const budget = screen.getByRole('spinbutton', { name: 'Output token limit' })
+    await user.clear(budget)
+    await user.type(budget, '300')
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({
+        maxOutputTokens: 300,
+        agents: expect.arrayContaining([
+          expect.objectContaining({ name: 'Planner', model: 'local:mini' }),
+          expect.objectContaining({ name: 'Reviewer', moderator: true })
+        ])
+      })
+    )
+  })
+
+  it('uses the Models list and assigns its already installed models independently', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    Object.assign(window.api, {
+      getActiveModel: async () => 'catalog:second',
+      getInstalledModels: async () => [
+        'local:first.gguf',
+        'catalog:second',
+        'external:third',
+        'remote:fourth'
+      ],
+      getModelCatalog: async () => ({
+        models: [
+          { id: 'local:first.gguf', name: 'First model', kind: 'text' },
+          { id: 'catalog:second', name: 'Second model', kind: 'text' },
+          { id: 'external:third', name: 'Third model', kind: 'vision' },
+          { id: 'remote:fourth', name: 'Fourth model', kind: 'text', remoteServerId: 'server' },
+          { id: 'catalog:pending', name: 'Pending model', kind: 'text' }
+        ]
+      })
+    })
+    render(<BoardScreen />)
+    await user.type(await screen.findByLabelText('Goal'), 'Review the release')
+    expect(screen.queryByRole('button', { name: /Import/ })).toBeNull()
+    await screen.findAllByRole('option', { name: 'Third model (local CPU)' })
+    const selectModel = (position: number): HTMLElement =>
+      within(screen.getByRole('group', { name: `Agent ${position}` })).getByRole('combobox', {
+        name: 'Model'
+      })
+    expect(screen.queryByRole('option', { name: /Fourth model|Pending model/ })).toBeNull()
+    await user.selectOptions(selectModel(1), 'local:first.gguf')
+    await user.selectOptions(selectModel(2), 'external:third')
+    await user.selectOptions(selectModel(4), '')
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({
+        agents: [
+          expect.objectContaining({ model: 'local:first.gguf' }),
+          expect.objectContaining({ model: 'external:third' }),
+          expect.objectContaining({ name: 'Developer', model: 'catalog:second' }),
+          expect.objectContaining({ name: 'Coordinator', model: null })
+        ]
+      })
+    )
+  })
+
+  it('can reassign a stopped run to an installed model and continue the same thread', async () => {
+    const user = userEvent.setup()
+    const run = boardRun({ state: 'stopped' })
+    const { proInvoke } = installBoard(
+      snapshotOf(run, { messages: [boardMessage({ text: 'Previous reply' })] })
+    )
+    Object.assign(window.api, { getInstalledModels: async () => ['local:mini'] })
+    render(<BoardScreen />)
+
+    await screen.findAllByRole('option', { name: 'Mini' })
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Model for Planner' }),
+      'local:mini'
+    )
+    await user.click(screen.getByRole('button', { name: 'Continue run' }))
+    expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.setAgentModel, run.id, 'a1', 'local:mini')
+    expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.resume, run.id, true)
+    expect(screen.getByText('Previous reply')).toBeTruthy()
   })
 
   it('offers ready-made jobs and a custom one the user writes', async () => {
@@ -156,7 +316,7 @@ describe('BoardScreen', () => {
     await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
     const first = within(screen.getByRole('group', { name: 'Agent 1' }))
     const second = within(screen.getByRole('group', { name: 'Agent 2' }))
-    expect(first.getAllByRole('option').length).toBe(21) // 20 ready-made jobs and Custom
+    expect(within(first.getByLabelText('Job')).getAllByRole('option')).toHaveLength(21)
 
     await user.selectOptions(first.getByLabelText('Job'), 'Reviewer')
     expect(first.getByLabelText('Name')).toHaveProperty('value', 'Reviewer-2')
@@ -171,7 +331,7 @@ describe('BoardScreen', () => {
     expect(proInvoke).toHaveBeenCalledWith(
       BOARD_CHANNELS.start,
       expect.objectContaining({
-        agents: [
+        agents: expect.arrayContaining([
           expect.objectContaining({
             name: 'Reviewer-2',
             role: 'Checks proposals for gaps, risks and mistakes'
@@ -180,9 +340,10 @@ describe('BoardScreen', () => {
             name: 'Librarian',
             role: 'Finds the sources',
             instructions: 'Name where each claim comes from.',
-            tools: []
+            tools: [],
+            skills: []
           }
-        ]
+        ])
       })
     )
   })
@@ -203,25 +364,78 @@ describe('BoardScreen', () => {
     expect(proInvoke).toHaveBeenCalledWith(
       BOARD_CHANNELS.start,
       expect.objectContaining({
-        agents: [
+        agents: expect.arrayContaining([
           expect.objectContaining({ name: 'Planner', tools: ['calculator'] }),
           expect.objectContaining({ name: 'Reviewer', tools: [] })
-        ]
+        ])
       })
     )
   })
 
-  it('does not start a run whose agents share a name, and allows at most four', async () => {
+  it('lets each agent load only the skills the user ticks', async () => {
     const user = userEvent.setup()
     const { proInvoke } = installBoard()
     render(<BoardScreen />)
 
     await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
-    await user.click(screen.getByRole('button', { name: 'Add agent' }))
-    await user.click(screen.getByRole('button', { name: 'Add agent' }))
-    expect(screen.getByRole('button', { name: 'Add agent' })).toHaveProperty('disabled', true)
-    await user.click(screen.getByRole('button', { name: 'Remove agent 4' }))
+    const first = within(screen.getByRole('group', { name: 'Agent 1' }))
+    await user.click(await first.findByText('Skills (none)'))
+    expect(first.getByText('Improve writing')).toBeTruthy()
+    await user.click(first.getByRole('checkbox', { name: /proofread/ }))
+    expect(first.getByText('Skills (1)')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({
+        agents: expect.arrayContaining([
+          expect.objectContaining({ name: 'Planner', skills: ['proofread'] }),
+          expect.objectContaining({ name: 'Reviewer', skills: [] })
+        ])
+      })
+    )
+  })
+
+  it('says why skills could not be listed, and still starts a run without them', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { proInvoke, listSkills } = installBoard()
+    listSkills.mockRejectedValueOnce(
+      new Error("Error invoking remote method 'skills:list': Error: folder is unreadable")
+    )
+    render(<BoardScreen />)
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Could not list skills. folder is unreadable'
+    )
+    expect(screen.queryByText('Skills (none)')).toBeNull()
+    await user.type(screen.getByLabelText('Goal'), 'Plan the launch')
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({
+        agents: Array.from({ length: 4 }, () => expect.objectContaining({ skills: [] }))
+      })
+    )
+  })
+
+  it('rejects duplicate names and stops adding agents at the configured limit', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    render(<BoardScreen />)
+
+    await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
+    const addAgent = screen.getByRole('button', { name: 'Add agent' })
+    for (let position = 5; position <= DEFAULT_RUN_LIMITS.maxAgents; position++) {
+      await user.click(addAgent)
+    }
+    expect(addAgent).toHaveProperty('disabled', true)
+    for (let position = DEFAULT_RUN_LIMITS.maxAgents; position >= 4; position--) {
+      await user.click(screen.getByRole('button', { name: `Remove agent ${position}` }))
+    }
     const third = screen.getByRole('group', { name: 'Agent 3' })
+    await user.clear(within(third).getByLabelText('Name'))
     await user.type(within(third).getByLabelText('Name'), 'planner')
     await user.click(screen.getByRole('button', { name: 'Start run' }))
 
@@ -267,6 +481,238 @@ describe('BoardScreen', () => {
     expect(board.listeners.size).toBe(0)
   })
 
+  it('records which skill was picked for an agent', async () => {
+    installBoard(
+      snapshotOf(boardRun(), {
+        messages: [boardMessage({ authorKind: 'skill', text: 'Used proofread.' })]
+      })
+    )
+    render(<BoardScreen />)
+
+    const thread = within(await screen.findByRole('log', { name: 'Board messages' }))
+    expect(thread.getByText('Skill for Planner')).toBeTruthy()
+    expect(thread.getByRole('article').dataset.tone).toBe('skill')
+    expect(thread.getByText('Used proofread.')).toBeTruthy()
+  })
+
+  it("names the tools that suit an agent's job without ticking them", async () => {
+    installBoard()
+    render(<BoardScreen />)
+
+    const first = within(await screen.findByRole('group', { name: 'Agent 1' }))
+
+    expect(await first.findByText('Suggested for this job: Date and time')).toBeTruthy()
+    expect(first.getByText('Tools (none)')).toBeTruthy()
+  })
+
+  it('lets the user pin and unpin posts on a project board, and lists what is pinned', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard(
+      snapshotOf(boardRun(), {
+        messages: [
+          boardMessage({ pinned: true }),
+          boardMessage({ id: 'message-2', text: 'Ship on Friday.' }),
+          boardMessage({ id: 'message-3', authorKind: 'system', agentId: null, text: 'Reopened.' })
+        ]
+      })
+    )
+    render(<BoardScreen />)
+
+    const pinned = within(await screen.findByRole('region', { name: 'Pinned decisions' }))
+    expect(pinned.getByText('First step: list the risks.')).toBeTruthy()
+    expect(pinned.queryByText('Ship on Friday.')).toBeNull()
+    const thread = within(screen.getByRole('log', { name: 'Board messages' }))
+    expect(thread.getAllByRole('button', { name: /pin/i })).toHaveLength(2)
+
+    await user.click(thread.getByRole('button', { name: 'Pin' }))
+    await user.click(thread.getByRole('button', { name: 'Unpin' }))
+
+    const channel = BOARD_CHANNELS.setPinned
+    expect(proInvoke).toHaveBeenCalledWith(channel, 'run-1', 'message-2', true)
+    expect(proInvoke).toHaveBeenCalledWith(channel, 'run-1', 'message-1', false)
+  })
+
+  it('offers no pinning on a board without a project', async () => {
+    installBoard(snapshotOf(boardRun({ projectId: null }), { messages: [boardMessage()] }))
+    render(<BoardScreen />)
+
+    const thread = within(await screen.findByRole('log', { name: 'Board messages' }))
+    expect(thread.queryByRole('button', { name: 'Pin' })).toBeNull()
+  })
+
+  it('uses bee names when the theme is on, and sends the same data', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    setBeeTheme(true)
+    try {
+      render(<BoardScreen />)
+
+      expect(screen.getByRole('heading', { name: 'Waggle Board' })).toBeTruthy()
+      expect(await screen.findByRole('group', { name: 'Bee 1' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Add bee' })).toBeTruthy()
+      expect(screen.getByLabelText('Hive (optional)')).toBeTruthy()
+      await user.type(screen.getByLabelText('Goal'), 'Plan the launch')
+      await user.click(screen.getByRole('button', { name: 'Start run' }))
+
+      expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.start, {
+        goal: 'Plan the launch',
+        projectId: null,
+        agents: [
+          expect.objectContaining({ name: 'Planner' }),
+          expect.objectContaining({ name: 'Reviewer' }),
+          expect.objectContaining({ name: 'Developer' }),
+          expect.objectContaining({ name: 'Coordinator' })
+        ]
+      })
+    } finally {
+      setBeeTheme(false)
+    }
+  })
+
+  it("calls the user's own posts the Beekeeper's in the bee theme", async () => {
+    installBoard(
+      snapshotOf(boardRun(), {
+        messages: [boardMessage({ authorKind: 'user', agentId: null, text: 'Go ahead.' })]
+      })
+    )
+    setBeeTheme(true)
+    try {
+      render(<BoardScreen />)
+
+      const thread = within(await screen.findByRole('log', { name: 'Board messages' }))
+      expect(thread.getByText('Beekeeper')).toBeTruthy()
+      expect(screen.getByRole('list', { name: 'Bees' })).toBeTruthy()
+    } finally {
+      setBeeTheme(false)
+    }
+  })
+
+  it('shows a live recorded handoff in both layouts and jumps to the speaker’s post', async () => {
+    const user = userEvent.setup()
+    const run = boardRun()
+    const planner = boardMessage()
+    const reviewer = boardMessage({
+      id: 'review',
+      agentId: 'a2',
+      replyTo: planner.id,
+      mentions: ['a1', 'a2', 'unlisted'],
+      text: 'I have checked the plan.'
+    })
+    const board = installBoard(
+      snapshotOf(run, { messages: [planner], generatingAgentId: 'a2', loadingModel: true })
+    )
+    render(<BoardScreen />)
+    const meetingTab = await screen.findByRole('tab', { name: 'Meeting Room' })
+    expect(screen.getByRole('tab', { name: 'Thread' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByRole('region', { name: 'At the meeting table' })).toBeNull()
+    await user.click(meetingTab)
+    const table = await screen.findByRole('region', { name: 'At the meeting table' })
+    expect(
+      within(table)
+        .getByRole('button', { name: 'Reviewer, Review, Loading model, 0 messages' })
+        .hasAttribute('disabled')
+    ).toBe(true)
+
+    act(() =>
+      board.change(snapshotOf(run, { messages: [planner, reviewer], generatingAgentId: 'a1' }))
+    )
+    expect(await within(table).findByText('Reviewer → Planner')).toBeTruthy()
+    expect(
+      within(table)
+        .getByRole('button', { name: 'Planner, Coordinator · Planning, Writing, 1 message' })
+        .hasAttribute('disabled')
+    ).toBe(false)
+    expect(within(table).getByText('Messages').nextElementSibling?.textContent).toBe('2')
+    expect(within(table).getByText('Handoffs').nextElementSibling?.textContent).toBe('1')
+    const handoff = within(table).getByRole('button', { name: 'Reviewer to Planner, 1 message' })
+    await user.click(handoff)
+    expect(handoff.getAttribute('aria-pressed')).toBe('true')
+    expect(table.querySelectorAll('.board-map-connection[data-focused="true"]')).toHaveLength(1)
+    await user.click(handoff)
+    expect(handoff.getAttribute('aria-pressed')).toBe('false')
+    const reviewerSeat = within(table)
+      .getByRole('button', { name: 'Reviewer, Review, Listening, 1 message' })
+      .closest('li')
+    expect(reviewerSeat?.getAttribute('data-role-color')).toBe('review')
+    expect(reviewerSeat?.querySelector('.board-map-bubble')?.textContent).toBe(reviewer.text)
+    const recentMessages = within(table).getByRole('region', { name: 'Recent messages' })
+    expect(document.getElementById('board-message-review')).toBeNull()
+    await user.click(
+      within(recentMessages).getByRole('button', { name: /I have checked the plan/ })
+    )
+    await waitFor(() => expect(document.activeElement?.id).toBe('board-message-review'))
+    expect(document.getElementById('board-message-review')?.dataset.highlighted).toBe('true')
+    expect(screen.getByRole('tab', { name: 'Thread' }).getAttribute('aria-selected')).toBe('true')
+
+    try {
+      act(() => setBeeTheme(true))
+      await user.click(await screen.findByRole('tab', { name: 'Hive' }))
+      const hive = await screen.findByRole('region', { name: 'Inside the hive' })
+      expect(within(hive).getByText('Reviewer → Planner')).toBeTruthy()
+      expect(within(hive).getByRole('list', { name: 'Hive positions' })).toBeTruthy()
+      expect(screen.queryByRole('region', { name: 'At the meeting table' })).toBeNull()
+      await user.click(within(hive).getByRole('button', { name: /Reviewer, Review/ }))
+      await waitFor(() => expect(document.activeElement?.id).toBe('board-message-review'))
+      expect(document.activeElement?.getAttribute('data-highlighted')).toBe('true')
+      await user.click(screen.getByRole('tab', { name: 'Hive' }))
+      await user.click(screen.getByRole('button', { name: /Planner, Queen · Planning/ }))
+      await waitFor(() => expect(document.activeElement?.id).toBe(`board-message-${planner.id}`))
+      expect(document.getElementById(`board-message-${planner.id}`)?.dataset.highlighted).toBe(
+        'true'
+      )
+      expect(document.getElementById('board-message-review')?.dataset.highlighted).toBe('false')
+    } finally {
+      act(() => setBeeTheme(false))
+    }
+  })
+
+  it('seats nine agents at the table and inside a twelve-cell Hive', async () => {
+    const user = userEvent.setup()
+    const seed = boardRun().agents[0]!
+    const agents = Array.from({ length: 9 }, (_, index) => ({
+      ...seed,
+      id: `member-${index}`,
+      name: `Member-${index + 1}`
+    }))
+    installBoard(snapshotOf(boardRun({ agents })))
+    render(<BoardScreen />)
+    await user.click(await screen.findByRole('tab', { name: 'Meeting Room' }))
+    const seats = within(await screen.findByRole('list', { name: 'Table seats' })).getAllByRole(
+      'listitem'
+    )
+    expect(seats).toHaveLength(9)
+    expect(new Set(seats.map((seat) => seat.getAttribute('style'))).size).toBe(9)
+    try {
+      act(() => setBeeTheme(true))
+      const hive = await screen.findByRole('region', { name: 'Inside the hive' })
+      const occupied = within(hive).getAllByRole('listitem')
+      const vacant = hive.querySelectorAll('.board-map-hive-vacancy')
+      expect(occupied).toHaveLength(9)
+      expect(vacant).toHaveLength(3)
+      expect(new Set([...occupied, ...vacant].map((cell) => cell.getAttribute('style'))).size).toBe(
+        12
+      )
+      expect(hive.querySelector('.board-map-queen-crown')).not.toBeNull()
+    } finally {
+      act(() => setBeeTheme(false))
+    }
+  })
+
+  it('starts a continuous board without a token cap when the user selects it', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard()
+    render(<BoardScreen />)
+    await user.type(await screen.findByLabelText('Goal'), 'Keep reviewing the plan')
+    await user.click(screen.getByRole('checkbox', { name: 'Continue until stopped' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Limit total output tokens' }))
+    expect(screen.getByLabelText('Output token limit')).toHaveProperty('disabled', true)
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({ continuous: true, maxOutputTokens: null })
+    )
+  })
+
   it('stops a run, which then takes no more posts or resumes', async () => {
     const user = userEvent.setup()
     const { proInvoke } = installBoard(
@@ -277,7 +723,8 @@ describe('BoardScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Stop' }))
 
     expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.stop, 'run-1')
-    expect(await screen.findByText('This run is stopped and takes no more posts.')).toBeTruthy()
+    expect(await screen.findByText('Continue the run to add more posts.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Continue run' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
     expect(screen.queryByLabelText('Your message')).toBeNull()
@@ -314,17 +761,22 @@ describe('BoardScreen', () => {
     expect(screen.getByRole('button', { name: 'Resume' })).toHaveProperty('disabled', false)
   })
 
-  it('cannot resume or post to a run that used all its turns', async () => {
-    installBoard(snapshotOf(boardRun({ state: 'paused', pauseReason: 'turn-limit' })))
+  it('can switch a spent run to continuous while blocking regular resume and posting', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard(
+      snapshotOf(boardRun({ state: 'paused', pauseReason: 'turn-limit' }))
+    )
     render(<BoardScreen />)
 
     expect((await screen.findByRole('status')).textContent).toContain(
-      'used all 12 of its agent turns. It cannot be resumed or posted to.'
+      'used all 12 of its planned turns.'
     )
     expect(screen.getByRole('button', { name: 'Resume' })).toHaveProperty('disabled', true)
     expect(screen.getByLabelText('Your message')).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: 'Post' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: 'Stop' })).toHaveProperty('disabled', false)
+    await user.click(screen.getByRole('button', { name: 'Continue until stopped' }))
+    expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.resume, 'run-1', true)
   })
 
   it('shows why runs could not load and recovers on retry', async () => {

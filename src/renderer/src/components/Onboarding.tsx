@@ -9,6 +9,7 @@ import type { ViewMode } from '@renderer/lib/view-modes'
 import logo from '@/assets/logo.png'
 import { Button } from './ui/button'
 import { analyticsBridge } from '@renderer/lib/analytics'
+import { CHAT_VIEW } from '@renderer/lib/current-view'
 import { ArrowRightIcon, CheckIcon, LockSimpleIcon } from '@phosphor-icons/react'
 import { FeaturesStep, GroupsStep } from './onboarding/PickSteps'
 import { GuideStep } from './onboarding/GuideStep'
@@ -149,7 +150,7 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
 
   const next = (): void => {
     if (currentStep < last) goTo(currentStep + 1)
-    else finish()
+    else finish(CHAT_VIEW)
   }
 
   // Every step is a route: Cmd+[ goes back, Cmd+] goes forward to a step already reached.
@@ -179,7 +180,12 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
       <div className="onboarding-stage">
         <AnimatePresence mode="wait">
           {stepId === 'welcome' && (
-            <motion.div key="welcome" {...fade} ref={focusStepHeading} className="onboarding-welcome">
+            <motion.div
+              key="welcome"
+              {...fade}
+              ref={focusStepHeading}
+              className="onboarding-welcome"
+            >
               {/* The language, set to the computer's; the same list as Settings → Language. */}
               <div className="onboarding-language">
                 <LanguageSelect id="onboarding-language" />

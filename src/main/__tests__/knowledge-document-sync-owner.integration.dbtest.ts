@@ -30,6 +30,7 @@ import type {
   KnowledgeDocumentMutation,
   KnowledgeDocumentSnapshot
 } from '../sync-knowledge-document'
+import { removeProfile } from './harness/remove-profile'
 
 // The embedding model folder is pinned to a missing one: indexing skips vectors (the product's own
 // "folder unavailable" path) and search runs on the real keyword index, with no download.
@@ -38,8 +39,8 @@ configureRuntime({ dataDir: TMP_DIR, modelsDir: path.join(TMP_DIR, 'model-folder
 const PROJECT_ID = '22222222-2222-4222-8222-222222222222'
 const REMOTE_SYNC_ID = '33333333-3333-4333-8333-333333333333'
 
-afterAll(() => {
-  fs.rmSync(TMP_DIR, { recursive: true, force: true })
+afterAll(async () => {
+  await removeProfile(TMP_DIR)
 })
 
 describe('desktop knowledge-document sync owner', () => {
@@ -120,9 +121,18 @@ describe('desktop knowledge-document sync owner', () => {
         current: [],
         question: 'What is in op.txt?',
         previousQuestions: [],
-        budget: { ctx: 8192, replyReserve: 1024, systemTokens: 200, requiredToolTokens: 0, historyTokens: 0, questionTokens: 20 }
+        budget: {
+          ctx: 8192,
+          replyReserve: 1024,
+          systemTokens: 200,
+          requiredToolTokens: 0,
+          historyTokens: 0,
+          questionTokens: 20
+        }
       })
-      expect(`${turn?.stable}${turn?.turn}`).toMatch(/<document name="op\.txt"[^>]*>\n<source id="S\d+" (page="1"|at="part 1")>\nop\n<\/source>/)
+      expect(`${turn?.stable}${turn?.turn}`).toMatch(
+        /<document name="op\.txt"[^>]*>\n<source id="S\d+" (page="1"|at="part 1")>\nop\n<\/source>/
+      )
     })
 
     await service.toggleDocument(indexed.id, false)

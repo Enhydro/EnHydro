@@ -40,9 +40,9 @@ export function ScribeScreen(): React.JSX.Element {
     }
     setChecking(true)
     try {
-      const res = (await window.api.proInvoke?.('scribe:check', input).catch(() => null)) as
-        | ScribeCheckResult
-        | null
+      const res = (await window.api
+        .proInvoke?.('scribe:check', input)
+        .catch(() => null)) as ScribeCheckResult | null
       setResult(res)
     } finally {
       setChecking(false)
@@ -76,7 +76,9 @@ export function ScribeScreen(): React.JSX.Element {
           />
           <div className="flex items-center justify-between text-xs text-neutral-500">
             <span>{text.trim() ? text.trim().split(/\s+/).length : 0} words</span>
-            <span>{checking ? 'Checking…' : result ? `${result.issues.length} suggestions` : 'Ready'}</span>
+            <span>
+              {checking ? 'Checking…' : result ? `${result.issues.length} suggestions` : 'Ready'}
+            </span>
           </div>
         </section>
 

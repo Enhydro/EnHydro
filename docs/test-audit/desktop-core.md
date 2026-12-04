@@ -54,7 +54,8 @@ E=$(node -p 'require("electron")'); OFFGRID_DATA_DIR=$(mktemp -d) ELECTRON_RUN_A
 - `task-history-ipc.dbtest.ts`: Continue routes a web task to the paired browser. A computer task goes to the AX rail, or to the vision rail when there is no app to target.
 
 **Shared fakes:**
-- `fake-mac-desktop.ts`: the Accessibility and capture helper executables, and `open`, `mdfind`, `mdls` and `PlistBuddy` at `node:child_process`.
+- `fake-mac-desktop.ts`: the Accessibility and capture helper executables.
+- `fake-mac-commands.ts`: `open`, `mdfind`, `mdls` and `PlistBuddy` at `node:child_process`.
 - `fake-input-device.ts`: nut.js through Node's module cache. It checks it is in place before anything acts, so no test moves this Mac's mouse or keyboard.
 - `fake-llama-engine.ts` with `useModelBrain`, `fake-kev-runtime.ts`, `fake-actions-helper.ts`, `fake-download-host.ts`, `decision-port-lock.ts`.
 

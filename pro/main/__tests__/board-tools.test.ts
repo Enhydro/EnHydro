@@ -17,7 +17,8 @@ const agent = {
   model: null,
   role: '',
   instructions: '',
-  tools: ['calculator']
+  tools: ['calculator'],
+  skills: []
 }
 
 /** A model that makes each given round of calls, then answers. */
@@ -39,7 +40,8 @@ function turn(
   run: BoardTools['run'] = vi.fn<BoardTools['run']>(async () => ({
     status: 'completed',
     text: '4'
-  }))
+  })),
+  input: { userCalculation?: string; agentTools?: string[] } = {}
 ): { reply: ReturnType<typeof runToolTurn>; records: string[]; run: BoardTools['run'] } {
   const records: string[] = []
   const tools: BoardTools = {
@@ -49,13 +51,14 @@ function turn(
     decline: vi.fn()
   }
   const reply = runToolTurn({
-    agent,
+    agent: { ...agent, tools: input.agentTools ?? agent.tools },
     messages: [],
     llm: { streamChat },
     tools,
     context: { projectId: null, sourceRef: 'board:run' },
     record: (text) => records.push(text),
-    signal: new AbortController().signal
+    signal: new AbortController().signal,
+    userCalculation: input.userCalculation
   })
   return { reply, records, run }
 }
@@ -64,6 +67,30 @@ const offered = (llm: ReturnType<typeof model>, round: number): unknown =>
   llm.mock.calls[round]![2]?.tools
 
 describe('runToolTurn', () => {
+  it('provides an explicitly requested calculation before the model answers', async () => {
+    const llm = model()
+    const { reply, records, run } = turn(llm, undefined, { userCalculation: '2+2' })
+    await expect(reply).resolves.toMatchObject({ text: 'Answer.' })
+    expect(run).toHaveBeenCalledWith(
+      'calculator',
+      { expression: '2+2' },
+      { projectId: null, sourceRef: 'board:run' }
+    )
+    expect(records).toEqual(['CALCULATOR {"expression":"2+2"}\n4'])
+    expect(llm.mock.calls[0]?.[0]).toContainEqual(
+      expect.objectContaining({ role: 'tool', content: '4' })
+    )
+  })
+
+  it('does not calculate before the model when calculator is absent from the agent list', async () => {
+    const { reply, run } = turn(model(), undefined, {
+      userCalculation: '2+2',
+      agentTools: ['web_search']
+    })
+    await reply
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('cannot call a tool that is not on the agent list', async () => {
     const llm = model(['web_search'])
     const { reply, records, run } = turn(llm)

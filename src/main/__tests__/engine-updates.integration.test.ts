@@ -10,6 +10,8 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEngineUpdater, type EngineUpdater } from '../engine-updates'
 import type { EngineRelease } from '../../shared/engine-updates'
+import { exe } from '../runtime-env'
+import { versionedExecutableBytes } from './harness/executable-fixture'
 
 const sha = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
 
@@ -27,9 +29,10 @@ let stalledFile: 'headers' | 'body' | null
 
 const RUNTIME = Buffer.from('cuda runtime library bytes')
 
-function engineScript(version: string, exitCode = 0): Buffer {
-  return Buffer.from(`#!/bin/sh\necho "version: ${version}"\nexit ${exitCode}\n`)
-}
+// The published engine really starts, so it is built and named for the host.
+const SERVER = exe('llama-server')
+const engineScript = (version: string, exitCode = 0): Buffer =>
+  versionedExecutableBytes(version, exitCode)
 
 function publish(
   releases: { version: string; server: Buffer }[],
@@ -42,12 +45,12 @@ function publish(
     return {
       id: 'llama-cuda',
       version,
-      smokeTest: 'llama-cuda/llama-server',
+      smokeTest: `llama-cuda/${SERVER}`,
       files: [
-        { path: 'llama-cuda/llama-server', sha256: sha(body), size: body.length, mode: 0o755 },
+        { path: `llama-cuda/${SERVER}`, sha256: sha(body), size: body.length, mode: 0o755 },
         { path: 'cuda-runtime/libcudart.so.12', sha256: sha(RUNTIME), size: RUNTIME.length }
       ],
-      links: [{ path: 'llama-cuda/libllama.so', target: 'llama-server' }]
+      links: [{ path: 'llama-cuda/libllama.so', target: SERVER }]
     }
   })
   const index = Buffer.from(JSON.stringify({ schemaVersion: 1, platform: 'linux', engines }))
@@ -137,8 +140,11 @@ describe('engine updates', () => {
     expect(folder).toBe(path.join(dataDir, 'engines', 'linux-llama-cuda-b11551'))
     expect(process.env.OFFGRID_ENGINE_ROOTS).toBe(folder)
     expect(fs.readFileSync(path.join(folder!, 'cuda-runtime', 'libcudart.so.12'))).toEqual(RUNTIME)
-    expect(fs.readlinkSync(path.join(folder!, 'llama-cuda', 'libllama.so'))).toBe('llama-server')
-    expect(fs.statSync(path.join(folder!, 'llama-cuda', 'llama-server')).mode & 0o111).not.toBe(0)
+    expect(fs.readlinkSync(path.join(folder!, 'llama-cuda', 'libllama.so'))).toBe(SERVER)
+    // Windows runs a file by its extension; only POSIX hosts store an executable bit.
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(path.join(folder!, 'llama-cuda', SERVER)).mode & 0o111).not.toBe(0)
+    }
     // The runtime library already sat in the pack, so only the engine itself was downloaded.
     expect(requested.filter((url) => url.startsWith('/files/'))).toEqual([
       `/files/${sha(engineScript('b11551'))}`

@@ -225,7 +225,7 @@ jobs:
         run: |
           pin() { node -p "require('./resources/engine-pins.json').$1"; }
           curl -fL --retry 3 -o "$RUNNER_TEMP/base.tar.gz" \
-            "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['linux-native'].name")"
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$(pin archives.release)/$(pin "archives['linux-native'].name")"
           echo "$(pin "archives['linux-native'].sha256")  $RUNNER_TEMP/base.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin "$RUNNER_TEMP/base"
           tar -xzf "$RUNNER_TEMP/base.tar.gz" -C "$RUNNER_TEMP/base" --no-same-owner
@@ -331,7 +331,7 @@ jobs:
         run: |
           pin() { node -p "require('./resources/engine-pins.json').$1"; }
           curl -fL --retry 3 -o "$RUNNER_TEMP/base.tar.gz" \
-            "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['mac-native'].name")"
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$(pin archives.release)/$(pin "archives['mac-native'].name")"
           echo "$(pin "archives['mac-native'].sha256")  $RUNNER_TEMP/base.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/base"
           tar -xzf "$RUNNER_TEMP/base.tar.gz" -C "$RUNNER_TEMP/base"

@@ -2,18 +2,28 @@
  * The board's run loop: who speaks next, and when the run stops. It has no approval path on
  * purpose, so nothing an agent writes can approve an action.
  */
-import type {
-  BoardAgent,
-  BoardMessage,
-  NewBoardMessage,
-  PendingApproval,
-  RunLimits,
-  RunOutcome
+import {
+  boardOutputTokens,
+  type BoardAgent,
+  type BoardAuthorKind,
+  type BoardMessage,
+  type NewBoardMessage,
+  type PendingApproval,
+  type RunLimits,
+  type RunOutcome
 } from '../../shared/board'
+
+export type RecordKind = Extract<BoardAuthorKind, 'tool' | 'skill'>
+export type RecordUsage = Pick<NewBoardMessage, 'tokens' | 'estimatedTokens'>
+export type RecordBoardEvent = (text: string, kind?: RecordKind, usage?: RecordUsage) => void
 
 export interface AgentReply {
   text: string
   tokens: number | null
+  model?: string
+  estimatedTokens?: boolean
+  /** A rejected response still counts toward output usage. */
+  rejection?: string
   /** The turn stopped at a call that waits for the user. */
   pending?: PendingApproval
 }
@@ -24,8 +34,10 @@ export interface BoardPorts {
     agent: BoardAgent
     history: readonly BoardMessage[]
     signal: AbortSignal
-    /** Puts what a tool call did on the board, as it happens. */
-    record(text: string): void
+    maxOutputTokens?: number
+    retry?: boolean
+    /** Puts a tool call, or the skill picked, on the board as it happens. */
+    record: RecordBoardEvent
   }): Promise<AgentReply>
   /** Read before every turn, so the user can pause an agent mid-run. */
   isAgentPaused(agentId: string): boolean
@@ -50,6 +62,11 @@ export interface BoardRunRequest {
 const AGENT_NAME = /^[\w-]+$/
 const MENTION = /@([\w-]+)/g
 const ATTEMPTS_PER_TURN = 2
+const MAX_TURN_OUTPUT_TOKENS = 1_024
+const MODERATOR_COMPLETION = /(?:^|\n)BOARD_COMPLETE\s*$/
+
+/** The local backend rejected this load before generation started. */
+export class BoardModelUnavailableError extends Error {}
 
 export function assertValidAgents(agents: readonly BoardAgent[], limits: RunLimits): void {
   if (agents.length === 0) throw new Error('A board run needs at least one agent.')
@@ -62,6 +79,9 @@ export function assertValidAgents(agents: readonly BoardAgent[], limits: RunLimi
   if (new Set(agents.map((agent) => agent.name.toLowerCase())).size !== agents.length) {
     throw new Error('Agent names must be unique.')
   }
+  if (agents.filter((agent) => agent.moderator).length > 1) {
+    throw new Error('A board run can have only one moderator.')
+  }
 }
 
 /** Ids of the agents @mentioned in `text`, in the order they are first mentioned. */
@@ -72,36 +92,73 @@ export function mentionedAgentIds(text: string, agents: readonly BoardAgent[]): 
   return [...new Set(ids)]
 }
 
-/** Agents the user mentioned who have not yet had a turn that saw that post, oldest first. */
-function awaitedByUser(history: readonly BoardMessage[]): string[] {
+/** Mentions are pending until the recipient has had a turn that saw the post. */
+function pendingMentions(history: readonly BoardMessage[]): { user: string[]; agent: string[] } {
   const position = new Map(history.map((message, index) => [message.id, index]))
-  const sawPost = (turn: BoardMessage, post: number): boolean =>
-    turn.replyTo !== null && (position.get(turn.replyTo) ?? -1) >= post
-  return history.flatMap((message, post) => {
-    if (message.authorKind !== 'user') return []
-    return message.mentions.filter(
-      (id) => !history.slice(post + 1).some((turn) => turn.agentId === id && sawPost(turn, post))
-    )
-  })
+  const lastSeen = new Map<string, number>()
+  for (const turn of history) {
+    if (!turn.agentId || turn.replyTo === null) continue
+    const seen = position.get(turn.replyTo) ?? -1
+    lastSeen.set(turn.agentId, Math.max(seen, lastSeen.get(turn.agentId) ?? -1))
+  }
+  const user = new Set<string>()
+  const agent = new Set<string>()
+  const latestUser = lastUserIndex(history)
+  for (const [index, message] of history.entries()) {
+    const pending =
+      message.authorKind === 'user'
+        ? user
+        : message.authorKind === 'agent' && index > latestUser
+          ? agent
+          : null
+    if (!pending) continue
+    for (const id of message.mentions) {
+      if (id !== message.agentId && (lastSeen.get(id) ?? -1) < index) pending.add(id)
+    }
+  }
+  return { user: [...user], agent: [...agent] }
 }
 
-/** The user's mentions come first, then the latest message's, then the next agent in order. */
+function speakerWithMention(
+  candidates: readonly BoardAgent[],
+  mentions: readonly string[]
+): BoardAgent | undefined {
+  for (const id of mentions) {
+    const agent = candidates.find((candidate) => candidate.id === id)
+    if (agent) return agent
+  }
+  return undefined
+}
+
+/** Human requests go first. Agent handoffs run within the least-heard group. */
 function nextSpeaker(
   agents: readonly BoardAgent[],
   history: readonly BoardMessage[],
   isPaused: (agentId: string) => boolean
 ): BoardAgent | null {
-  const latest = history.at(-1)
-  const available = (agent: BoardAgent): boolean => !isPaused(agent.id)
-  const handedOver = (latest?.mentions ?? []).filter((id) => id !== latest?.agentId)
-  for (const id of [...awaitedByUser(history), ...handedOver]) {
-    const mentioned = agents.find((agent) => agent.id === id)
-    if (mentioned && available(mentioned)) return mentioned
-  }
+  const ready = agents.filter((agent) => !isPaused(agent.id))
+  if (!ready.length) return null
+  const pending = pendingMentions(history)
+  const askedFor = speakerWithMention(ready, pending.user)
+  if (askedFor) return askedFor
+
   const lastAgentId = history.findLast((message) => message.agentId !== null)?.agentId
+  const moderator = ready.find((agent) => agent.moderator)
+  if (lastAgentId === undefined && moderator) return moderator
+
+  const turns = new Map<string, number>()
+  for (const message of history.slice(lastUserIndex(history) + 1)) {
+    if (message.agentId && (message.authorKind === 'agent' || message.authorKind === 'system')) {
+      turns.set(message.agentId, (turns.get(message.agentId) ?? 0) + 1)
+    }
+  }
+  const leastHeard = Math.min(...ready.map((agent) => turns.get(agent.id) ?? 0))
+  const eligible = ready.filter((agent) => (turns.get(agent.id) ?? 0) === leastHeard)
+  const nominated = speakerWithMention(eligible, pending.agent)
+  if (nominated) return nominated
   const start = agents.findIndex((agent) => agent.id === lastAgentId) + 1
   const rotation = [...agents.slice(start), ...agents.slice(0, start)]
-  return rotation.find(available) ?? null
+  return rotation.find((agent) => eligible.includes(agent)) ?? null
 }
 
 const lastUserIndex = (history: readonly BoardMessage[]): number =>
@@ -110,13 +167,15 @@ const lastUserIndex = (history: readonly BoardMessage[]): number =>
 /** Whether the agent already said this since the user last posted. */
 function isRepeat(history: readonly BoardMessage[], agentId: string, text: string): boolean {
   const normalize = (value: string): string => value.trim().toLowerCase().replace(/\s+/g, ' ')
+  const normalized = normalize(text)
+  if (!normalized) return false
   return history
     .slice(lastUserIndex(history) + 1)
     .some(
       (message) =>
         message.authorKind === 'agent' &&
-        message.agentId === agentId &&
-        normalize(message.text) === normalize(text)
+        (message.agentId === agentId || normalized.length >= 40) &&
+        normalize(message.text) === normalized
     )
 }
 
@@ -124,11 +183,18 @@ function isRepeat(history: readonly BoardMessage[], agentId: string, text: strin
 export function reachedLimit(
   history: readonly BoardMessage[],
   limits: RunLimits
-): 'turn-limit' | 'needs-user' | null {
-  // A tool call is part of its agent's turn, not a turn of its own.
+): 'turn-limit' | 'token-limit' | 'needs-user' | null {
+  // Tool calls and skill records are part of their agent's turn, not turns of their own.
   const agentTurns = (messages: readonly BoardMessage[]): number =>
-    messages.filter((message) => message.agentId !== null && message.authorKind !== 'tool').length
-  if (agentTurns(history) >= limits.maxTurns) return 'turn-limit'
+    messages.filter(
+      (message) =>
+        message.agentId !== null && message.authorKind !== 'tool' && message.authorKind !== 'skill'
+    ).length
+  if (!limits.continuous && agentTurns(history) >= limits.maxTurns) return 'turn-limit'
+  if (limits.maxOutputTokens !== null && boardOutputTokens(history) >= limits.maxOutputTokens) {
+    return 'token-limit'
+  }
+  if (limits.continuous) return null
   // A user post, or a board notice such as the user's resume, starts the count again.
   const sinceUser = history.slice(history.findLastIndex((message) => message.agentId === null) + 1)
   return agentTurns(sinceUser) >= limits.maxAgentRepliesBeforeUser ? 'needs-user' : null
@@ -150,32 +216,65 @@ async function replyWithRetry(
   request: BoardRunRequest,
   agent: BoardAgent,
   history: readonly BoardMessage[],
-  record: (text: string) => void
-): Promise<AgentReply | { failure: string }> {
+  record: RecordBoardEvent
+): Promise<
+  | AgentReply
+  | { failure: string; blockedModel?: true; tokens: number | null; estimatedTokens?: boolean }
+> {
+  const limit = request.limits.maxOutputTokens
+  let remaining =
+    limit === null
+      ? MAX_TURN_OUTPUT_TOKENS
+      : Math.min(MAX_TURN_OUTPUT_TOKENS, limit - boardOutputTokens(history))
+  let tokens: number | null = null
+  let estimatedTokens = false
+  const usage = (): Pick<AgentReply, 'tokens' | 'estimatedTokens'> => ({
+    tokens,
+    ...(estimatedTokens ? { estimatedTokens: true } : {})
+  })
+  let isRetry = false
   const generate = async (): Promise<AgentReply> => {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.replyTimeoutMs)])
     // Nothing from an abandoned attempt reaches the board.
-    const recordWhileLive = (text: string): void => {
-      if (!signal.aborted) record(text)
+    const recordWhileLive: RecordBoardEvent = (text, kind, recordedUsage): void => {
+      if (!signal.aborted) record(text, kind, recordedUsage)
     }
     const reply = await unlessAborted(
-      request.ports.generate({ agent, history, signal, record: recordWhileLive }),
+      request.ports.generate({
+        agent,
+        history,
+        signal,
+        record: recordWhileLive,
+        maxOutputTokens: remaining,
+        retry: isRetry
+      }),
       signal
     )
-    if (!reply.pending && !reply.text.trim()) throw new Error('The model returned an empty reply.')
-    return reply
+    if (reply.tokens !== null) {
+      tokens = (tokens ?? 0) + reply.tokens
+      remaining -= reply.tokens
+      estimatedTokens ||= reply.estimatedTokens === true
+    }
+    if (!reply.pending && (reply.rejection || !reply.text.trim())) {
+      throw new Error(reply.rejection ?? 'The model returned an empty reply.')
+    }
+    return { ...reply, ...usage() }
   }
   let failure = ''
-  for (let attempt = 0; attempt < ATTEMPTS_PER_TURN; attempt += 1) {
+  for (let attempt = 0; attempt < ATTEMPTS_PER_TURN && remaining > 0; attempt += 1) {
     try {
       return await (request.ports.admit?.(generate, request.signal) ?? generate())
     } catch (error) {
       if (request.signal.aborted) break
       failure = error instanceof Error ? error.message : String(error)
       console.warn(`[board] ${agent.name} turn attempt ${attempt + 1} failed`, error)
+      if (error instanceof BoardModelUnavailableError) {
+        return { failure, blockedModel: true, ...usage() }
+      }
+      isRetry = true
     }
   }
-  return { failure }
+  return { failure, ...usage() }
 }
 
 /** Read through a call: stop can arrive during any await. */
@@ -187,25 +286,38 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
   assertValidAgents(agents, limits)
   const appended = [...request.history]
   const board = (): readonly BoardMessage[] => ports.listMessages?.() ?? appended
+  const failedAgents = new Set<string>()
+  const blockedModels = new Set<string | null>()
 
   while (!stopRequested(signal)) {
     const history = [...board()]
     const limit = reachedLimit(history, limits)
     if (limit) return { state: 'paused', reason: limit }
-    const agent = nextSpeaker(agents, history, (id) => ports.isAgentPaused(id))
-    if (!agent) return { state: 'paused', reason: 'no-agent-available' }
+    const available = agents.filter((member) => !ports.isAgentPaused(member.id))
+    const agent = nextSpeaker(
+      agents,
+      history,
+      (id) => !available.some((member) => member.id === id && !blockedModels.has(member.model))
+    )
+    if (!agent) {
+      return {
+        state: 'paused',
+        reason: available.length > 0 ? 'model-unavailable' : 'no-agent-available'
+      }
+    }
 
-    const record = (text: string): void => {
+    const record: RecordBoardEvent = (text, kind = 'tool', usage): void => {
       appended.push(
         ports.append({
           runId,
-          authorKind: 'tool',
+          authorKind: kind,
           agentId: agent.id,
           model: agent.model,
           replyTo: null,
           mentions: [],
           text,
-          tokens: null
+          tokens: null,
+          ...usage
         })
       )
     }
@@ -214,30 +326,56 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     if (stopRequested(signal)) break
 
     const failed = 'failure' in reply
-    const repeated = !failed && isRepeat(history, agent.id, reply.text)
+    const completionMarker = !failed && agent.moderator && MODERATOR_COMPLETION.test(reply.text)
+    const completed = completionMarker && !limits.continuous
+    const text = failed
+      ? ''
+      : completionMarker
+        ? reply.text.replace(MODERATOR_COMPLETION, '').trim()
+        : reply.text
+    const repeated = !failed && isRepeat(history, agent.id, text)
     // A post made during this reply still gets answered, so it outranks the repetition pause.
     const userPosted = board()
       .slice(history.length)
       .some((message) => message.authorKind === 'user')
     // A turn that stopped for approval may have said nothing yet.
-    if (failed || reply.text.trim()) {
+    if (failed || text.trim() || reply.tokens) {
       appended.push(
         ports.append({
           runId,
-          authorKind: failed ? 'system' : 'agent',
+          authorKind: failed || !text.trim() ? 'system' : 'agent',
           agentId: agent.id,
-          model: agent.model,
+          model: failed ? agent.model : (reply.model ?? agent.model),
           replyTo: history.at(-1)?.id ?? null,
-          mentions: failed ? [] : mentionedAgentIds(reply.text, agents),
-          text: failed ? `${agent.name}'s turn failed: ${reply.failure}` : reply.text,
-          tokens: failed ? null : reply.tokens
+          mentions: failed ? [] : mentionedAgentIds(text, agents),
+          text: failed
+            ? `${agent.name}'s turn failed: ${reply.failure}`
+            : text || 'No text was returned.',
+          tokens: reply.tokens,
+          ...(reply.estimatedTokens ? { estimatedTokens: true } : {})
         })
       )
     }
     if (!failed && reply.pending) {
       return { state: 'paused', reason: 'needs-approval', pending: reply.pending }
     }
+    if (completed && !userPosted) return { state: 'stopped' }
     if (repeated && !userPosted) return { state: 'paused', reason: 'repetition' }
+    if (!failed || userPosted) failedAgents.clear()
+    else {
+      failedAgents.add(agent.id)
+      if (reply.blockedModel) blockedModels.add(agent.model)
+      if (
+        agents.every(
+          (member) =>
+            ports.isAgentPaused(member.id) ||
+            blockedModels.has(member.model) ||
+            failedAgents.has(member.id)
+        )
+      ) {
+        return { state: 'paused', reason: 'model-unavailable' }
+      }
+    }
   }
   return { state: 'stopped' }
 }

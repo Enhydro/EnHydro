@@ -21,10 +21,15 @@ export const boardApi = {
   start: (input: StartBoardInput): Promise<BoardSnapshot> => invoke(BOARD_CHANNELS.start, input),
   post: (runId: string, text: string): Promise<BoardSnapshot> =>
     invoke(BOARD_CHANNELS.post, runId, text),
-  resume: (runId: string): Promise<BoardSnapshot> => invoke(BOARD_CHANNELS.resume, runId),
+  resume: (runId: string, continuous?: true): Promise<BoardSnapshot> =>
+    continuous ? invoke(BOARD_CHANNELS.resume, runId, true) : invoke(BOARD_CHANNELS.resume, runId),
   stop: (runId: string): Promise<BoardSnapshot> => invoke(BOARD_CHANNELS.stop, runId),
   setAgentPaused: (runId: string, agentId: string, paused: boolean): Promise<BoardSnapshot> =>
     invoke(BOARD_CHANNELS.setAgentPaused, runId, agentId, paused),
+  setAgentModel: (runId: string, agentId: string, model: string | null): Promise<BoardSnapshot> =>
+    invoke(BOARD_CHANNELS.setAgentModel, runId, agentId, model),
+  setPinned: (runId: string, messageId: string, pinned: boolean): Promise<BoardSnapshot> =>
+    invoke(BOARD_CHANNELS.setPinned, runId, messageId, pinned),
   /** Returns the unsubscribe for this listener only. */
   onChanged(listener: (runId: string) => void): () => void {
     const unsubscribe = availableDesktopApi().proOn?.(BOARD_CHANNELS.changed, (runId) => {

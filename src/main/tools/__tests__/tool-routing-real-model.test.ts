@@ -59,4 +59,21 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
     )
     expect(await routedTo('Fetch the text of https://example.org')).toContain('read_url')
   }, 60_000)
+
+  it.each([
+    ['What is 4839 times 2917?', 'calculator'],
+    ['if I drive 340 miles on 11 gallons what is my mpg', 'calculator'],
+    ['what is the weather in Boston right now', 'web_search']
+  ])('offers the tool for "%s"', async (request, tool) => {
+    expect(await routedTo(request)).toContain(tool)
+  })
+
+  it.each(['write a short poem about the sea', 'explain how transformers work'])(
+    'offers no calculator or web search for "%s"',
+    async (request) => {
+      const offered = await routedTo(request)
+      expect(offered).not.toContain('calculator')
+      expect(offered).not.toContain('web_search')
+    }
+  )
 })

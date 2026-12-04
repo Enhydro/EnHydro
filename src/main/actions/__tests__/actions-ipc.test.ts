@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installFakeActionsHelper } from '../../__tests__/harness/fake-actions-helper'
+import { installHostActionsHelper } from './install-host-actions-helper'
 
 const world = vi.hoisted(() => ({
   profile: '',
@@ -36,24 +36,25 @@ vi.mock('electron', () => ({
   }
 }))
 
-const helper = installFakeActionsHelper(world.profile)
+const helper = installHostActionsHelper(world.profile)
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 let restoreCwd: () => void = () => {}
 beforeAll(() => {
   process.env.OFFGRID_DATA_DIR = world.profile
   restoreCwd = helper.useFrom()
 })
-afterAll(() => {
+afterAll(async () => {
   restoreCwd()
+  await removeProfile(world.profile)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(world.profile, { recursive: true, force: true })
 })
 
 import { registerActionsIpc } from '../actions-ipc'
 import { getActionsRuntime } from '../use-runtime'
 import { gateHost } from '../gate-host'
 import { computePayloadHash, type ActionRecord } from '@offgrid/use'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const record = (): ActionRecord => {
   const payload = { type: 'message', intent: 'text Ali', args: { text: 'hi' } }

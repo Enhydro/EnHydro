@@ -67,12 +67,11 @@ describe('terminateEngine — SIGTERM → SIGKILL escalation (fakes)', () => {
 // Real-process integration: prove the escalation actually reaps an OS process — including one that
 // TRAPS SIGTERM (the "won't die on a polite ask" case that motivated this task).
 function realEffects(proc: ChildProcess): TeardownEffects {
-  const pid = proc.pid as number
   return {
     isAlive: () => proc.exitCode === null && proc.signalCode === null,
     sendSignal: (sig) => {
       try {
-        process.kill(pid, sig)
+        proc.kill(sig)
       } catch {
         /* already gone */
       }
@@ -104,15 +103,20 @@ describe('terminateEngine — real OS process', () => {
     expect(proc.signalCode).toBe('SIGTERM')
   })
 
-  it('force-kills a process that TRAPS SIGTERM (forced)', async () => {
-    const proc = spawn(process.execPath, [
-      '-e',
-      "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)"
-    ])
-    // Wait until the child has actually installed the SIGTERM trap (avoid signalling during startup,
-    // before the handler exists — that would let the default terminate win and look "graceful").
-    await new Promise((r) => proc.stdout!.once('data', r))
-    expect(await terminateEngine(realEffects(proc), 400)).toBe('forced')
-    expect(proc.signalCode).toBe('SIGKILL')
-  })
+  // Windows has no signal a process can trap: SIGTERM ends it outright, so there is nothing to
+  // escalate from.
+  it.skipIf(process.platform === 'win32')(
+    'force-kills a process that TRAPS SIGTERM (forced)',
+    async () => {
+      const proc = spawn(process.execPath, [
+        '-e',
+        "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)"
+      ])
+      // Wait until the child has actually installed the SIGTERM trap (avoid signalling during startup,
+      // before the handler exists — that would let the default terminate win and look "graceful").
+      await new Promise((r) => proc.stdout!.once('data', r))
+      expect(await terminateEngine(realEffects(proc), 400)).toBe('forced')
+      expect(proc.signalCode).toBe('SIGKILL')
+    }
+  )
 })

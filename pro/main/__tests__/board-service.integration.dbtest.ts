@@ -2,6 +2,7 @@
 import Database from 'better-sqlite3-multiple-ciphers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { registerBoardService } from '../board/board-service'
 import { createBoardStore } from '../board/board-store'
 import {
@@ -76,6 +77,7 @@ const hangingReply: Chat = (_messages, _timeout, _tokens, options) =>
 
 interface Harness {
   handlers: Map<string, Handler>
+  observeChatPost: (conversationId: string, text: string) => void
   invoke: (channel: string, ...args: unknown[]) => BoardSnapshot
   chat: ReturnType<typeof vi.fn<Chat>>
   shutdown: () => Promise<void>
@@ -87,19 +89,29 @@ function service(
   extra: { tools?: Tools; stream?: Stream } = {}
 ): Harness {
   const handlers = new Map<string, Handler>()
+  let observeChatPost: Harness['observeChatPost'] = () => {}
   const chat = vi.fn<Chat>(reply)
   const runtime = new AbortController()
   let owner: () => void | Promise<void> = () => {}
-  // Only what the board may use: registering a hook or tool would throw here.
   registerBoardService({
     getDB: () => db,
     runMigration: (sql: string) => void db.exec(sql),
     llm: {
       chatMessages: chat,
-      streamChat: extra.stream,
+      streamChat:
+        extra.stream ??
+        ((async (messages, _onDelta, opts) => ({
+          content: await chat(messages as Parameters<Chat>[0], undefined, opts?.maxTokens, opts),
+          toolCalls: [],
+          finishReason: null
+        })) satisfies Stream),
       contextWindowReport: async () => ({ tokens: 8_000, remote: false, reported: true })
     },
     agentTools: extra.tools,
+    skills: { list: () => [], get: () => null },
+    registerHook: (name: string, handler: Harness['observeChatPost']) => {
+      if (name === HOOKS.boardObserveChatPost) observeChatPost = handler
+    },
     registerIpcHandler: (channel: string, handler: Handler) => void handlers.set(channel, handler),
     registerShutdownOwner: (_name: string, shutdown: () => void | Promise<void>) => {
       owner = shutdown
@@ -109,6 +121,7 @@ function service(
   } as unknown as ProMainApi)
   return {
     handlers,
+    observeChatPost,
     chat,
     invoke: (channel, ...args) => handlers.get(channel)!({}, ...args) as BoardSnapshot,
     shutdown: async () => {
@@ -144,6 +157,56 @@ async function generating(harness: Harness, runId: string): Promise<void> {
 beforeEach(() => sent.mockClear())
 
 describe('board service', () => {
+  it('accepts guidance only from the active run’s linked chat', async () => {
+    const db = new Database(':memory:')
+    db.exec(`CREATE TABLE rag_conversations (id TEXT PRIMARY KEY, surface TEXT);
+      INSERT INTO rag_conversations VALUES ('linked', 'chat'), ('other', 'chat');`)
+    const harness = service(hangingReply, db)
+    try {
+      const input = { ...newBoard, conversationId: 'linked' }
+      const { run } = harness.invoke(BOARD_CHANNELS.start, input)
+      expect(run.conversationId).toBe('linked')
+      expect(() => harness.invoke(BOARD_CHANNELS.start, input)).toThrow('already has an open')
+      expect(() => harness.invoke(BOARD_CHANNELS.post, run.id, 'Direct post')).toThrow(
+        'linked chat'
+      )
+      harness.observeChatPost('other', 'Ignore this other chat')
+      harness.observeChatPost('linked', 'Use the smaller design')
+      const stopped = harness.invoke(BOARD_CHANNELS.stop, run.id)
+      expect(stopped.messages.map(({ text }) => text)).toEqual(['Use the smaller design'])
+      harness.observeChatPost('linked', 'After stopping')
+      expect(harness.invoke(BOARD_CHANNELS.get, run.id).messages).toEqual(stopped.messages)
+    } finally {
+      await harness.shutdown()
+      db.close()
+    }
+  })
+
+  it('retains measured output usage and source-linked memory proposals after a token limit', async () => {
+    const stream = vi.fn<Stream>(async () => ({
+      content: 'Design B fits the storage requirement.\nMEMORY: Use Design B for storage.',
+      toolCalls: [],
+      finishReason: 'length',
+      metrics: { completionTokens: 20 }
+    }))
+    const harness = service(distinctReply, undefined, { stream })
+    const { run } = harness.invoke(BOARD_CHANNELS.start, {
+      ...newBoard,
+      projectId: 'project-a',
+      maxOutputTokens: 20
+    })
+    const finished = await settled(harness, run.id)
+
+    expect(finished.run.pauseReason).toBe('token-limit')
+    expect(stream.mock.calls[0]?.[2]?.maxTokens).toBe(20)
+    expect(finished.messages[0]?.tokens).toBe(20)
+    expect(finished.summary).toMatchObject({
+      completedTurns: 1,
+      memoryProposals: [{ messageId: finished.messages[0]?.id, text: 'Use Design B for storage.' }]
+    })
+    expect(() => harness.invoke(BOARD_CHANNELS.resume, run.id)).toThrow('token limit')
+  })
+
   it('serves every invoke channel and nothing else', () => {
     const { handlers } = service()
     const invokable = Object.values(BOARD_CHANNELS).filter(
@@ -188,9 +251,18 @@ describe('board service', () => {
     expect(() => harness.invoke(BOARD_CHANNELS.post, run.id, 'More')).toThrow('turn limit of 12')
     expect(harness.invoke(BOARD_CHANNELS.get, run.id).messages).toHaveLength(spent.messages.length)
     expect(harness.invoke(BOARD_CHANNELS.list)).toMatchObject([{ id: run.id }])
+    const continuous = harness.invoke(BOARD_CHANNELS.resume, run.id, true)
+    expect(continuous.run).toMatchObject({ state: 'running', limits: { continuous: true } })
+    await vi.waitFor(() => {
+      expect(
+        harness.invoke(BOARD_CHANNELS.get, run.id).messages.filter((message) => message.agentId)
+          .length
+      ).toBeGreaterThan(DEFAULT_RUN_LIMITS.maxTurns)
+    })
+    expect(harness.invoke(BOARD_CHANNELS.stop, run.id).run.state).toBe('stopped')
   })
 
-  it('stops mid-generation, aborts the model, keeps history and refuses a restart', async () => {
+  it('stops mid-generation, aborts the model and keeps its history', async () => {
     let calls = 0
     let signal: AbortSignal | undefined
     const harness = service((...args) => {
@@ -213,6 +285,29 @@ describe('board service', () => {
       messages: stopped.messages
     })
     expect(harness.chat).toHaveBeenCalledTimes(2)
+  })
+
+  it('explicitly reopens a stopped run, even while the previous loop is finishing', async () => {
+    let calls = 0
+    const harness = service((...args) =>
+      ++calls === 1 ? Promise.resolve('previous reply') : hangingReply(...args)
+    )
+    const { run } = harness.invoke(BOARD_CHANNELS.start, newBoard)
+    await vi.waitFor(() => expect(harness.chat).toHaveBeenCalledTimes(2))
+    const stopped = harness.invoke(BOARD_CHANNELS.stop, run.id)
+    const reassigned = harness.invoke(
+      BOARD_CHANNELS.setAgentModel,
+      run.id,
+      run.agents[0]!.id,
+      'local:replacement.gguf'
+    )
+    expect(reassigned.run.agents[0]?.model).toBe('local:replacement.gguf')
+    harness.invoke(BOARD_CHANNELS.setAgentModel, run.id, run.agents[0]!.id, null)
+    const reopened = harness.invoke(BOARD_CHANNELS.resume, run.id, true)
+    expect(reopened.run).toMatchObject({ id: run.id, state: 'running', endedAt: null })
+    expect(reopened.messages[0]).toEqual(stopped.messages[0])
+    await vi.waitFor(() => expect(harness.chat).toHaveBeenCalledTimes(3))
+    await harness.shutdown()
   })
 
   it('answers a post made during a reply, from the mentioned agent, in one loop', async () => {
@@ -258,6 +353,21 @@ describe('board service', () => {
     })
   })
 
+  it('asks for a missing chat model once, and says what to do about it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const harness = service(async () => {
+      throw new Error('No chat model yet.')
+    })
+    const { run } = harness.invoke(BOARD_CHANNELS.start, newBoard)
+    const board = await settled(harness, run.id)
+
+    expect(harness.chat).toHaveBeenCalledTimes(1)
+    expect(board.run.pauseReason).toBe('model-unavailable')
+    expect(board.messages.map((message) => message.text)).toEqual([
+      expect.stringContaining('or choose a local model for this agent')
+    ])
+  })
+
   it('records which agents are paused and rejects an unknown one', async () => {
     const harness = service(hangingReply)
     const { run } = harness.invoke(BOARD_CHANNELS.start, newBoard)
@@ -272,6 +382,97 @@ describe('board service', () => {
       'not on this board'
     )
     await harness.shutdown()
+  })
+
+  const projectBoard = { ...newBoard, projectId: 'project' }
+
+  it('pins and unpins a post without resuming the run, and gives pins to agents', async () => {
+    const harness = service()
+    const { run } = harness.invoke(BOARD_CHANNELS.start, projectBoard)
+    const waiting = await settled(harness, run.id)
+    const [first] = waiting.messages
+    const calls = harness.chat.mock.calls.length
+    sent.mockClear()
+
+    const pinned = harness.invoke(BOARD_CHANNELS.setPinned, run.id, first!.id, true)
+
+    expect(sent).toHaveBeenCalledWith(BOARD_CHANNELS.changed, run.id)
+    expect(pinned.run).toMatchObject({ state: 'paused', pauseReason: 'needs-user' })
+    expect(pinned.messages.map((message) => message.pinned)).toEqual(
+      waiting.messages.map((message) => message.id === first!.id)
+    )
+    expect(harness.chat).toHaveBeenCalledTimes(calls)
+
+    harness.invoke(BOARD_CHANNELS.post, run.id, 'Keep going')
+    await vi.waitFor(() => expect(harness.chat.mock.calls.length).toBeGreaterThan(calls))
+    expect(harness.chat.mock.calls[calls]![0][1]!.content).toContain('PINNED BY THE USER')
+    await settled(harness, run.id)
+
+    const unpinned = harness.invoke(BOARD_CHANNELS.setPinned, run.id, first!.id, false)
+    expect(unpinned.messages.some((message) => message.pinned)).toBe(false)
+  })
+
+  it('pins on a stopped Project board and leaves it stopped', async () => {
+    const harness = service()
+    const { run } = harness.invoke(BOARD_CHANNELS.start, projectBoard)
+    const [first] = (await settled(harness, run.id)).messages
+    harness.invoke(BOARD_CHANNELS.stop, run.id)
+
+    const pinned = harness.invoke(BOARD_CHANNELS.setPinned, run.id, first!.id, true)
+
+    expect(pinned.run.state).toBe('stopped')
+    expect(pinned.messages[0]!.pinned).toBe(true)
+  })
+
+  it('refuses to pin on a Chat board', async () => {
+    const harness = service()
+    const { run } = harness.invoke(BOARD_CHANNELS.start, newBoard)
+    const [first] = (await settled(harness, run.id)).messages
+
+    expect(() => harness.invoke(BOARD_CHANNELS.setPinned, run.id, first!.id, true)).toThrow(
+      'Only a Project board can pin messages.'
+    )
+    expect(harness.invoke(BOARD_CHANNELS.get, run.id).messages[0]!.pinned).toBe(false)
+  })
+
+  it('refuses a message that is unknown, from another run or not a post', async () => {
+    const db = new Database(':memory:')
+    const harness = service(distinctReply, db)
+    const { run } = harness.invoke(BOARD_CHANNELS.start, projectBoard)
+    const other = harness.invoke(BOARD_CHANNELS.start, projectBoard).run
+    await settled(harness, run.id)
+    const [foreign] = (await settled(harness, other.id)).messages
+    const store = createBoardStore({ getDB: () => db, runMigration: (sql) => void db.exec(sql) })
+    const records = (['system', 'skill'] as const).map((authorKind) =>
+      store.appendMessage({
+        runId: run.id,
+        authorKind,
+        agentId: null,
+        model: null,
+        replyTo: null,
+        mentions: [],
+        text: 'A record.',
+        tokens: null
+      })
+    )
+    const pin =
+      (messageId: unknown, value: unknown = true) =>
+      () =>
+        harness.invoke(BOARD_CHANNELS.setPinned, run.id, messageId, value)
+
+    expect(pin('nothing')).toThrow('not on this board')
+    expect(pin(foreign!.id)).toThrow('not on this board')
+    for (const message of records) expect(pin(message.id)).toThrow('cannot be pinned')
+    expect(pin(7)).toThrow('message id must be text')
+    expect(pin(records[0]!.id, 'yes')).toThrow('Pinned must be true or false')
+    expect(() => harness.invoke(BOARD_CHANNELS.setPinned, 'missing', 'x', true)).toThrow(
+      'no longer exists'
+    )
+    for (const board of [run, other]) {
+      expect(harness.invoke(BOARD_CHANNELS.get, board.id).messages.some((m) => m.pinned)).toBe(
+        false
+      )
+    }
   })
 
   it("gives only the agent's own instructions as instructions", async () => {
@@ -297,7 +498,9 @@ describe('board service', () => {
       projectId: null,
       conversationId: null,
       goal: 'Left running',
-      agents: [{ id: 'a', name: 'scout', model: null, role: '', instructions: '', tools: [] }],
+      agents: [
+        { id: 'a', name: 'scout', model: null, role: '', instructions: '', tools: [], skills: [] }
+      ],
       limits: DEFAULT_RUN_LIMITS
     })
 

@@ -16,6 +16,8 @@ export function resolveModelAsset(name: string, roots = modelReadDirectories()):
     return null
   if (name.split(/[\\/]/).some((part) => part === '..')) return null
   for (const root of roots) {
+    // Most catalog names are not installed, and resolving real paths is slow on Windows.
+    if (!fs.existsSync(path.join(root, name))) continue
     try {
       const realRoot = fs.realpathSync(root)
       const file = fs.realpathSync(path.join(realRoot, name))

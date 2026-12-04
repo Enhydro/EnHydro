@@ -16,7 +16,8 @@ const agent = (name: string): BoardAgent => ({
   model: null,
   role: 'worker',
   instructions: '',
-  tools: []
+  tools: [],
+  skills: []
 })
 const agents = ['scout', 'worker', 'guard'].map(agent)
 
@@ -41,7 +42,12 @@ function board(): {
 } {
   const messages: BoardMessage[] = []
   const append: BoardPorts['append'] = (message) => {
-    const saved = { ...message, id: `m${messages.length}`, createdAt: messages.length }
+    const saved = {
+      ...message,
+      id: `m${messages.length}`,
+      createdAt: messages.length,
+      pinned: false
+    }
     messages.push(saved)
     return saved
   }

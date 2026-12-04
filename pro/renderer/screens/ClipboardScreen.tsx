@@ -78,11 +78,7 @@ export function ClipboardScreen(): React.JSX.Element {
         {isLinux && !shortcutNoticeDismissed ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-900/50 px-4 py-3 text-xs text-neutral-300">
             <span>Add Ctrl+Alt+V to your desktop shortcuts to open quick clipboard anywhere.</span>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setShortcutNoticeDismissed(true)}
-            >
+            <Button size="sm" variant="secondary" onClick={() => setShortcutNoticeDismissed(true)}>
               Add shortcut
             </Button>
           </div>
@@ -166,7 +162,10 @@ export function ClipboardScreen(): React.JSX.Element {
                         })
                         window.dispatchEvent(
                           new CustomEvent('og:navigate', {
-                            detail: { view: 'memory-chat', draftPrompt: 'Remix clipboard image with img2img' }
+                            detail: {
+                              view: 'memory-chat',
+                              draftPrompt: 'Remix clipboard image with img2img'
+                            }
                           })
                         )
                       }}

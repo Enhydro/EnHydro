@@ -3,8 +3,9 @@
  * call to anything else is refused here before it can run.
  */
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
-import type { BoardAgent } from '../../shared/board'
-import type { AgentReply } from './board-run'
+import type { BoardAgent, BoardMessage } from '../../shared/board'
+import type { AgentReply, RecordBoardEvent } from './board-run'
+import { outputUsage } from './board-token-usage'
 
 export type BoardTools = ProMainApi['agentTools']
 export type ToolLlm = Pick<ProMainApi['llm'], 'streamChat'>
@@ -21,8 +22,10 @@ export interface ToolTurn {
   tools: BoardTools
   context: { projectId: string | null; sourceRef: string }
   /** Puts what a call did on the board. */
-  record(text: string): void
+  record: RecordBoardEvent
   signal: AbortSignal
+  maxOutputTokens?: number
+  userCalculation?: string
 }
 
 function parseArgs(raw: string): Record<string, unknown> | null {
@@ -39,22 +42,105 @@ function parseArgs(raw: string): Record<string, unknown> | null {
 const clip = (text: string, limit: number): string =>
   text.length > limit ? `${text.slice(0, limit)}… (cut short)` : text
 
+const calculatorArgs = (expression: string): { expression: string } => ({ expression })
+
+/** Follow an explicit calculator instruction written by the user, once per request. */
+export function requestedBoardCalculation(
+  goal: string,
+  history: readonly BoardMessage[]
+): string | undefined {
+  const latestUser = history.findLastIndex((message) => message.authorKind === 'user')
+  const instruction = history[latestUser]?.text ?? goal
+  const expression =
+    /(?:^|[.?!\n]\s+)(?:please\s+)?(?:call|use) (?:the )?calculator(?: tool)? with (?:the )?expression "([^"\r\n]{1,160})"/i.exec(
+      instruction
+    )?.[1]
+  if (!expression) return undefined
+  const recordedArgs = JSON.stringify(calculatorArgs(expression))
+  return history
+    .slice(latestUser + 1)
+    .some(
+      (post) =>
+        post.authorKind === 'tool' && post.text.split('\n', 1)[0]?.endsWith(` ${recordedArgs}`)
+    )
+    ? undefined
+    : expression
+}
+
 export async function runToolTurn(turn: ToolTurn): Promise<AgentReply> {
   const { agent, llm, tools, signal, record, context } = turn
   const offered = (await tools.list()).filter((tool) => agent.tools.includes(tool.name))
   const messages: unknown[] = [...turn.messages]
+  const calculator = offered.find(
+    (tool) => tool.name === 'calculator' && !tool.needsApproval && !tool.leavesDevice
+  )
+  if (calculator && turn.userCalculation) {
+    signal.throwIfAborted()
+    const args = calculatorArgs(turn.userCalculation)
+    const result = await tools.run(calculator.name, args, context)
+    const output = clip(result.text, MAX_RESULT_CHARS)
+    const rawArgs = JSON.stringify(args)
+    const shownCall = `${calculator.title} ${rawArgs}`
+    record(`${shownCall}\n${output}`, 'tool')
+    if (result.status === 'awaiting-approval') {
+      return {
+        text: '',
+        tokens: null,
+        pending: { actionId: result.actionId, agentId: agent.id, call: shownCall }
+      }
+    }
+    messages.push(
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          {
+            id: 'call_board_calculator',
+            type: 'function',
+            function: { name: calculator.name, arguments: rawArgs }
+          }
+        ]
+      },
+      { role: 'tool', tool_call_id: 'call_board_calculator', content: output }
+    )
+  }
+  let remaining = turn.maxOutputTokens
+  let tokens: number | null = null
+  let estimated = false
+  const usage = (): Pick<AgentReply, 'tokens' | 'estimatedTokens'> => ({
+    tokens,
+    ...(estimated ? { estimatedTokens: true } : {})
+  })
 
   for (let round = 0; ; round += 1) {
     signal.throwIfAborted()
     const schemas = round < MAX_TOOL_ROUNDS ? offered.map((tool) => tool.schema) : []
-    const reply = await llm.streamChat(messages, () => {}, {
-      ...(schemas.length > 0 ? { tools: schemas } : {}),
-      thinking: false,
-      signal
-    })
+    let reasoning = ''
+    const reply = await llm.streamChat(
+      messages,
+      (text, kind) => {
+        if (kind === 'reasoning') reasoning += text
+      },
+      {
+        ...(schemas.length > 0 ? { tools: schemas } : {}),
+        thinking: false,
+        signal,
+        maxTokens: remaining
+      }
+    )
     signal.throwIfAborted()
-    if (schemas.length === 0 || reply.toolCalls.length === 0) {
-      return { text: reply.content, tokens: null }
+    const measured = outputUsage(reply, reasoning, remaining)
+    if (measured.tokens !== null) {
+      tokens = (tokens ?? 0) + measured.tokens
+      estimated ||= measured.estimatedTokens === true
+      if (remaining !== undefined) remaining -= measured.tokens
+    }
+    if (
+      schemas.length === 0 ||
+      reply.toolCalls.length === 0 ||
+      (remaining !== undefined && remaining <= 0)
+    ) {
+      return { text: reply.content, ...usage() }
     }
     messages.push({
       role: 'assistant',
@@ -84,12 +170,13 @@ export async function runToolTurn(turn: ToolTurn): Promise<AgentReply> {
       const result = await tools.run(tool.name, args, context)
       const output = clip(result.text, MAX_RESULT_CHARS)
       const shownCall = `${tool.title} ${clip(JSON.stringify(args), MAX_SHOWN_ARGS_CHARS)}`
-      record(`${shownCall}\n${output}`)
+      const waitingWithoutPost = result.status === 'awaiting-approval' && !reply.content.trim()
+      record(`${shownCall}\n${output}`, 'tool', waitingWithoutPost ? usage() : undefined)
       if (result.status === 'awaiting-approval') {
         // Nothing more runs until the user decides, including the rest of this round's calls.
         return {
           text: reply.content,
-          tokens: null,
+          ...(waitingWithoutPost ? { tokens: null } : usage()),
           pending: { actionId: result.actionId, agentId: agent.id, call: shownCall }
         }
       }

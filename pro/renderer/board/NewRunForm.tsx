@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
 import { Button } from '@renderer/components/ui/button'
-import type { BoardSnapshot } from '../../shared/board'
+import { useLabels } from '@renderer/lib/labels'
+import { DEFAULT_RUN_LIMITS, MAX_BOARD_OUTPUT_TOKENS, type BoardSnapshot } from '../../shared/board'
 import {
   agentDraftsProblem,
   DEFAULT_AGENT_DRAFTS,
@@ -19,6 +20,9 @@ import { BoardError } from './BoardError'
 import { FIELD_CLASS } from './styles'
 import type { ProjectOption } from './useProjects'
 import { useBoardTools } from './useBoardTools'
+import { useInstalledSkills } from './useInstalledSkills'
+import { useBoardChats } from './useBoardChats'
+import { useBoardModels } from './useBoardModels'
 
 export function NewRunForm({
   projects,
@@ -31,12 +35,21 @@ export function NewRunForm({
   onStarted: (snapshot: BoardSnapshot) => void
   onCancel?: () => void
 }): React.JSX.Element {
+  const labels = useLabels()
   const [goal, setGoal] = useState('')
   const [projectId, setProjectId] = useState('')
+  const [conversationId, setConversationId] = useState('')
+  const { chats, error: chatsError } = useBoardChats()
   const [drafts, setDrafts] = useState<readonly AgentDraft[]>(DEFAULT_AGENT_DRAFTS)
+  const [moderatorKey, setModeratorKey] = useState('')
+  const [continuous, setContinuous] = useState(false)
+  const [capOutput, setCapOutput] = useState(true)
+  const [tokenLimit, setTokenLimit] = useState(String(DEFAULT_RUN_LIMITS.maxOutputTokens))
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { tools, error: toolsError } = useBoardTools()
+  const { skills, error: skillsError } = useInstalledSkills()
+  const { models, error: modelsError, loading: loadingModels, defaultModel } = useBoardModels()
 
   const changeDraft = (key: number, change: Partial<AgentSetup>): void =>
     setDrafts((current) =>
@@ -44,7 +57,18 @@ export function NewRunForm({
     )
 
   const start = async (): Promise<void> => {
-    const problem = goal.trim() ? agentDraftsProblem(drafts) : 'Describe the goal of the run.'
+    if (starting || loadingModels) return
+    const maxOutputTokens = continuous && !capOutput ? null : Number(tokenLimit)
+    const tokenProblem =
+      maxOutputTokens !== null &&
+      (!Number.isInteger(maxOutputTokens) ||
+        maxOutputTokens < 1 ||
+        maxOutputTokens > MAX_BOARD_OUTPUT_TOKENS)
+        ? `Set an output token limit between 1 and ${MAX_BOARD_OUTPUT_TOKENS.toLocaleString()}.`
+        : null
+    const problem = goal.trim()
+      ? (agentDraftsProblem(drafts) ?? tokenProblem)
+      : 'Describe the goal of the run.'
     setError(problem)
     if (problem) return
     setStarting(true)
@@ -53,7 +77,12 @@ export function NewRunForm({
         await boardApi.start({
           goal: goal.trim(),
           projectId: projectId || null,
-          agents: toAgentSetups(drafts)
+          ...(conversationId ? { conversationId } : {}),
+          ...(continuous ? { continuous } : {}),
+          ...(maxOutputTokens !== DEFAULT_RUN_LIMITS.maxOutputTokens ? { maxOutputTokens } : {}),
+          agents: toAgentSetups(drafts, defaultModel?.id).map((agent, index) =>
+            String(drafts[index]?.key) === moderatorKey ? { ...agent, moderator: true } : agent
+          )
         })
       )
     } catch (failure) {
@@ -68,7 +97,7 @@ export function NewRunForm({
     <form
       aria-label="New run"
       noValidate
-      className="max-w-2xl space-y-4"
+      className="board-setup w-full space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
         void start()
@@ -87,71 +116,186 @@ export function NewRunForm({
         />
       </label>
 
-      <div className="space-y-1">
-        <label htmlFor="board-project" className="block text-xs text-neutral-300">
-          Project (optional)
-        </label>
-        <select
-          id="board-project"
-          value={projectId}
-          onChange={(event) => setProjectId(event.target.value)}
-          aria-describedby="board-project-help"
-          className={FIELD_CLASS}
-        >
-          <option value="">No project</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </select>
-        <p id="board-project-help" className="text-[11px] text-neutral-500">
-          You can post on a project board. Without a project you watch the agents, and can still
-          stop or resume them.
-        </p>
-        {projectsError ? (
-          <BoardError message={`Could not list projects. ${projectsError}`} />
-        ) : null}
+      <div className="board-setup-links">
+        <div className="space-y-1">
+          <label htmlFor="board-project" className="block text-xs text-neutral-300">
+            {`${labels.project} (optional)`}
+          </label>
+          <select
+            id="board-project"
+            value={projectId}
+            onChange={(event) => {
+              setProjectId(event.target.value)
+              if (event.target.value) setConversationId('')
+            }}
+            aria-describedby="board-project-help"
+            className={FIELD_CLASS}
+          >
+            <option value="">No project</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+          <p id="board-project-help" className="text-[11px] text-neutral-500">
+            Choose a project to post directly on its board.
+          </p>
+          {projectsError ? (
+            <BoardError message={`Could not list projects. ${projectsError}`} />
+          ) : null}
+        </div>
+
+        <div className="space-y-1 text-xs text-neutral-300">
+          <label htmlFor="board-chat" className="block">
+            Linked chat (optional)
+          </label>
+          <select
+            id="board-chat"
+            value={conversationId}
+            onChange={(event) => {
+              setConversationId(event.target.value)
+              if (event.target.value) setProjectId('')
+            }}
+            aria-describedby="board-chat-help"
+            className={FIELD_CLASS}
+          >
+            <option value="">No linked chat</option>
+            {chats.map((chat) => (
+              <option key={chat.id} value={chat.id}>
+                {chat.title || 'Untitled chat'}
+              </option>
+            ))}
+          </select>
+          <span id="board-chat-help" className="block text-[11px] text-neutral-500">
+            New messages in the linked chat guide the agents while this run is open.
+          </span>
+          {chatsError ? <BoardError message={`Could not list chats. ${chatsError}`} /> : null}
+        </div>
       </div>
 
-      {drafts.map((draft, index) => (
-        <AgentFields
-          key={draft.key}
-          position={index + 1}
-          draft={draft}
-          tools={tools}
-          onChange={(change) => changeDraft(draft.key, change)}
-          onPickJob={(jobId) =>
-            setDrafts((current) =>
-              current.map((other) =>
-                other.key === draft.key ? withJob(other, jobId, current) : other
-              )
-            )
-          }
-          onRemove={
-            drafts.length > MIN_AGENTS
-              ? () => setDrafts(drafts.filter((other) => other.key !== draft.key))
-              : undefined
-          }
-        />
-      ))}
+      <section
+        aria-label="Installed models"
+        className="space-y-1 rounded-lg border border-neutral-800 p-3"
+      >
+        <h3 className="text-sm font-medium">Installed models</h3>
+        <p className="text-xs text-neutral-400">
+          {loadingModels
+            ? 'Checking the Models list…'
+            : models.length > 0
+              ? 'Choose from your installed text and vision models in each agent’s Model menu.'
+              : 'Install a text or vision model in Models to assign it to an agent.'}
+        </p>
+      </section>
 
-      {toolsError ? <BoardError message={`Could not list tools. ${toolsError}`} /> : null}
-      {error ? <BoardError message={error} /> : null}
-
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={starting}>
-          {starting ? 'Starting…' : 'Start run'}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{labels.agents}</h3>
         <Button
           type="button"
           size="sm"
           variant="secondary"
           disabled={drafts.length >= MAX_AGENTS}
-          onClick={() => setDrafts([...drafts, emptyAgentDraft(drafts)])}
+          onClick={() =>
+            setDrafts((current) =>
+              current.length < MAX_AGENTS ? [...current, emptyAgentDraft(current)] : current
+            )
+          }
         >
           <Plus className="h-3.5 w-3.5" />
-          Add agent
+          {labels.addAgent}
+        </Button>
+      </div>
+      <div className="board-setup-roster">
+        {drafts.map((draft, index) => (
+          <AgentFields
+            key={draft.key}
+            position={index + 1}
+            draft={draft}
+            models={models}
+            defaultModel={defaultModel}
+            tools={tools}
+            skills={skills}
+            onChange={(change) => changeDraft(draft.key, change)}
+            onPickJob={(jobId) =>
+              setDrafts((current) =>
+                current.map((other) =>
+                  other.key === draft.key ? withJob(other, jobId, current) : other
+                )
+              )
+            }
+            onRemove={
+              drafts.length > MIN_AGENTS
+                ? () => {
+                    setDrafts((current) => current.filter((other) => other.key !== draft.key))
+                    if (String(draft.key) === moderatorKey) setModeratorKey('')
+                  }
+                : undefined
+            }
+          />
+        ))}
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label htmlFor="board-moderator" className="space-y-1 text-xs text-neutral-300">
+          <span className="block">{labels.moderator}</span>
+          <select
+            id="board-moderator"
+            value={moderatorKey}
+            onChange={(event) => setModeratorKey(event.target.value)}
+            className={FIELD_CLASS}
+          >
+            <option value="">Automatic</option>
+            {drafts.map((draft, index) => (
+              <option key={draft.key} value={draft.key}>
+                {draft.name.trim() || `${labels.agent} ${index + 1}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label htmlFor="board-token-limit" className="space-y-1 text-xs text-neutral-300">
+          <span className="block">Output token limit</span>
+          <input
+            id="board-token-limit"
+            type="number"
+            min={1}
+            max={MAX_BOARD_OUTPUT_TOKENS}
+            required={!continuous || capOutput}
+            disabled={continuous && !capOutput}
+            value={tokenLimit}
+            onChange={(event) => setTokenLimit(event.target.value)}
+            className={FIELD_CLASS}
+          />
+        </label>
+      </div>
+      <div className="space-y-2 text-xs text-neutral-300">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={continuous}
+            onChange={(event) => setContinuous(event.target.checked)}
+          />
+          Continue until stopped
+        </label>
+        {continuous ? (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={capOutput}
+              onChange={(event) => setCapOutput(event.target.checked)}
+            />
+            Limit total output tokens
+          </label>
+        ) : null}
+      </div>
+
+      {toolsError ? <BoardError message={`Could not list tools. ${toolsError}`} /> : null}
+      {skillsError ? <BoardError message={`Could not list skills. ${skillsError}`} /> : null}
+      {modelsError ? <BoardError message={`Could not list local models. ${modelsError}`} /> : null}
+      {error ? <BoardError message={error} /> : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={starting || loadingModels}>
+          {starting ? 'Starting…' : 'Start run'}
         </Button>
         {onCancel ? (
           <Button type="button" size="sm" variant="ghost" onClick={onCancel}>

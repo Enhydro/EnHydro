@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startModelServer, stopModelServer } from '../model-server'
 import { flushDiagnosticLog } from '../diagnostics-log'
+import { removeProfile } from './harness/remove-profile'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-diagnostics-'))
 const logPath = path.join(root, 'desktop.log')
@@ -45,13 +46,13 @@ beforeAll(async () => {
   startModelServer(port)
 })
 
-afterAll(() => {
+afterAll(async () => {
   stopModelServer()
   if (originalLogPath === undefined) delete process.env.OFFGRID_DIAGNOSTIC_LOG
   else process.env.OFFGRID_DIAGNOSTIC_LOG = originalLogPath
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
-  fs.rmSync(root, { recursive: true, force: true })
+  await removeProfile(root, path.join(root, 'profile'))
 })
 
 describe('gateway diagnostic lifecycle', () => {

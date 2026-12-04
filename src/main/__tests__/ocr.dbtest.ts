@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ exists: vi.fn(), exec: vi.fn() }))
@@ -12,7 +13,8 @@ import { runBoxedOCR } from '../ocr'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.exists.mockImplementation((candidate: string) => candidate === '/app/resources/bin/ocr')
+  const bundled = path.join('/app', 'resources', 'bin', 'ocr')
+  mocks.exists.mockImplementation((candidate: string) => candidate === bundled)
 })
 
 describe('OCR helper boundary', () => {

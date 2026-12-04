@@ -1,14 +1,15 @@
 /** Board runs and messages in the app's encrypted database. */
 import { randomUUID } from 'node:crypto'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
-import type {
-  BoardAuthorKind,
-  BoardMessage,
-  BoardRun,
-  NewBoardMessage,
-  PauseReason,
-  RunOutcome,
-  RunState
+import {
+  DEFAULT_RUN_LIMITS,
+  type BoardAuthorKind,
+  type BoardMessage,
+  type BoardRun,
+  type NewBoardMessage,
+  type PauseReason,
+  type RunOutcome,
+  type RunState
 } from '../../shared/board'
 
 type NewBoardRun = Pick<BoardRun, 'projectId' | 'conversationId' | 'goal' | 'agents' | 'limits'>
@@ -16,20 +17,26 @@ type NewBoardRun = Pick<BoardRun, 'projectId' | 'conversationId' | 'goal' | 'age
 export interface BoardStore {
   createRun(run: NewBoardRun): BoardRun
   getRun(id: string): BoardRun | null
+  openChatRun(conversationId: string): BoardRun | null
   /** Newest first. */
   listRuns(): BoardRun[]
   setOutcome(id: string, outcome: RunOutcome): void
-  markRunning(id: string): void
+  markRunning(id: string, limits: BoardRun['limits']): void
+  setAgents(id: string, agents: BoardRun['agents']): void
   setAgentPaused(runId: string, agentId: string, paused: boolean): void
   listPausedAgentIds(runId: string): string[]
   /** Runs left running by a closed app reopen paused. Returns how many. */
   pauseInterruptedRuns(): number
   appendMessage(message: NewBoardMessage): BoardMessage
+  setPinned(messageId: string, pinned: boolean): void
   listMessages(runId: string): BoardMessage[]
 }
 
-/** An agent as stored: runs saved before agents had tools have none. */
-type StoredAgent = Omit<BoardRun['agents'][number], 'tools'> & { tools?: string[] }
+/** An agent as stored: older runs were saved before agents had tools or skills. */
+type StoredAgent = Omit<BoardRun['agents'][number], 'tools' | 'skills'> & {
+  tools?: string[]
+  skills?: string[]
+}
 
 interface RunRow {
   id: string
@@ -55,6 +62,8 @@ interface MessageRow {
   text: string
   tokens: number | null
   created_at: number
+  pinned: 0 | 1
+  estimated_tokens: 0 | 1
 }
 
 const SCHEMA = `
@@ -89,6 +98,12 @@ const SCHEMA = `
     agent_id TEXT NOT NULL,
     PRIMARY KEY (run_id, agent_id)
   );
+  CREATE TABLE IF NOT EXISTS pro_board_pins (
+    message_id TEXT PRIMARY KEY
+  );
+  CREATE TABLE IF NOT EXISTS pro_board_estimated_tokens (
+    message_id TEXT PRIMARY KEY
+  );
 `
 
 function toRun(row: RunRow): BoardRun {
@@ -99,9 +114,13 @@ function toRun(row: RunRow): BoardRun {
     goal: row.goal,
     agents: (JSON.parse(row.agents_json) as StoredAgent[]).map((agent) => ({
       ...agent,
-      tools: agent.tools ?? []
+      tools: agent.tools ?? [],
+      skills: agent.skills ?? []
     })),
-    limits: JSON.parse(row.limits_json) as BoardRun['limits'],
+    limits: {
+      ...DEFAULT_RUN_LIMITS,
+      ...(JSON.parse(row.limits_json) as Partial<BoardRun['limits']>)
+    },
     state: row.state,
     pauseReason: row.pause_reason,
     startedAt: row.started_at,
@@ -120,7 +139,9 @@ function toMessage(row: MessageRow): BoardMessage {
     mentions: JSON.parse(row.mentions_json) as string[],
     text: row.text,
     tokens: row.tokens,
-    createdAt: row.created_at
+    ...(row.estimated_tokens === 1 ? { estimatedTokens: true } : {}),
+    createdAt: row.created_at,
+    pinned: row.pinned === 1
   }
 }
 
@@ -136,17 +157,33 @@ export function createBoardStore(api: Pick<ProMainApi, 'getDB' | 'runMigration'>
 
   return {
     getRun,
+    openChatRun(conversationId) {
+      const row = db
+        .prepare(
+          `SELECT * FROM pro_board_runs WHERE conversation_id = ? AND state <> 'stopped'
+           AND (pause_reason IS NULL OR pause_reason NOT IN ('turn-limit', 'token-limit'))
+           ORDER BY rowid DESC LIMIT 1`
+        )
+        .get(conversationId) as RunRow | undefined
+      return row ? toRun(row) : null
+    },
     listRuns() {
       const rows = db
         .prepare('SELECT * FROM pro_board_runs ORDER BY started_at DESC, rowid DESC')
         .all() as RunRow[]
       return rows.map(toRun)
     },
-    markRunning(id) {
+    markRunning(id, limits) {
       db.prepare(
-        `UPDATE pro_board_runs SET state = 'running', pause_reason = NULL, ended_at = NULL
+        `UPDATE pro_board_runs SET state = 'running', pause_reason = NULL, ended_at = NULL, limits_json = ?
          WHERE id = ?`
-      ).run(id)
+      ).run(JSON.stringify(limits), id)
+    },
+    setAgents(id, agents) {
+      db.prepare('UPDATE pro_board_runs SET agents_json = ? WHERE id = ?').run(
+        JSON.stringify(agents),
+        id
+      )
     },
     setAgentPaused(runId, agentId, paused) {
       const sql = paused
@@ -202,8 +239,13 @@ export function createBoardStore(api: Pick<ProMainApi, 'getDB' | 'runMigration'>
         )
         .run().changes
     },
-    appendMessage(message) {
-      const saved: BoardMessage = { ...message, id: randomUUID(), createdAt: Date.now() }
+    appendMessage: db.transaction((message: NewBoardMessage): BoardMessage => {
+      const saved: BoardMessage = {
+        ...message,
+        id: randomUUID(),
+        createdAt: Date.now(),
+        pinned: false
+      }
       db.prepare(
         `INSERT INTO pro_board_messages
            (id, run_id, author_kind, agent_id, model, reply_to, mentions_json, text, tokens,
@@ -221,11 +263,27 @@ export function createBoardStore(api: Pick<ProMainApi, 'getDB' | 'runMigration'>
         saved.tokens,
         saved.createdAt
       )
+      if (saved.estimatedTokens) {
+        db.prepare('INSERT INTO pro_board_estimated_tokens (message_id) VALUES (?)').run(saved.id)
+      }
       return saved
+    }),
+    setPinned(messageId, pinned) {
+      const sql = pinned
+        ? 'INSERT OR IGNORE INTO pro_board_pins (message_id) VALUES (?)'
+        : 'DELETE FROM pro_board_pins WHERE message_id = ?'
+      db.prepare(sql).run(messageId)
     },
     listMessages(runId) {
       const rows = db
-        .prepare('SELECT * FROM pro_board_messages WHERE run_id = ? ORDER BY seq')
+        .prepare(
+          `SELECT message.*, pin.message_id IS NOT NULL AS pinned,
+                  estimate.message_id IS NOT NULL AS estimated_tokens
+           FROM pro_board_messages AS message
+           LEFT JOIN pro_board_pins AS pin ON pin.message_id = message.id
+           LEFT JOIN pro_board_estimated_tokens AS estimate ON estimate.message_id = message.id
+           WHERE message.run_id = ? ORDER BY message.seq`
+        )
         .all(runId) as MessageRow[]
       return rows.map(toMessage)
     }

@@ -14,6 +14,7 @@ import { modelDisplayName } from '@offgrid/models'
 import { setupChatNextActionIpc } from './chat-next-action'
 import { setupGuideAskIpc, setupGuideEmbedIpc } from './guide-ask'
 import { setupArtifactPreviewIpc } from './artifact-preview-ipc'
+import { callHook, HOOKS } from './bootstrap/hookRegistry'
 import {
   getDB,
   getChatSessions,
@@ -575,6 +576,13 @@ export function setupIPC(): void {
       // has to pass it and none can forget to.
       const streamed = role === 'assistant' ? takeChatStreamMessageId(conversationId) : undefined
       const added = addRagMessage(conversationId, role, content, context, streamed, placement)
+      if (role === 'user') {
+        try {
+          callHook(HOOKS.boardObserveChatPost, conversationId, content)
+        } catch (error) {
+          console.error('[board] could not relay chat message', error)
+        }
+      }
       // A task that ended before this reply was saved keeps its outcome as the Chat's last word.
       if (role === 'assistant' && keepTaskResultsLast(getDB(), conversationId)) {
         notifyRagConversationChanged({ conversationId })

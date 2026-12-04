@@ -121,7 +121,9 @@ export function renderProRouteView(viewMode: string, ctx: ProViewContext): React
     case 'notes':
       return createElement(NotesScreen, { ctx })
     case 'board':
-      return createElement(BoardScreen)
+      return createElement(BoardScreen, {
+        onOpenChat: (conversationId) => ctx.openChatOwner({ conversationId })
+      })
     default:
       return null
   }

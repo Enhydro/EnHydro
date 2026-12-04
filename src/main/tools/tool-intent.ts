@@ -73,6 +73,37 @@ export const ANSWER_IN_CHAT = [
 
 /** Requests each routed tool serves. Tools not listed here route by their description. */
 export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> = {
+  calculator: [
+    'what is 4839 times 2917',
+    'how much is 18 * 24 + 7',
+    'calculate the square root of 7921',
+    'what is 2 to the power of 32',
+    'what is 15% of 2340',
+    'work out sin(30 degrees) + ln(100)',
+    'divide 1250 by 16',
+    'what is the factorial of 12',
+    'convert 72 fahrenheit to celsius',
+    'what is the monthly payment on a 250000 loan at 6% over 30 years',
+    'how many ways can I choose 5 cards from 52',
+    'what is the average of 12, 18, 25 and 31',
+    'add up these prices: 12.99, 4.50 and 23',
+    'what is the area of a circle with radius 7',
+    'if I drive 200 miles on 8 gallons what is my fuel economy'
+  ],
+  web_search: [
+    'search the web for the latest version',
+    'look this up online',
+    'what is the weather in london right now',
+    'will it rain tomorrow',
+    'what is the latest news about the election',
+    'who won the game last night',
+    'what is the current price of bitcoin',
+    'find the newest release of python',
+    'what time does the store close today',
+    'are there any recent updates about this company',
+    'google the best reviews of this phone',
+    'what happened in the news today'
+  ],
   generate_image: [
     'draw a dog',
     'paint a sunset over the ocean',
@@ -159,6 +190,15 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'quit all the open apps',
     'connect to my airpods in bluetooth settings'
   ]
+}
+
+/** Tools whose examples add to what their description already matches, instead of replacing it:
+ *  both only look something up, so offering one that is not needed costs nothing but room. */
+const ALSO_BY_DESCRIPTION: ReadonlySet<string> = new Set(['calculator', 'web_search'])
+
+/** Whether a tool is judged by its description, with or without example requests. */
+export function routedByDescription(name: string): boolean {
+  return ALSO_BY_DESCRIPTION.has(name) || !toolIntentExamples(name)
 }
 
 /** A routed tool must reach this similarity to its closest example… */

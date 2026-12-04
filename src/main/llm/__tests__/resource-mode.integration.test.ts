@@ -17,6 +17,8 @@ import * as fs from 'fs'
 import os from 'os'
 import * as path from 'path'
 import type { PerformanceMode } from '../../model-sizing'
+import { useIsolatedHome } from '../../__tests__/harness/isolated-home'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 function argValue(args: string[], flag: string): string | undefined {
   const index = args.indexOf(flag)
@@ -25,24 +27,27 @@ function argValue(args: string[], flag: string): string | undefined {
 
 describe('resource mode settings -> restart -> setup plan', () => {
   let dataDir: string
+  let restoreHome: () => void
   const previousDataDir = process.env.OFFGRID_DATA_DIR
 
   beforeEach(() => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-resource-mode-'))
     fs.mkdirSync(path.join(dataDir, 'models'), { recursive: true })
     process.env.OFFGRID_DATA_DIR = dataDir
+    restoreHome = useIsolatedHome(path.join(dataDir, 'home'))
     vi.spyOn(os, 'totalmem').mockReturnValue(16 * 1e9)
     vi.resetModules()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks()
+    await removeProfile(dataDir)
+    restoreHome()
     if (previousDataDir === undefined) {
       delete process.env.OFFGRID_DATA_DIR
     } else {
       process.env.OFFGRID_DATA_DIR = previousDataDir
     }
-    fs.rmSync(dataDir, { recursive: true, force: true })
   })
 
   it('applies every preset to persisted launch limits and settings-driven model plans', async () => {

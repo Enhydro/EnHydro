@@ -7,12 +7,17 @@ import os from 'os'
 import path from 'path'
 import { Writable } from 'stream'
 import { STORAGE_FULL_MESSAGE } from '../download-error'
+import { useIsolatedHome } from '../../__tests__/harness/isolated-home'
+import { closeProfileDatabase, removeProfile } from '../../__tests__/harness/remove-profile'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-model-integrity-'))
 process.env.OFFGRID_DATA_DIR = dataDir
+const restoreHome = useIsolatedHome(path.join(dataDir, 'home'))
 
 const manager = await import('../../models-manager')
+// The connection `manager` uses; each relaunch below opens its own.
+const { getDB: managerDatabase } = await import('../../database')
 const { CATALOG } = await import('@offgrid/models')
 
 const unavailableSource = CATALOG.find((entry) => entry.kind === 'computer_use')
@@ -87,6 +92,13 @@ function capacityLimitedFileStream(
   }) as unknown as fs.WriteStream
 }
 
+/** The app quitting and starting again: its database closes and every module loads afresh. */
+async function relaunch(): Promise<typeof manager> {
+  await closeProfileDatabase(dataDir)
+  vi.resetModules()
+  return import('../../models-manager')
+}
+
 beforeAll(() => {
   CATALOG.push(unavailableModel)
   fs.mkdirSync(path.dirname(primary.filePath), { recursive: true })
@@ -108,12 +120,14 @@ afterEach(() => {
   fs.rmSync(path.join(dataDir, 'models', 'active-modalities.json'), { force: true })
 })
 
-afterAll(() => {
+afterAll(async () => {
   const fixtureIndex = CATALOG.findIndex((entry) => entry.id === unavailableModel.id)
   if (fixtureIndex >= 0) CATALOG.splice(fixtureIndex, 1)
+  managerDatabase().close()
+  await removeProfile(dataDir)
+  restoreHome()
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
-  fs.rmSync(dataDir, { recursive: true, force: true })
 })
 
 describe('model-manager GGUF integrity', () => {
@@ -296,8 +310,7 @@ describe('model-manager GGUF integrity', () => {
     expect(fs.readFileSync(`${interrupted.filePath}.part`)).toEqual(prefix)
     expect(fs.existsSync(interrupted.filePath)).toBe(false)
 
-    vi.resetModules()
-    const restartedManager = await import('../../models-manager')
+    const restartedManager = await relaunch()
     expect(restartedManager.listDownloads()).toContainEqual(
       expect.objectContaining({
         modelId: interrupted.entry.id,
@@ -314,8 +327,7 @@ describe('model-manager GGUF integrity', () => {
     expect(fs.existsSync(`${interrupted.filePath}.part`)).toBe(false)
     expect(await restartedManager.listInstalled()).toContain(interrupted.entry.id)
 
-    vi.resetModules()
-    const finalRestart = await import('../../models-manager')
+    const finalRestart = await relaunch()
     expect(finalRestart.listDownloads().map((download) => download.modelId)).not.toContain(
       interrupted.entry.id
     )
@@ -385,8 +397,7 @@ describe('active model deletion', () => {
         expect(fs.existsSync(path.join(dataDir, 'models', file.name))).toBe(false)
       }
 
-      vi.resetModules()
-      const restartedManager = await import('../../models-manager')
+      const restartedManager = await relaunch()
       expect(restartedManager.getActiveModalities()).toEqual({
         text: null,
         computer_use: null,
@@ -414,8 +425,7 @@ describe('active model persistence', () => {
     expect(manager.getActiveModalities().text).toBe(text.entry.id)
     expect(await manager.getActiveModelIds()).toContain(text.entry.id)
 
-    vi.resetModules()
-    const restartedManager = await import('../../models-manager')
+    const restartedManager = await relaunch()
 
     expect(restartedManager.getActiveModalities().text).toBe(text.entry.id)
     expect(await restartedManager.getActiveModelIds()).toContain(text.entry.id)
@@ -448,8 +458,7 @@ describe('active model persistence', () => {
       transcription: expect.any(String)
     })
 
-    vi.resetModules()
-    const restartedManager = await import('../../models-manager')
+    const restartedManager = await relaunch()
 
     expect(await restartedManager.getActiveModelIds()).toEqual(expect.arrayContaining(selectedIds))
     expect(restartedManager.getActiveModalities()).toEqual(activeBeforeRestart)

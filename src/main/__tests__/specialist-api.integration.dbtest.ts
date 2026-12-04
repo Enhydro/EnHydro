@@ -28,6 +28,8 @@ import { llm } from '../llm'
 import { activateModel, KEV_4B_ID } from '../models-manager'
 import { getComputerUseSettings, setComputerUseSettings } from '../computer-use-settings'
 import { getWebUseSettings, setWebUseSettings } from '../web-use-settings'
+import { writeExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
 
 const grounder = 'bartowski/tencent_UI-Mate-27B-GGUF'
 const chat = 'HuggingFaceTB/SmolLM2-135M-Instruct-GGUF'
@@ -40,11 +42,9 @@ const digest = createHash('sha256').update(weight).digest('hex')
 
 beforeAll(async () => {
   const bin = path.join(directory, 'bin', process.platform === 'linux' ? 'llama-cpu' : 'llama')
-  fs.mkdirSync(bin, { recursive: true })
-  fs.writeFileSync(
+  writeExecutableFixture(
     path.join(bin, 'llama-server'),
-    `#!/usr/bin/env node
-const http = require('node:http');
+    `const http = require('node:http');
 const args = process.argv.slice(2), port = Number(args[args.indexOf('--port')+1]);
 const server = http.createServer(async (req,res) => {
   res.setHeader('Content-Type','application/json');
@@ -64,7 +64,6 @@ server.listen(port,'127.0.0.1');
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
 `
   )
-  fs.chmodSync(path.join(bin, 'llama-server'), 0o755)
   process.env.OFFGRID_BIN_DIR = path.dirname(bin)
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(
@@ -113,7 +112,7 @@ afterAll(async () => {
   vi.unstubAllGlobals()
   if (previousBin === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previousBin
-  fs.rmSync(directory, { recursive: true, force: true })
+  await removeProfile(directory)
 })
 
 async function request(model: string, messages: unknown[], extra = {}): Promise<Response> {

@@ -77,7 +77,9 @@ export function ClipboardPopup(): React.JSX.Element {
         closePopup()
       } else if (event.key === 'ArrowDown') {
         event.preventDefault()
-        setSelectedIndex((idx) => (filtered.length > 0 ? Math.min(filtered.length - 1, idx + 1) : 0))
+        setSelectedIndex((idx) =>
+          filtered.length > 0 ? Math.min(filtered.length - 1, idx + 1) : 0
+        )
       } else if (event.key === 'ArrowUp') {
         event.preventDefault()
         setSelectedIndex((idx) => Math.max(0, idx - 1))

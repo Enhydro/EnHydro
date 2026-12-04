@@ -61,12 +61,32 @@ jobs:
   gate:
     runs-on: ubuntu-24.04
     if: github.event_name != 'push' || vars.ENGINE_UPDATE_CHANNEL != 'nightly'
+    outputs:
+      storage: ${{ steps.storage.outputs.ready }}
     steps:
+      - id: storage
+        name: Check for the storage and signing keys
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          ENGINE_SIGNING_PRIVATE_KEY: ${{ secrets.ENGINE_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ] && [ -n "$R2_SECRET_ACCESS_KEY" ] && [ -n "$ENGINE_SIGNING_PRIVATE_KEY" ]; then
+            echo ready=true >> "$GITHUB_OUTPUT"
+          # A merge of new pins has nothing to publish to; a run asked for by hand or by the
+          # update must not look like it worked.
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo '::warning::No storage or signing keys: installed apps are not updated.'
+          else
+            echo '::error::Publishing needs R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and ENGINE_SIGNING_PRIVATE_KEY.'
+            exit 1
+          fi
       - run: |
           [[ -z "$MIN_APP_VERSION" || "$MIN_APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'min_app_version must look like 0.0.56' >&2; exit 1; }
 
   darwin:
     needs: gate
+    if: needs.gate.outputs.storage == 'true'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -78,7 +98,7 @@ jobs:
         run: |
           pin() { node -p "require('./resources/engine-pins.json').$1"; }
           curl -fL --retry 3 -o "$RUNNER_TEMP/mac.tar.gz" \
-            "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['mac-native'].name")"
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$(pin archives.release)/$(pin "archives['mac-native'].name")"
           echo "$(pin "archives['mac-native'].sha256")  $RUNNER_TEMP/mac.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/bin"
           tar -xzf "$RUNNER_TEMP/mac.tar.gz" -C "$RUNNER_TEMP/bin" llama llama-prism sd whisper
@@ -122,6 +142,7 @@ jobs:
 
   linux:
     needs: gate
+    if: needs.gate.outputs.storage == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -137,7 +158,7 @@ jobs:
         run: |
           pin() { node -p "require('./resources/engine-pins.json').$1"; }
           curl -fL --retry 3 -o "$RUNNER_TEMP/linux.tar.gz" \
-            "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['linux-native'].name")"
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$(pin archives.release)/$(pin "archives['linux-native'].name")"
           echo "$(pin "archives['linux-native'].sha256")  $RUNNER_TEMP/linux.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
           tar -xzf "$RUNNER_TEMP/linux.tar.gz" -C build/linux-bin --no-same-owner
@@ -164,6 +185,7 @@ jobs:
 
   win32:
     needs: gate
+    if: needs.gate.outputs.storage == 'true'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -201,7 +223,7 @@ jobs:
   # It runs after win32 because both rewrite the Windows index.
   win32-cuda-chat:
     needs: [gate, win32]
-    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    if: ${{ !cancelled() && needs.gate.outputs.storage == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -224,7 +246,7 @@ jobs:
   # Runs last because every job above rewrites the Linux or Windows index.
   performance-pack:
     needs: [gate, linux, win32-cuda-chat]
-    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    if: ${{ !cancelled() && needs.gate.outputs.storage == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

@@ -175,6 +175,9 @@ function testFiles(dir: string, inTestFolder = false): string[] {
   })
 }
 
+/** Baseline and allow-list paths use `/` on every platform. */
+const portablePath = (file: string): string => file.split(path.sep).join('/')
+
 /** Mocks of ours per test file under `dirs`, keyed by path relative to `root`. */
 export function scanMocks(
   root: string,
@@ -187,9 +190,10 @@ export function scanMocks(
     ...dirs.flatMap((dir) => testFiles(path.join(root, dir))),
     ...extraFiles.map((file) => path.join(root, file)).filter((file) => fs.existsSync(file))
   ]
+  const skipped = skip.map(portablePath)
   for (const file of [...new Set(files)]) {
-    const relative = path.relative(root, file)
-    if (skip.includes(relative)) continue
+    const relative = portablePath(path.relative(root, file))
+    if (skipped.includes(relative)) continue
     const allow = BOUNDARY_ALLOW[relative]
     const count = mocksOfOurs(fs.readFileSync(file, 'utf8'), allow?.modules ?? [], [
       ...(allow?.tables ?? []),

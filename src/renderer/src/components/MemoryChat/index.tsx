@@ -6614,7 +6614,10 @@ export function MemoryChat({
                             )}
                           </div>
 
-                          <div className={`flex shrink-0 items-center gap-1.5 ${voiceMode ? 'mr-10' : ''}`}>
+                          {/* Record, Stop and Send are three 32px buttons with gaps (6.75rem). The group keeps
+                              that width whichever of them is shown, so the toolbar beside it does not rewrap
+                              when a reply starts or ends. */}
+                          <div className={`flex min-w-[6.75rem] shrink-0 items-center justify-end gap-1.5 ${voiceMode ? 'mr-10' : ''}`}>
                             {!voiceMode && (
                               <Tooltip>
                                 <TooltipTrigger asChild>

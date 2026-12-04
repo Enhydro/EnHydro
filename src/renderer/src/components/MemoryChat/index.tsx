@@ -6236,7 +6236,7 @@ export function MemoryChat({
                                   variant="outline"
                                   size="sm"
                                   title="Choose what this chat can draw on: your memory, nothing, or a project"
-                                  className={`h-8 gap-1.5 rounded-full${activeProjectId || (isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
+                                  className={`h-8 gap-1.5 rounded-full ${activeProjectId || (isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   {activeProjectId ? (
                                     <FolderOpen className="h-3.5 w-3.5" />

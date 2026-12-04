@@ -255,7 +255,8 @@ jobs:
     name: Native recording (${{ matrix.os }})
     # A manual run picks both runners from its inputs. Otherwise the Windows leg runs on
     # The-Big-Boy, and the Linux leg on the repo variable LINUX_RUNNER_LABEL, or ubuntu-latest.
-    runs-on: ${{ matrix.os == 'windows-2022' && (inputs.windows_runner || 'The-Big-Boy') || inputs.linux_runner || vars.LINUX_RUNNER_LABEL || matrix.os }}
+    # A pull request from a fork stays on GitHub's standard runners, not the paid larger ones.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && matrix.os || matrix.os == 'windows-2022' && (inputs.windows_runner || 'The-Big-Boy') || inputs.linux_runner || vars.LINUX_RUNNER_LABEL || matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

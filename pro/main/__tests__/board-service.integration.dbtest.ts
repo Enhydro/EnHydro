@@ -46,7 +46,10 @@ function service(reply: Chat = distinctReply, db = new Database(':memory:')): Ha
   registerBoardService({
     getDB: () => db,
     runMigration: (sql: string) => void db.exec(sql),
-    llm: { chatMessages: chat, contextWindow: async () => 8_000 },
+    llm: {
+      chatMessages: chat,
+      contextWindowReport: async () => ({ tokens: 8_000, remote: false, reported: true })
+    },
     registerIpcHandler: (channel: string, handler: Handler) => void handlers.set(channel, handler),
     registerShutdownOwner: (_name: string, shutdown: () => void | Promise<void>) => {
       owner = shutdown

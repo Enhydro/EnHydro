@@ -7,6 +7,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      linux_runner:
+        description: Runner for the Linux jobs
+        type: choice
+        options: [The-Linux-Boy, ubuntu-latest]
+        default: The-Linux-Boy
+      windows_runner:
+        description: Runner for the Windows native recording job
+        type: choice
+        options: [The-Big-Boy, windows-2022]
+        default: The-Big-Boy
 # Read-only token: the jobs read code, their own run's jobs and artifacts, and write nothing back.
 permissions:
   contents: read
@@ -28,7 +39,7 @@ jobs:
   # (scripts/config/vitest-duration-sequencer.ts).
   test:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner || 'ubuntu-latest' }}
     timeout-minutes: 30 # backstop: a hung step fails fast instead of running for hours
     strategy:
       fail-fast: false
@@ -200,7 +211,7 @@ jobs:
   e2e:
     name: e2e (advisory)
     if: ${{ vars.OFFGRID_CI_E2E == '1' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner || 'ubuntu-latest' }}
     timeout-minutes: 35
     continue-on-error: true
     steps:
@@ -242,9 +253,9 @@ jobs:
 
   native-desktop:
     name: Native recording (${{ matrix.os }})
-    # The Windows leg runs on the larger runner The-Big-Boy. The Linux leg runs on the repo variable
-    # LINUX_RUNNER_LABEL when it is set; unset, it runs on GitHub's ubuntu-latest as before.
-    runs-on: ${{ matrix.os == 'windows-2022' && 'The-Big-Boy' || matrix.os == 'ubuntu-latest' && vars.LINUX_RUNNER_LABEL || matrix.os }}
+    # A manual run picks both runners from its inputs. Otherwise the Windows leg runs on
+    # The-Big-Boy, and the Linux leg on the repo variable LINUX_RUNNER_LABEL, or ubuntu-latest.
+    runs-on: ${{ matrix.os == 'windows-2022' && (inputs.windows_runner || 'The-Big-Boy') || inputs.linux_runner || vars.LINUX_RUNNER_LABEL || matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -366,7 +377,7 @@ jobs:
   # they run, then waits for them, so its setup is not added to the wall clock.
   coverage:
     name: coverage
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -453,7 +464,7 @@ jobs:
   ci:
     needs: [test, native-desktop, coverage]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner || 'ubuntu-latest' }}
     steps:
       - name: Every gate passed
         env:

@@ -67,6 +67,19 @@ export function registerBoardService(api: ProMainApi): void {
     }
   }
 
+  const notice = (runId: string, text: string): void => {
+    loops.append({
+      runId,
+      authorKind: 'system',
+      agentId: null,
+      model: null,
+      replyTo: null,
+      mentions: [],
+      text,
+      tokens: null
+    })
+  }
+
   const proceed = (run: BoardRun): void => {
     store.markRunning(run.id)
     loops.start({ ...run, state: 'running', pauseReason: null })
@@ -112,8 +125,9 @@ export function registerBoardService(api: ProMainApi): void {
     const run = openRun(runId)
     if (run.state === 'paused') {
       assertTurnsLeft(run)
+      // Resuming is the user's go-ahead, and the only one a board without a post box has.
       if (reachedLimit(store.listMessages(run.id), run.limits) === 'needs-user') {
-        throw new Error('The agents are waiting for you. Post a message to continue.')
+        notice(run.id, 'You let the agents continue.')
       }
       proceed(run)
     }

@@ -123,7 +123,8 @@ export function reachedLimit(
   const agentTurns = (messages: readonly BoardMessage[]): number =>
     messages.filter((message) => message.agentId !== null).length
   if (agentTurns(history) >= limits.maxTurns) return 'turn-limit'
-  const sinceUser = history.slice(lastUserIndex(history) + 1)
+  // A user post, or a board notice such as the user's resume, starts the count again.
+  const sinceUser = history.slice(history.findLastIndex((message) => message.agentId === null) + 1)
   return agentTurns(sinceUser) >= limits.maxAgentRepliesBeforeUser ? 'needs-user' : null
 }
 

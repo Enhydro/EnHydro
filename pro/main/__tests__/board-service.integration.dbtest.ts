@@ -99,6 +99,20 @@ describe('board service', () => {
     expect([...handlers.keys()].sort()).toEqual(invokable.sort())
   })
 
+  it('lets resume alone continue agents that are waiting for the user', async () => {
+    const harness = service()
+    const { run } = harness.invoke(BOARD_CHANNELS.start, { ...newBoard, projectId: null })
+    await settled(harness, run.id)
+
+    expect(harness.invoke(BOARD_CHANNELS.resume, run.id).run.state).toBe('running')
+    const spent = await settled(harness, run.id)
+
+    expect(spent.run.pauseReason).toBe('turn-limit')
+    expect(spent.messages.filter((message) => message.authorKind === 'system')).toMatchObject([
+      { agentId: null, text: 'You let the agents continue.' }
+    ])
+  })
+
   it('runs until the agents need the user, then until the turn limit', async () => {
     const harness = service()
     const { run } = harness.invoke(BOARD_CHANNELS.start, newBoard)
@@ -106,7 +120,6 @@ describe('board service', () => {
     const waiting = await settled(harness, run.id)
     expect(waiting.run.pauseReason).toBe('needs-user')
     expect(waiting.messages).toHaveLength(DEFAULT_RUN_LIMITS.maxAgentRepliesBeforeUser)
-    expect(() => harness.invoke(BOARD_CHANNELS.resume, run.id)).toThrow('Post a message')
     expect(sent).toHaveBeenCalledWith(BOARD_CHANNELS.changed, run.id)
 
     expect(harness.invoke(BOARD_CHANNELS.post, run.id, 'Keep going').run).toMatchObject({

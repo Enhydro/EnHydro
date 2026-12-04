@@ -1,4 +1,4 @@
-/** Shapes shared by the agent message board's run engine and its storage. */
+/** The agent message board's shapes and its IPC contract, shared by main and renderer. */
 
 export interface BoardAgent {
   id: string
@@ -61,4 +61,39 @@ export interface BoardRun {
   pauseReason: PauseReason | null
   startedAt: number
   endedAt: number | null
+}
+
+/** IPC channels, all invoked through the preload's proInvoke / proOn passthrough. */
+export const BOARD_CHANNELS = {
+  /** (StartBoardInput) => BoardSnapshot */
+  start: 'pro:board:start',
+  /** () => BoardRun[], newest first */
+  list: 'pro:board:list',
+  /** (runId) => BoardSnapshot | null */
+  get: 'pro:board:get',
+  /** (runId, text) => BoardSnapshot. The user's post; it resumes a paused run. */
+  post: 'pro:board:post',
+  /** (runId) => BoardSnapshot */
+  resume: 'pro:board:resume',
+  /** (runId) => BoardSnapshot. Halts generation and keeps the history. */
+  stop: 'pro:board:stop',
+  /** (runId, agentId, paused) => BoardSnapshot */
+  setAgentPaused: 'pro:board:set-agent-paused',
+  /** Event (runId): the run's messages or state changed. */
+  changed: 'pro:board:changed'
+} as const
+
+export interface StartBoardInput {
+  goal: string
+  /** Set for a Project board; null for a board that belongs to no project. */
+  projectId: string | null
+  agents: Array<Pick<BoardAgent, 'name' | 'role' | 'instructions'>>
+}
+
+export interface BoardSnapshot {
+  run: BoardRun
+  messages: BoardMessage[]
+  pausedAgentIds: string[]
+  /** The agent whose reply is being generated now, if any. */
+  generatingAgentId: string | null
 }

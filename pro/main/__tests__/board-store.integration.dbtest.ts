@@ -2,7 +2,7 @@
 import Database from 'better-sqlite3-multiple-ciphers'
 import { describe, expect, it } from 'vitest'
 import { createBoardStore } from '../board/board-store'
-import { DEFAULT_RUN_LIMITS } from '../board/board-types'
+import { DEFAULT_RUN_LIMITS } from '../../shared/board'
 
 function openStore(): ReturnType<typeof createBoardStore> {
   const db = new Database(':memory:')

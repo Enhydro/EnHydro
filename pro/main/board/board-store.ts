@@ -9,7 +9,7 @@ import type {
   PauseReason,
   RunOutcome,
   RunState
-} from './board-types'
+} from '../../shared/board'
 
 type NewBoardRun = Pick<BoardRun, 'projectId' | 'conversationId' | 'goal' | 'agents' | 'limits'>
 

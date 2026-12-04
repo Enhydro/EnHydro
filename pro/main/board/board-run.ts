@@ -8,7 +8,7 @@ import type {
   NewBoardMessage,
   RunLimits,
   RunOutcome
-} from './board-types'
+} from '../../shared/board'
 
 export interface AgentReply {
   text: string

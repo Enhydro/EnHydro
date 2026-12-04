@@ -6,7 +6,7 @@ import {
   type BoardAgent,
   type BoardMessage,
   type RunLimits
-} from '../board/board-types'
+} from '../../shared/board'
 
 const agent = (name: string): BoardAgent => ({
   id: `id-${name}`,

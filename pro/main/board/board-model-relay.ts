@@ -12,6 +12,8 @@ const BOARD_PORT = 8_519
 const MIN_FREE_HEADROOM = 512 * 1024 ** 2
 const IDLE_RELEASE_MS = 10_000
 const LOAD_TIMEOUT_MS = 5 * 60_000
+/** Without it a small model can repeat one line until the output limit. */
+const REPEAT_PENALTY = 1.1
 
 type InstalledModel = { id: string; primaryPath: string; bytes: number }
 type RelayProcess = {
@@ -26,6 +28,7 @@ type RelayDependencies = {
   create(model: InstalledModel): Promise<RelayProcess>
   stream: typeof streamCompletion
   availableMemory(): number
+  availableGpuMemory(): Promise<number>
 }
 
 const defaultDependencies: RelayDependencies = {
@@ -40,7 +43,6 @@ const defaultDependencies: RelayDependencies = {
       label: 'Board model',
       modality: 'llm',
       port: BOARD_PORT,
-      cpuOnly: true,
       readyTimeoutMs: LOAD_TIMEOUT_MS,
       modelPaths: async () => ({ model: model.id, modelPath: model.primaryPath, mmProjPath: '' }),
       extraArgs: () => ({
@@ -55,10 +57,15 @@ const defaultDependencies: RelayDependencies = {
     })
   },
   stream: streamCompletion,
-  availableMemory: freemem
+  availableMemory: freemem,
+  async availableGpuMemory() {
+    const { freeGpuMemory } = await import('./board-gpu-memory')
+    return freeGpuMemory()
+  }
 }
 
-/** One CPU slot for explicitly picked local models. It never calls the Chat runtime. */
+/** One slot for explicitly picked local models, on the graphics card when there is one.
+ *  It never calls the Chat runtime. */
 export class BoardModelRelay {
   private readonly lock = new Mutex()
   private current: { model: string; process: RelayProcess } | null = null
@@ -73,6 +80,11 @@ export class BoardModelRelay {
     await current?.process.stop()
   }
 
+  /** Whether free RAM or free graphics memory can hold this much. */
+  private async fits(bytes: number): Promise<boolean> {
+    return bytes <= this.deps.availableMemory() || bytes <= (await this.deps.availableGpuMemory())
+  }
+
   private async load(model: string, signal: AbortSignal): Promise<RelayProcess> {
     signal.throwIfAborted()
     if (this.current?.model === model && this.current.process.isRunning) {
@@ -81,11 +93,12 @@ export class BoardModelRelay {
     await this.release()
     const artifact = await this.deps.resolve(model)
     signal.throwIfAborted()
-    if (artifact.bytes + MIN_FREE_HEADROOM > this.deps.availableMemory()) {
+    if (!(await this.fits(artifact.bytes + MIN_FREE_HEADROOM))) {
       throw new BoardModelUnavailableError(
-        'The selected model needs more free RAM. Choose a smaller local model or use the active Chat model.'
+        'The selected model needs more free memory. Choose a smaller local model or use the active Chat model.'
       )
     }
+    signal.throwIfAborted()
     const process = await this.deps.create(artifact)
     this.current = { model, process }
     try {
@@ -147,6 +160,7 @@ export class BoardModelRelay {
         stream: true,
         stream_options: { include_usage: true },
         max_tokens: options?.maxTokens ?? 128,
+        repeat_penalty: REPEAT_PENALTY,
         ...thinkingPayload(options?.thinking ?? false),
         ...(options?.temperature === undefined ? {} : { temperature: options.temperature }),
         ...(options?.tools?.length ? { tools: options.tools, tool_choice: 'auto' } : {})

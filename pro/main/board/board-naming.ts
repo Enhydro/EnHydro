@@ -21,6 +21,8 @@ const PROMPT_HEADING = /^["'`>\s]*(?:BOARD (?:GOAL|THREAD)|PINNED BY THE USER|IT
 const PROMPT_ASK = /Suggest one distinctive name|Start your answer with Name:/i
 /** The thread's empty line, or a lead-in a model puts before retelling the board. */
 const COPIED_OPENING = /^["'`>\s]*(?:\(no posts yet\)|The board goal is\b)/i
+/** The empty-thread line on a line of its own, which models also write without its brackets. */
+const COPIED_EMPTY_THREAD = /^\W*no posts yet\W*$/im
 /** A post line in the thread's own JSON form, however many times it has been escaped. */
 const COPIED_POST_LINE = /\{\\*"author\\*":/
 const MAX_NAME_WORDS = 5
@@ -44,7 +46,7 @@ export const asksForName = (goal: string): boolean =>
 
 /** Whether the text is the board's own prompt or the goal handed back instead of an answer. */
 export function repeatsPrompt(text: string, goal: string): boolean {
-  const copied = [PROMPT_HEADING, PROMPT_ASK, COPIED_OPENING, COPIED_POST_LINE]
+  const copied = [PROMPT_HEADING, PROMPT_ASK, COPIED_OPENING, COPIED_EMPTY_THREAD, COPIED_POST_LINE]
   return copied.some((pattern) => pattern.test(text)) || normalized(text) === normalized(goal)
 }
 

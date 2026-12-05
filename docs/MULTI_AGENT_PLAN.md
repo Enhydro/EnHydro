@@ -92,7 +92,7 @@ Each phase ends with something a user can try, with tests.
    board. One writer per file waits for a file-writing tool; there is none yet. Twenty ready-made
    jobs suggest tools; the user ticks them.
 3. **Several models.** An agent can use the active Chat model or an installed local model. Explicit
-   local models use one separate CPU relay with a free memory check. Small team, Mixed, and
+   local models use one separate relay (graphics card first, then CPU) with a free memory check. Small team, Mixed, and
    multiple GPUs remain open.
 4. **Project Memory.** Agents propose, you accept, edit or reject. Newer decisions supersede older
    ones and keep history. At most 10% of the context window.

@@ -36,6 +36,8 @@ interface Harness {
     signal?: AbortSignal
     history?: BoardMessage[]
     paused?: string[]
+    /** Lets the loop see posts a test adds to the board during a reply. */
+    listSaved?: boolean
   }) => ReturnType<typeof runBoard>
 }
 
@@ -55,6 +57,7 @@ function board(generate: BoardPorts['generate']): Harness {
         ports: {
           generate,
           isAgentPaused: (id) => options.paused?.includes(id) ?? false,
+          ...(options.listSaved ? { listMessages: () => [...messages] } : {}),
           append: (message) => {
             const saved = {
               ...message,
@@ -287,6 +290,116 @@ describe('runBoard', () => {
     })
     expect(generate).toHaveBeenCalledTimes(4)
     expect(harness.messages).toHaveLength(2)
+  })
+
+  const continuous = { continuous: true, maxOutputTokens: null }
+
+  /** Scout is always rejected, the others always post; stops after `calls` accepted posts. */
+  const oneAgentAlwaysRejected = (calls: number): { harness: Harness; signal: AbortSignal } => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const stop = new AbortController()
+    let posts = 0
+    const harness = board(async ({ agent: speaker }) => {
+      if (speaker.id === scout.id) {
+        return {
+          text: '',
+          tokens: null,
+          rejection: 'The model repeated a post already on the board.'
+        }
+      }
+      posts += 1
+      if (posts === calls) stop.abort()
+      return { text: `idea ${posts}`, tokens: null }
+    })
+    return { harness, signal: stop.signal }
+  }
+
+  it('stops asking an agent whose turns keep failing while others still post', async () => {
+    const { harness, signal } = oneAgentAlwaysRejected(8)
+    await harness.run({ limits: continuous, signal })
+
+    const failed = harness.messages.filter((message) => message.authorKind === 'system')
+    expect(failed.map((message) => message.agentId)).toEqual([scout.id, scout.id])
+    expect(failed[0]?.text).not.toContain('sits out')
+    expect(failed[1]?.text).toContain('scout sits out until you post or resume.')
+  })
+
+  it('pauses once the agents still being asked fail too', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let workerPosts = 0
+    const harness = board(async ({ agent: speaker }) => {
+      if (speaker.id === worker.id && workerPosts < 3) {
+        workerPosts += 1
+        return { text: `idea ${workerPosts}`, tokens: null }
+      }
+      throw new Error('Nothing new.')
+    })
+
+    await expect(harness.run({ limits: continuous })).resolves.toEqual({
+      state: 'paused',
+      reason: 'model-unavailable'
+    })
+    expect(harness.speakers()).toEqual([
+      scout.id,
+      worker.id,
+      scout.id,
+      worker.id,
+      worker.id,
+      worker.id
+    ])
+  })
+
+  it('asks a sitting-out agent again after the user posts', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const stop = new AbortController()
+    const asked: string[] = []
+    const harness: Harness = board(async ({ agent: speaker }) => {
+      asked.push(speaker.name)
+      if (asked.length === 12) stop.abort()
+      if (speaker.id === scout.id) throw new Error('Nothing new.')
+      if (asked.filter((name) => name === 'worker').length === 3) {
+        harness.messages.push({
+          id: 'user-post',
+          createdAt: 0,
+          pinned: false,
+          runId: 'run',
+          authorKind: 'user',
+          agentId: null,
+          model: null,
+          replyTo: null,
+          mentions: [scout.id],
+          text: '@scout try again',
+          tokens: null
+        })
+      }
+      return { text: `idea ${asked.length}`, tokens: null }
+    })
+    await harness.run({ limits: continuous, signal: stop.signal, listSaved: true })
+
+    const afterPost = harness.messages.slice(
+      harness.messages.findIndex((message) => message.id === 'user-post') + 1
+    )
+    expect(afterPost.some((message) => message.agentId === scout.id)).toBe(true)
+  })
+
+  it('forgets a failed turn once the same agent posts again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const stop = new AbortController()
+    let scoutCalls = 0
+    let posts = 0
+    const harness = board(async ({ agent: speaker }) => {
+      // Each odd scout turn fails both attempts; each even one posts.
+      if (speaker.id === scout.id) {
+        scoutCalls += 1
+        if (scoutCalls % 3 !== 0) throw new Error('Nothing new.')
+      }
+      posts += 1
+      if (posts === 12) stop.abort()
+      return { text: `idea ${posts}`, tokens: null }
+    })
+    await harness.run({ limits: continuous, signal: stop.signal })
+
+    expect(harness.messages.some((message) => message.text.includes('sits out'))).toBe(false)
   })
 
   it('asks an unloadable model once and carries on with the others', async () => {

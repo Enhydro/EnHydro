@@ -82,12 +82,15 @@ describe('repeatsPrompt', () => {
     '{"author":"you","text":"To plan the photos"}',
     '"The board goal is:\\n\\n{\\"author\\":\\"Planner\\"}"',
     'The board goal is:\n\nsomething',
-    'Here it is.\n{"author":"agent","name":"Planner","text":"x"}'
+    'Here it is.\n{"author":"agent","name":"Planner","text":"x"}',
+    // Seen from a 0.5B model: the empty-thread line without its brackets, after the goal.
+    `${goal}\n\nNo posts yet.\nThe next step and who should do it: assign someone.`
   ])('catches the copied thread "%s"', (reply) => {
     expect(repeatsPrompt(reply, goal)).toBe(true)
   })
 
   it('lets a real answer through', () => {
+    expect(repeatsPrompt('There are no posts yet on the second drive.', goal)).toBe(false)
     expect(repeatsPrompt('The author of each photo should be recorded.', goal)).toBe(false)
     expect(repeatsPrompt('Name: Hearth. It stays home.', goal)).toBe(false)
   })

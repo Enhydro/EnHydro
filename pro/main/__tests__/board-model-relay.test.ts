@@ -11,7 +11,7 @@ interface Fixture {
   run(model: string, cap?: number): Reply
 }
 
-function fixture(availableMemory = 8 * 1024 ** 3): Fixture {
+function fixture(availableMemory = 8 * 1024 ** 3, gpuMemory = 0): Fixture {
   const events: string[] = []
   const create = vi.fn<Dependencies['create']>(async ({ id }) => {
     let running = false
@@ -40,7 +40,8 @@ function fixture(availableMemory = 8 * 1024 ** 3): Fixture {
     resolve: async (id) => ({ id, primaryPath: `${id}.gguf`, bytes: 1_000_000 }),
     create,
     stream,
-    availableMemory: () => availableMemory
+    availableMemory: () => availableMemory,
+    availableGpuMemory: async () => gpuMemory
   })
   const signal = new AbortController().signal
   const run = (model: string, cap = 24): Reply =>
@@ -77,6 +78,16 @@ describe('Board model relay', () => {
     ])
   })
 
+  it('penalises repetition, so a small model does not loop one line to the limit', async () => {
+    const { relay, run, stream } = fixture()
+    try {
+      await run('scout-model')
+    } finally {
+      await relay.shutdown()
+    }
+    expect(JSON.parse(stream.mock.calls[0]![1]).repeat_penalty).toBe(1.1)
+  })
+
   it('reuses a loaded model, then frees it before swapping to the next agent model', async () => {
     const { relay, run, stream, events } = fixture()
     try {
@@ -97,6 +108,16 @@ describe('Board model relay', () => {
       [10, 24],
       [12, 10]
     ])
+  })
+
+  it('loads a model the graphics card can hold even when RAM is short', async () => {
+    const { relay, run, create } = fixture(1_000_000, 8 * 1024 ** 3)
+    try {
+      await expect(run('large-model')).resolves.toMatchObject({ content: 'Local answer.' })
+      expect(create).toHaveBeenCalledTimes(1)
+    } finally {
+      await relay.shutdown()
+    }
   })
 
   it('reports when the chosen local model will not fit and sends no inference request', async () => {

@@ -12,6 +12,7 @@ import {
   type RunLimits,
   type RunOutcome
 } from '../../shared/board'
+import { FailedTurns } from './board-failed-turns'
 
 export type RecordKind = Extract<BoardAuthorKind, 'tool' | 'skill'>
 export type RecordUsage = Pick<NewBoardMessage, 'tokens' | 'estimatedTokens'>
@@ -286,7 +287,7 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
   assertValidAgents(agents, limits)
   const appended = [...request.history]
   const board = (): readonly BoardMessage[] => ports.listMessages?.() ?? appended
-  const failedAgents = new Set<string>()
+  const failures = new FailedTurns()
   const blockedModels = new Set<string | null>()
 
   while (!stopRequested(signal)) {
@@ -297,7 +298,9 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     const agent = nextSpeaker(
       agents,
       history,
-      (id) => !available.some((member) => member.id === id && !blockedModels.has(member.model))
+      (id) =>
+        failures.sitsOut(id) ||
+        !available.some((member) => member.id === id && !blockedModels.has(member.model))
     )
     if (!agent) {
       return {
@@ -338,6 +341,12 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     const userPosted = board()
       .slice(history.length)
       .some((message) => message.authorKind === 'user')
+    if (userPosted) failures.reset()
+    else if (failed) failures.failed(agent.id)
+    else failures.posted(agent.id)
+    const sitOutNote = failures.sitsOut(agent.id)
+      ? `\n${agent.name} sits out until you post or resume.`
+      : ''
     // A turn that stopped for approval may have said nothing yet.
     if (failed || text.trim() || reply.tokens) {
       appended.push(
@@ -349,7 +358,7 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
           replyTo: history.at(-1)?.id ?? null,
           mentions: failed ? [] : mentionedAgentIds(text, agents),
           text: failed
-            ? `${agent.name}'s turn failed: ${reply.failure}`
+            ? `${agent.name}'s turn failed: ${reply.failure}${sitOutNote}`
             : text || 'No text was returned.',
           tokens: reply.tokens,
           ...(reply.estimatedTokens ? { estimatedTokens: true } : {})
@@ -361,16 +370,15 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     }
     if (completed && !userPosted) return { state: 'stopped' }
     if (repeated && !userPosted) return { state: 'paused', reason: 'repetition' }
-    if (!failed || userPosted) failedAgents.clear()
-    else {
-      failedAgents.add(agent.id)
+    if (failed && !userPosted) {
       if (reply.blockedModel) blockedModels.add(agent.model)
       if (
         agents.every(
           (member) =>
             ports.isAgentPaused(member.id) ||
             blockedModels.has(member.model) ||
-            failedAgents.has(member.id)
+            failures.sitsOut(member.id) ||
+            failures.failedSinceLastPost(member.id)
         )
       ) {
         return { state: 'paused', reason: 'model-unavailable' }

@@ -1,5 +1,6 @@
 import { availableDesktopApi } from '../../available-desktop-api'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   closeTaskWorkspace,
   onOpenTaskSidePanel,
@@ -40,6 +41,8 @@ interface BrowserSessionsSnapshot {
 
 export interface WatchedBrowserPaneProps {
   standalone?: boolean
+  /** The page's title line. When given, the panel's buttons go there and it has no header row. */
+  headerActions?: HTMLElement | null
   mainWorkspaceCollapsed?: boolean
   onToggleMainWorkspace?: () => void
   onDetailModeChange?: (detailOpen: boolean) => void
@@ -54,6 +57,7 @@ const LIVE_STATUSES = new Set<TaskSessionStatus>(['running', 'paused', 'waiting'
 
 export function WatchedBrowserPane({
   standalone = false,
+  headerActions,
   mainWorkspaceCollapsed = false,
   onToggleMainWorkspace,
   onDetailModeChange,
@@ -300,51 +304,57 @@ export function WatchedBrowserPane({
 
   if (!visible) return null
 
+  // The Tasks page already carries the title; its title line is null until it has mounted.
+  const inPageTitle = headerActions !== undefined
+  const backButton = selectedTask ? (
+    <button
+      type="button"
+      onClick={handleBackToHistory}
+      aria-label="Back to Task History"
+      className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
+    >
+      Back to Task History
+    </button>
+  ) : null
+
   return (
     <div
       data-testid="task-side-panel"
       data-slot="watched-browser-pane"
       className={`flex h-full min-h-0 w-full flex-col bg-neutral-950 text-neutral-100 ${className}`.trim()}
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-800 px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {selectedTask ? (
-            <button
-              type="button"
-              onClick={handleBackToHistory}
-              aria-label="Back to Task History"
-              className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
-            >
-              Back to Task History
-            </button>
-          ) : (
-            <h2 className="truncate text-sm font-medium text-neutral-100">Tasks</h2>
-          )}
-        </div>
+      {inPageTitle ? (
+        headerActions && createPortal(backButton, headerActions)
+      ) : (
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-800 px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {backButton ?? <h2 className="truncate text-sm font-medium text-neutral-100">Tasks</h2>}
+          </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          {!standalone && onToggleMainWorkspace ? (
-            <button
-              type="button"
-              onClick={onToggleMainWorkspace}
-              aria-label={mainWorkspaceCollapsed ? 'Expand Chat' : 'Collapse Chat'}
-              className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
-            >
-              {mainWorkspaceCollapsed ? 'Expand Chat' : 'Collapse Chat'}
-            </button>
-          ) : null}
-          {!standalone ? (
-            <button
-              type="button"
-              onClick={handleHidePane}
-              aria-label="Hide task pane"
-              className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
-            >
-              Hide task pane
-            </button>
-          ) : null}
-        </div>
-      </header>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!standalone && onToggleMainWorkspace ? (
+              <button
+                type="button"
+                onClick={onToggleMainWorkspace}
+                aria-label={mainWorkspaceCollapsed ? 'Expand Chat' : 'Collapse Chat'}
+                className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
+              >
+                {mainWorkspaceCollapsed ? 'Expand Chat' : 'Collapse Chat'}
+              </button>
+            ) : null}
+            {!standalone ? (
+              <button
+                type="button"
+                onClick={handleHidePane}
+                aria-label="Hide task pane"
+                className="rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-700 hover:text-white"
+              >
+                Hide task pane
+              </button>
+            ) : null}
+          </div>
+        </header>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
         {selectedTask ? (

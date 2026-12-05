@@ -2831,7 +2831,8 @@ export function MemoryChat({
             : {}),
           imageAvailable,
           streamId: toolStreamId,
-          thinking: god ? true : thinkingEnabled,
+          // God answers at once: thinking comes before the first word, and in voice before any sound.
+          thinking: god ? false : thinkingEnabled,
           ...(paneModel ? { modelReference: paneModel } : {})
         })
         .catch(async (error) => {

@@ -23,15 +23,17 @@ it('sends God rules only through its separate chat surface and respects its memo
   const user = userEvent.setup()
   render(
     <TooltipProvider>
-      <MemoryChat god={{
-        name: 'Ares · Work',
-        context: () => '',
-        rules: () => ['Separate decisions from open questions.'],
-        useAllTools: false,
-        useMemory: false,
-        voiceMode: false,
-        request: { count: 0 }
-      }} />
+      <MemoryChat
+        god={{
+          name: 'Ares · Work',
+          context: () => '',
+          rules: () => ['Separate decisions from open questions.'],
+          useAllTools: false,
+          useMemory: false,
+          voiceMode: false,
+          request: { count: 0 }
+        }}
+      />
     </TooltipProvider>
   )
 
@@ -42,7 +44,9 @@ it('sends God rules only through its separate chat surface and respects its memo
     rules: ['Separate decisions from open questions.'],
     allMemory: false,
     allTools: false,
-    connectors: false
+    connectors: false,
+    // God answers at once, so the first word is not held back by thinking.
+    thinking: false
   })
   await act(async () => boundary.resolve(0, 'Launch plan'))
 })

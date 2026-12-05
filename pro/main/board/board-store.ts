@@ -30,6 +30,8 @@ export interface BoardStore {
   appendMessage(message: NewBoardMessage): BoardMessage
   setPinned(messageId: string, pinned: boolean): void
   listMessages(runId: string): BoardMessage[]
+  /** Removes the run with its messages, their pins and token estimates, and its paused agents. */
+  deleteRun(id: string): void
 }
 
 /** An agent as stored: older runs were saved before agents had tools or skills. */
@@ -267,6 +269,14 @@ export function createBoardStore(api: Pick<ProMainApi, 'getDB' | 'runMigration'>
         db.prepare('INSERT INTO pro_board_estimated_tokens (message_id) VALUES (?)').run(saved.id)
       }
       return saved
+    }),
+    deleteRun: db.transaction((id: string): void => {
+      const ofRun = 'message_id IN (SELECT id FROM pro_board_messages WHERE run_id = ?)'
+      db.prepare(`DELETE FROM pro_board_pins WHERE ${ofRun}`).run(id)
+      db.prepare(`DELETE FROM pro_board_estimated_tokens WHERE ${ofRun}`).run(id)
+      db.prepare('DELETE FROM pro_board_messages WHERE run_id = ?').run(id)
+      db.prepare('DELETE FROM pro_board_paused_agents WHERE run_id = ?').run(id)
+      db.prepare('DELETE FROM pro_board_runs WHERE id = ?').run(id)
     }),
     setPinned(messageId, pinned) {
       const sql = pinned

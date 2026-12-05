@@ -300,6 +300,7 @@ export const TOOL_ACTION_TYPES = {
   reminders_create: 'reminder',
   messages_send: 'message',
   mail_send: 'email',
+  open_url: 'open',
   [WEB_USE_TOOL_NAME]: WEB_USE_ACTION_TYPE,
   computer_use: COMPUTER_USE_ACTION_TYPE
 } as const

@@ -48,7 +48,8 @@ function approvalTools(): Tools & { decide: (text: string) => void } {
       new Promise((resolve) => {
         decide = (text) => resolve({ status: 'completed', text })
       }),
-    decline: vi.fn<Tools['decline']>()
+    decline: vi.fn<Tools['decline']>(),
+    declineAllFrom: vi.fn<Tools['declineAllFrom']>()
   }
 }
 
@@ -78,6 +79,8 @@ const hangingReply: Chat = (_messages, _timeout, _tokens, options) =>
 interface Harness {
   handlers: Map<string, Handler>
   observeChatPost: (conversationId: string, text: string) => void
+  /** What the actions gate asks: whether an action's source has been deleted. */
+  sourceGone: (sourceRef: string) => boolean
   invoke: (channel: string, ...args: unknown[]) => BoardSnapshot
   chat: ReturnType<typeof vi.fn<Chat>>
   shutdown: () => Promise<void>
@@ -89,7 +92,8 @@ function service(
   extra: { tools?: Tools; stream?: Stream } = {}
 ): Harness {
   const handlers = new Map<string, Handler>()
-  let observeChatPost: Harness['observeChatPost'] = () => {}
+  const hooks = new Map<string, (...args: never[]) => unknown>()
+  const hook = <T>(name: string): T => hooks.get(name) as T
   const chat = vi.fn<Chat>(reply)
   const runtime = new AbortController()
   let owner: () => void | Promise<void> = () => {}
@@ -109,9 +113,8 @@ function service(
     },
     agentTools: extra.tools,
     skills: { list: () => [], get: () => null },
-    registerHook: (name: string, handler: Harness['observeChatPost']) => {
-      if (name === HOOKS.boardObserveChatPost) observeChatPost = handler
-    },
+    registerHook: (name: string, handler: (...args: never[]) => unknown) =>
+      void hooks.set(name, handler),
     registerIpcHandler: (channel: string, handler: Handler) => void handlers.set(channel, handler),
     registerShutdownOwner: (_name: string, shutdown: () => void | Promise<void>) => {
       owner = shutdown
@@ -121,7 +124,8 @@ function service(
   } as unknown as ProMainApi)
   return {
     handlers,
-    observeChatPost,
+    observeChatPost: hook(HOOKS.boardObserveChatPost),
+    sourceGone: hook(HOOKS.actionsSourceGone),
     chat,
     invoke: (channel, ...args) => handlers.get(channel)!({}, ...args) as BoardSnapshot,
     shutdown: async () => {
@@ -404,8 +408,11 @@ describe('board service', () => {
     expect(harness.chat).toHaveBeenCalledTimes(calls)
 
     harness.invoke(BOARD_CHANNELS.post, run.id, 'Keep going')
-    await vi.waitFor(() => expect(harness.chat.mock.calls.length).toBeGreaterThan(calls))
-    expect(harness.chat.mock.calls[calls]![0][1]!.content).toContain('PINNED BY THE USER')
+    // The moderator's pick is a call of its own, so look for the turn's.
+    await vi.waitFor(() => {
+      const promptsSinceThePost = harness.chat.mock.calls.slice(calls).map((call) => call[0])
+      expect(JSON.stringify(promptsSinceThePost)).toContain('PINNED BY THE USER')
+    })
     await settled(harness, run.id)
 
     const unpinned = harness.invoke(BOARD_CHANNELS.setPinned, run.id, first!.id, false)
@@ -548,6 +555,87 @@ describe('board service', () => {
 
     harness.invoke(BOARD_CHANNELS.stop, run.id)
     expect(tools.decline).toHaveBeenCalledWith('action-1', 'The board run was stopped.')
+  })
+
+  const remove = (harness: Harness, runId: unknown): Promise<void> =>
+    Promise.resolve(harness.handlers.get(BOARD_CHANNELS.delete)!({}, runId) as Promise<void>)
+
+  it('refuses to delete a board that does not exist', async () => {
+    const tools = approvalTools()
+    const harness = service(distinctReply, undefined, { tools })
+
+    await expect(remove(harness, 'missing')).rejects.toThrow('That board no longer exists.')
+    await expect(remove(harness, 7)).rejects.toThrow('board id must be text')
+    expect(tools.declineAllFrom).not.toHaveBeenCalled()
+  })
+
+  it('reports a board as gone to the actions gate only once it is deleted', async () => {
+    const harness = service(hangingReply, undefined, { tools: approvalTools() })
+    const { run } = harness.invoke(BOARD_CHANNELS.start, newBoard)
+    const source = `board:${run.id}`
+    try {
+      expect(harness.sourceGone(source)).toBe(false)
+      harness.invoke(BOARD_CHANNELS.stop, run.id)
+      expect(harness.sourceGone(source)).toBe(false)
+
+      await remove(harness, run.id)
+
+      expect(harness.sourceGone(source)).toBe(true)
+      expect(harness.sourceGone('browser:chrome-1')).toBe(false)
+      expect(harness.sourceGone(run.id)).toBe(false)
+    } finally {
+      await harness.shutdown()
+    }
+  })
+
+  it('deletes a running board once its loop has stopped, and declines its calls', async () => {
+    const db = new Database(':memory:')
+    const tools = approvalTools()
+    let signal: AbortSignal | undefined
+    const harness = service(
+      (...args) => {
+        // The first call is the deleted board's; the kept board calls once it gets the model.
+        signal ??= args[3]?.signal
+        return hangingReply(...args)
+      },
+      db,
+      { tools }
+    )
+    const { run } = harness.invoke(BOARD_CHANNELS.start, newBoard)
+    const kept = harness.invoke(BOARD_CHANNELS.start, newBoard).run
+    await generating(harness, run.id)
+    sent.mockClear()
+
+    await remove(harness, run.id)
+
+    expect(signal?.aborted).toBe(true)
+    expect(tools.declineAllFrom).toHaveBeenCalledWith(`board:${run.id}`, 'The board was deleted.')
+    expect(harness.invoke(BOARD_CHANNELS.get, run.id)).toBeNull()
+    expect(harness.invoke(BOARD_CHANNELS.list)).toMatchObject([{ id: kept.id }])
+    const store = createBoardStore({ getDB: () => db, runMigration: (sql) => void db.exec(sql) })
+    expect(store.listMessages(run.id)).toEqual([])
+    expect(sent).toHaveBeenCalledWith(BOARD_CHANNELS.changed, run.id)
+    await harness.shutdown()
+    expect(store.getRun(run.id)).toBeNull()
+  })
+
+  it('deletes a board waiting for approval, declining the waiting change', async () => {
+    const db = new Database(':memory:')
+    const tools = approvalTools()
+    const harness = service(distinctReply, db, { tools, stream: askingToDelete() })
+    const { run } = harness.invoke(BOARD_CHANNELS.start, toolBoard)
+    expect((await settled(harness, run.id)).run.pauseReason).toBe('needs-approval')
+
+    await remove(harness, run.id)
+
+    expect(tools.decline).toHaveBeenCalledWith('action-1', 'The board run was stopped.')
+    expect(tools.declineAllFrom).toHaveBeenCalledWith(`board:${run.id}`, 'The board was deleted.')
+    expect(harness.invoke(BOARD_CHANNELS.get, run.id)).toBeNull()
+    tools.decide('Page deleted.')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const store = createBoardStore({ getDB: () => db, runMigration: (sql) => void db.exec(sql) })
+    expect(store.getRun(run.id)).toBeNull()
+    expect(store.listMessages(run.id)).toEqual([])
   })
 
   it('rejects bad input with a clear message', () => {

@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron'
-import { resolveActionGate } from '@offgrid/core/main/actions/gate-host'
+import { isActionGateParked, resolveActionGate } from '@offgrid/core/main/actions/gate-host'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
@@ -20,6 +20,8 @@ export interface ApprovalRecord {
   conversationId: string | null
   createdAt: number
   resolvedAt: number | null
+  /** Pending, with its action parked at the gate now, so approving it runs it. */
+  waiting: boolean
 }
 
 const CHANGED_CHANNEL = 'pro:mcp-approvals:changed'
@@ -44,9 +46,11 @@ function mapRow(row: Record<string, unknown>): ApprovalRecord {
   } catch {
     args = {}
   }
+  const actionId = String(row.action_id)
+  const status = (row.status ?? 'pending') as ApprovalRecord['status']
   return {
     id: Number(row.id),
-    actionId: String(row.action_id),
+    actionId,
     kind: String(row.kind ?? 'mcp'),
     title: String(row.title ?? ''),
     detail: String(row.detail ?? ''),
@@ -55,11 +59,12 @@ function mapRow(row: Record<string, unknown>): ApprovalRecord {
     connectorId: Number(row.connector_id ?? 0),
     tool: String(row.tool ?? ''),
     args,
-    status: (row.status ?? 'pending') as ApprovalRecord['status'],
+    status,
     reason: row.reason ? String(row.reason) : null,
     conversationId: row.conversation_id ? String(row.conversation_id) : null,
     createdAt: Number(row.created_at ?? Date.now()),
-    resolvedAt: row.resolved_at ? Number(row.resolved_at) : null
+    resolvedAt: row.resolved_at ? Number(row.resolved_at) : null,
+    waiting: status === 'pending' && isActionGateParked(actionId)
   }
 }
 
@@ -104,6 +109,29 @@ export function registerApprovalsService(api: ProMainApi): void {
         'INSERT INTO pro_approval_audit (approval_id, event, detail, created_at) VALUES (?, ?, ?, ?)'
       )
       .run(approvalId, event, detail ?? null, Date.now())
+  }
+
+  /** An action offered again keeps its row, which must agree with what the gate is about to do:
+   *  a rejection stands, and anything else that was already finished is asked again. */
+  const reofferApproval = (actionId: string): void => {
+    const row = db()
+      .prepare('SELECT id, status FROM pro_approvals WHERE action_id = ?')
+      .get(actionId) as { id: number; status: ApprovalRecord['status'] } | undefined
+    if (!row || row.status === 'pending') return
+    if (row.status === 'rejected') {
+      // The gate parks as soon as this proposal returns, so the rejection follows it.
+      queueMicrotask(() =>
+        resolveActionGate(actionId, {
+          kind: 'reject',
+          reason: 'You rejected this action, so it did not run.'
+        })
+      )
+      return
+    }
+    db()
+      .prepare(`UPDATE pro_approvals SET status = 'pending', resolved_at = NULL WHERE id = ?`)
+      .run(row.id)
+    logAudit(row.id, 'asked_again')
   }
 
   const proposeApproval = (request: unknown): boolean | undefined => {
@@ -154,16 +182,32 @@ export function registerApprovalsService(api: ProMainApi): void {
         now
       )
 
-    if (info.changes > 0) {
-      logAudit(Number(info.lastInsertRowid), 'proposed', title)
-      broadcastApprovalsChanged()
-      return true
-    }
+    if (info.changes > 0) logAudit(Number(info.lastInsertRowid), 'proposed', title)
+    else reofferApproval(actionId)
+    // An action offered again (after a restart) keeps its row; it is waiting again all the same.
+    broadcastApprovalsChanged()
     return true
   }
 
   api.registerHook(HOOKS.actionsProposeApproval, proposeApproval)
   api.registerHook(HOOKS.legacyMcpProposeApproval, proposeApproval)
+
+  api.registerHook(HOOKS.actionsWithdrawApproval, (actionId: unknown, reason: unknown) => {
+    if (typeof actionId !== 'string' || typeof reason !== 'string') return
+    const row = db()
+      .prepare(`SELECT id FROM pro_approvals WHERE action_id = ? AND status = 'pending'`)
+      .get(actionId) as { id: number } | undefined
+    if (!row) return
+    const res = db()
+      .prepare(
+        `UPDATE pro_approvals SET status = 'rejected', reason = ?, resolved_at = ?
+         WHERE action_id = ? AND status = 'pending'`
+      )
+      .run(reason, Date.now(), actionId)
+    if (res.changes !== 1) return
+    logAudit(row.id, 'withdrawn', reason)
+    broadcastApprovalsChanged()
+  })
 
   api.registerHook(HOOKS.actionsResolveChatDecision, async () => null)
 
@@ -273,13 +317,14 @@ export function registerApprovalsService(api: ProMainApi): void {
       .prepare(`SELECT id, action_id FROM pro_approvals WHERE id = ? AND status = 'pending'`)
       .get(numId) as { id: number; action_id: string } | undefined
     if (!row) return false
+    // Never record an approval for something that will not run.
+    if (!resolveActionGate(row.action_id, { kind: 'approve' })) return false
     const res = db()
       .prepare(
         `UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`
       )
       .run(Date.now(), numId)
     if (res.changes !== 1) return false
-    resolveActionGate(row.action_id, { kind: 'approve' })
     logAudit(numId, 'approved')
     broadcastApprovalsChanged()
     return true
@@ -289,17 +334,19 @@ export function registerApprovalsService(api: ProMainApi): void {
   api.registerIpcHandler('approvals:approve-for-chat', (_e, id: unknown) => {
     const numId = Number(id)
     if (!Number.isFinite(numId)) return false
+    const row = db()
+      .prepare(`SELECT action_id, source FROM pro_approvals WHERE id = ? AND status = 'pending'`)
+      .get(numId) as { action_id: string; source: string } | undefined
+    if (!row) return false
+    // An intent bridge has no parked action: Chat does its work. Anything else needs one.
+    const resumed = resolveActionGate(row.action_id, { kind: 'approve' })
+    if (!resumed && row.source !== 'intent-bridge') return false
     const res = db()
       .prepare(
         `UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`
       )
       .run(Date.now(), numId)
     if (res.changes !== 1) return false
-    const row = db().prepare('SELECT action_id FROM pro_approvals WHERE id = ?').get(numId) as
-      { action_id: string } | undefined
-    if (row) {
-      resolveActionGate(row.action_id, { kind: 'approve' })
-    }
     logAudit(numId, 'approved_for_chat')
     broadcastApprovalsChanged()
     return true

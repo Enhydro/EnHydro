@@ -1,3 +1,4 @@
+import { ChatMarkdown } from '@renderer/components/ChatMarkdown'
 import type { BoardSummary, BoardSummaryItem } from '../../shared/board'
 import { PANEL_CLASS } from './styles'
 
@@ -5,8 +6,8 @@ function SummaryItems({ items }: { items: readonly BoardSummaryItem[] }): React.
   return (
     <ul className="list-disc space-y-1 pl-5 text-xs text-neutral-300">
       {items.map(({ messageId, text }) => (
-        <li key={`${messageId}:${text}`} className="whitespace-pre-wrap break-words">
-          {text}{' '}
+        <li key={`${messageId}:${text}`} className="break-words">
+          <ChatMarkdown content={text} />{' '}
           <a className="text-neutral-400 underline" href={`#board-message-${messageId}`}>
             View source
           </a>

@@ -179,9 +179,10 @@ export class BoardModelRelay {
     return {
       contextWindowReport: async () => ({ tokens: CONTEXT_TOKENS, remote: false, reported: true }),
       streamChat,
-      chatMessages: async (messages, timeoutMs, maxTokens, options) =>
-        (await streamChat(messages, () => {}, { maxTokens, signal: options?.signal }, timeoutMs))
-          .content
+      chatMessages: async (messages, timeoutMs, maxTokens, options) => {
+        const asked = { maxTokens, temperature: options?.temperature, signal: options?.signal }
+        return (await streamChat(messages, () => {}, asked, timeoutMs)).content
+      }
     }
   }
 

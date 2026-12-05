@@ -67,3 +67,9 @@ export function proposeActionApproval(request: ActionApprovalRequest): boolean |
   }
   return callHook<boolean>(HOOKS.legacyMcpProposeApproval, request)
 }
+
+/** Takes back an approval request its proposer no longer wants, so the queue shows it as
+ *  rejected rather than waiting. Does nothing when no queue is listening (free build). */
+export function withdrawActionApproval(actionId: string, reason: string): void {
+  callHook<void>(HOOKS.actionsWithdrawApproval, actionId, reason)
+}

@@ -44,7 +44,8 @@ it('sends God rules only through its separate chat surface and respects its memo
     rules: ['Separate decisions from open questions.'],
     allMemory: false,
     allTools: false,
-    connectors: false,
+    connectors: true,
+    actionSource: 'routine',
     // God answers at once, so the first word is not held back by thinking.
     thinking: false
   })

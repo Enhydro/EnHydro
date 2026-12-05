@@ -24,6 +24,7 @@ export const boardApi = {
   resume: (runId: string, continuous?: true): Promise<BoardSnapshot> =>
     continuous ? invoke(BOARD_CHANNELS.resume, runId, true) : invoke(BOARD_CHANNELS.resume, runId),
   stop: (runId: string): Promise<BoardSnapshot> => invoke(BOARD_CHANNELS.stop, runId),
+  delete: (runId: string): Promise<void> => invoke(BOARD_CHANNELS.delete, runId),
   setAgentPaused: (runId: string, agentId: string, paused: boolean): Promise<BoardSnapshot> =>
     invoke(BOARD_CHANNELS.setAgentPaused, runId, agentId, paused),
   setAgentModel: (runId: string, agentId: string, model: string | null): Promise<BoardSnapshot> =>

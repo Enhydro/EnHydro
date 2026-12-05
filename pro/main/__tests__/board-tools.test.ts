@@ -1,6 +1,7 @@
 /** An agent's turn with tools: what it is offered, what is refused and what waits. */
 import { describe, expect, it, vi } from 'vitest'
 import { runToolTurn, type BoardTools, type ToolLlm } from '../board/board-tools'
+import type { BoardMessage } from '../../shared/board'
 
 const tool = (name: string): Awaited<ReturnType<BoardTools['list']>>[number] => ({
   name,
@@ -41,14 +42,24 @@ function turn(
     status: 'completed',
     text: '4'
   })),
-  input: { userCalculation?: string; agentTools?: string[] } = {}
+  input: {
+    userCalculation?: string
+    agentTools?: string[]
+    changes?: boolean
+    history?: BoardMessage[]
+  } = {}
 ): { reply: ReturnType<typeof runToolTurn>; records: string[]; run: BoardTools['run'] } {
   const records: string[] = []
   const tools: BoardTools = {
-    list: async () => [tool('calculator'), tool('web_search')],
+    list: async () =>
+      [tool('calculator'), tool('web_search')].map((one) => ({
+        ...one,
+        needsApproval: input.changes === true
+      })),
     run,
     whenSettled: vi.fn(),
-    decline: vi.fn()
+    decline: vi.fn(),
+    declineAllFrom: vi.fn()
   }
   const reply = runToolTurn({
     agent: { ...agent, tools: input.agentTools ?? agent.tools },
@@ -58,7 +69,9 @@ function turn(
     context: { projectId: null, sourceRef: 'board:run' },
     record: (text) => records.push(text),
     signal: new AbortController().signal,
-    userCalculation: input.userCalculation
+    userCalculation: input.userCalculation,
+    history: input.history ?? [],
+    changesMade: new Set()
   })
   return { reply, records, run }
 }
@@ -137,5 +150,84 @@ describe('runToolTurn', () => {
     expect(run).toHaveBeenCalledTimes(3)
     expect(llm).toHaveBeenCalledTimes(4)
     expect(offered(llm, 3)).toBeUndefined()
+  })
+})
+
+describe('a change an agent has already made', () => {
+  const posted = (authorKind: BoardMessage['authorKind'], text: string): BoardMessage => ({
+    id: text,
+    runId: 'run',
+    authorKind,
+    agentId: authorKind === 'user' ? null : 'a',
+    model: null,
+    replyTo: null,
+    mentions: [],
+    text,
+    tokens: null,
+    createdAt: 0,
+    pinned: false
+  })
+  const saved = posted('tool', 'CALCULATOR {"x":1}\nSaved.')
+
+  it('is not made again, and the agent is told so', async () => {
+    const llm = model(['calculator'])
+    const { reply, records, run } = turn(llm, undefined, { changes: true, history: [saved] })
+
+    await expect(reply).resolves.toMatchObject({ text: 'Answer.' })
+    expect(run).not.toHaveBeenCalled()
+    expect(records).toEqual([])
+    expect(JSON.stringify(llm.mock.calls[1]![0])).toContain('Not run: this exact call')
+  })
+
+  it('can be made again once the user has posted since', async () => {
+    const { reply, run } = turn(model(['calculator']), undefined, {
+      changes: true,
+      history: [saved, posted('user', 'Once more, please.')]
+    })
+    await reply
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs once when one turn asks for it twice', async () => {
+    const { reply, run } = turn(model(['calculator'], ['calculator']), undefined, {
+      changes: true
+    })
+    await reply
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not stop a call that only reads', async () => {
+    const { reply, run } = turn(model(['calculator']), undefined, { history: [saved] })
+    await reply
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells long arguments apart where the shown call is cut short', async () => {
+    const long = (ending: string): ReturnType<typeof model> =>
+      vi
+        .fn<ToolLlm['streamChat']>()
+        .mockResolvedValueOnce({
+          content: '',
+          toolCalls: [
+            {
+              id: 'c',
+              name: 'calculator',
+              arguments: JSON.stringify({ text: 'x'.repeat(400) + ending })
+            }
+          ],
+          finishReason: null
+        })
+        .mockResolvedValue({ content: 'Answer.', toolCalls: [], finishReason: null })
+    const first = turn(long('one'), undefined, { changes: true })
+    await first.reply
+    const history = [posted('tool', first.records[0]!)]
+
+    const same = turn(long('one'), undefined, { changes: true, history })
+    await same.reply
+    const other = turn(long('two'), undefined, { changes: true, history })
+    await other.reply
+
+    expect(same.run).not.toHaveBeenCalled()
+    expect(other.run).toHaveBeenCalledTimes(1)
   })
 })

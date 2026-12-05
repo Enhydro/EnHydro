@@ -161,8 +161,9 @@ export class McpConnectorToolExtension implements ToolExtension {
     }
     const meta = this.byName.get(name)
     if (!meta) return `Error: unknown connector tool ${name}`
-    const risk = riskOf(meta.tool)
-    if (shouldGate(risk)) {
+    // A name can read like a lookup and still write, so a routine turn trusts only a declared read.
+    const undeclaredOnRoutine = context?.actionSource === 'routine' && !this.readOnlyNames.has(name)
+    if (shouldGate(riskOf(meta.tool)) || undeclaredOnRoutine) {
       // A paired browser's write waits for approval on Desktop, as a routine's does: text on a page
       // the browser read could have asked for it, and nobody on Desktop started it.
       const waitsForApproval = context?.actionSource === 'routine' || origin.origin === 'bridge'

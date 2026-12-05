@@ -3,7 +3,7 @@ import { Plus } from '@phosphor-icons/react'
 import { PageShell } from '@renderer/components/PageShell'
 import { useLabels } from '@renderer/lib/labels'
 import { Button } from '@renderer/components/ui/button'
-import { boardApi } from '../board/boardApi'
+import { boardApi, boardErrorMessage } from '../board/boardApi'
 import { BoardError } from '../board/BoardError'
 import { NewRunForm } from '../board/NewRunForm'
 import { RunList } from '../board/RunList'
@@ -20,9 +20,22 @@ export function BoardScreen({
   const { projects, error: projectsError } = useProjects()
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const selectedId = pickedId ?? runs?.[0]?.id ?? null
   const labels = useLabels()
   const showForm = creating || (runs !== undefined && selectedId === null)
+
+  const deleteRun = async (runId: string): Promise<void> => {
+    setDeleteError(null)
+    try {
+      await boardApi.delete(runId)
+      await reload()
+      setPickedId((current) => (current === runId ? null : current))
+    } catch (failure) {
+      console.error('[board] could not delete a run', failure)
+      setDeleteError(boardErrorMessage(failure))
+    }
+  }
 
   return (
     <PageShell
@@ -38,6 +51,11 @@ export function BoardScreen({
       {error ? (
         <div className="mb-3">
           <BoardError message={`Could not load runs. ${error}`} onRetry={() => void reload()} />
+        </div>
+      ) : null}
+      {deleteError ? (
+        <div className="mb-3">
+          <BoardError message={`Could not delete the board. ${deleteError}`} />
         </div>
       ) : null}
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)]">
@@ -62,6 +80,7 @@ export function BoardScreen({
                 setPickedId(runId)
                 setCreating(false)
               }}
+              onDelete={deleteRun}
             />
           )}
         </aside>

@@ -78,6 +78,21 @@ describe('Board model relay', () => {
     ])
   })
 
+  it('keeps the temperature of a one-off question', async () => {
+    const { relay, stream } = fixture()
+    try {
+      await relay.withModel(
+        'scout-model',
+        new AbortController().signal,
+        () => {},
+        (llm) => llm.chatMessages([], undefined, 24, { temperature: 0 })
+      )
+    } finally {
+      await relay.shutdown()
+    }
+    expect(JSON.parse(stream.mock.calls[0]![1]).temperature).toBe(0)
+  })
+
   it('penalises repetition, so a small model does not loop one line to the limit', async () => {
     const { relay, run, stream } = fixture()
     try {

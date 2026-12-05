@@ -113,6 +113,51 @@ describe('board store', () => {
     expect(store.getRun(stopped.id)?.endedAt).toEqual(expect.any(Number))
   })
 
+  it('deletes a run with its messages, pins, token estimates and paused agents', () => {
+    const db = new Database(':memory:')
+    const store = createBoardStore({ getDB: () => db, runMigration: (sql) => void db.exec(sql) })
+    const fill = (runId: string): string => {
+      const message = store.appendMessage({
+        runId,
+        authorKind: 'agent',
+        agentId: 'a',
+        model: null,
+        replyTo: null,
+        mentions: [],
+        text: 'Estimated.',
+        tokens: 4,
+        estimatedTokens: true
+      })
+      store.setPinned(message.id, true)
+      store.setAgentPaused(runId, 'a', true)
+      return message.id
+    }
+    const doomed = store.createRun(newRun)
+    const kept = store.createRun(newRun)
+    const doomedMessage = fill(doomed.id)
+    fill(kept.id)
+    const keptMessages = store.listMessages(kept.id)
+
+    store.deleteRun(doomed.id)
+
+    expect(store.getRun(doomed.id)).toBeNull()
+    expect(store.listMessages(doomed.id)).toEqual([])
+    expect(store.listPausedAgentIds(doomed.id)).toEqual([])
+    const count = (table: string): number =>
+      (
+        db
+          .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE message_id = ?`)
+          .get(doomedMessage) as { n: number }
+      ).n
+    expect(count('pro_board_pins')).toBe(0)
+    expect(count('pro_board_estimated_tokens')).toBe(0)
+
+    expect(store.listRuns()).toEqual([kept])
+    expect(store.listMessages(kept.id)).toEqual(keptMessages)
+    expect(keptMessages[0]).toMatchObject({ pinned: true, estimatedTokens: true })
+    expect(store.listPausedAgentIds(kept.id)).toEqual(['a'])
+  })
+
   it('returns null for an unknown run', () => {
     expect(openStore().getRun('missing')).toBeNull()
   })

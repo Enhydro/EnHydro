@@ -97,9 +97,15 @@ const SKILLS = [
   { name: 'summarize', description: 'Summarize text' }
 ]
 
-/** The preload boundary: the board's IPC channels and the skill list answered from memory. */
-function installBoard(initial: BoardSnapshot | null = null): FakeBoard {
-  const board = { snapshot: initial }
+/**
+ * The preload boundary: the board's IPC channels and the skill list answered from memory.
+ * `older` runs are listed after the main one, newest first.
+ */
+function installBoard(
+  initial: BoardSnapshot | null = null,
+  older: readonly BoardSnapshot[] = []
+): FakeBoard {
+  const board = { snapshot: initial, older: [...older] }
   const listeners = new Set<(...args: unknown[]) => void>()
   const listSkills = vi.fn(async () => SKILLS)
   const current = (): BoardSnapshot => {
@@ -111,9 +117,19 @@ function installBoard(initial: BoardSnapshot | null = null): FakeBoard {
       case BOARD_CHANNELS.tools:
         return TOOLS
       case BOARD_CHANNELS.list:
-        return board.snapshot ? [board.snapshot.run] : []
+        return [...(board.snapshot ? [board.snapshot] : []), ...board.older].map(({ run }) => run)
       case BOARD_CHANNELS.get:
-        return board.snapshot
+        return (
+          board.older.find(({ run }) => run.id === args[0]) ??
+          (board.snapshot?.run.id === args[0] || board.older.length === 0 ? board.snapshot : null)
+        )
+      case BOARD_CHANNELS.delete: {
+        const runId = args[0] as string
+        if (board.snapshot?.run.id === runId) board.snapshot = null
+        board.older = board.older.filter(({ run }) => run.id !== runId)
+        for (const listener of listeners) listener(runId)
+        return undefined
+      }
       case BOARD_CHANNELS.start: {
         const input = args[0] as StartBoardInput
         board.snapshot = snapshotOf(
@@ -777,6 +793,102 @@ describe('BoardScreen', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toHaveProperty('disabled', false)
     await user.click(screen.getByRole('button', { name: 'Continue until stopped' }))
     expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.resume, 'run-1', true)
+  })
+
+  describe('deleting a board', () => {
+    const budget = (): BoardSnapshot =>
+      snapshotOf(boardRun({ id: 'run-2', goal: 'Review the budget', startedAt: 500 }))
+    const runRow = (goal: string): ReturnType<typeof within> =>
+      within(
+        within(screen.getByRole('list', { name: 'Board runs' }))
+          .getAllByRole('listitem')
+          .find((row) => row.textContent?.includes(goal))!
+      )
+    const question = 'Delete this board and its messages?'
+
+    it('asks first, keeps one question open, and cancels without deleting', async () => {
+      const user = userEvent.setup()
+      const { proInvoke } = installBoard(snapshotOf(boardRun()), [budget()])
+      render(<BoardScreen />)
+      await screen.findByRole('heading', { name: 'Plan the launch' })
+
+      const trigger = runRow('Plan the launch').getByRole('button', { name: 'Delete board' })
+      expect(trigger.getAttribute('title')).toBe('Plan the launch')
+      await user.click(trigger)
+      expect(screen.getAllByText(question)).toHaveLength(1)
+      await user.click(runRow('Review the budget').getByRole('button', { name: 'Delete board' }))
+      expect(screen.getAllByText(question)).toHaveLength(1)
+      expect(runRow('Plan the launch').getByRole('button', { name: 'Delete board' })).toBeTruthy()
+      // The question still says which board it is about, as text rather than a button.
+      expect(screen.getByText('Review the budget')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /Review the budget/ })).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByText(question)).toBeNull()
+      expect(proInvoke).not.toHaveBeenCalledWith(BOARD_CHANNELS.delete, expect.anything())
+    })
+
+    it('deletes the open board and opens the next one', async () => {
+      const user = userEvent.setup()
+      const { proInvoke } = installBoard(snapshotOf(boardRun()), [budget()])
+      render(<BoardScreen />)
+      await screen.findByRole('heading', { name: 'Plan the launch' })
+
+      await user.click(runRow('Plan the launch').getByRole('button', { name: 'Delete board' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+      expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.delete, 'run-1')
+      expect(await screen.findByRole('heading', { name: 'Review the budget' })).toBeTruthy()
+      expect(
+        within(screen.getByRole('list', { name: 'Board runs' })).getAllByRole('listitem')
+      ).toHaveLength(1)
+    })
+
+    it('shows the new run form once the last board is deleted', async () => {
+      const user = userEvent.setup()
+      installBoard(snapshotOf(boardRun()))
+      render(<BoardScreen />)
+      await screen.findByRole('heading', { name: 'Plan the launch' })
+
+      await user.click(screen.getByRole('button', { name: 'Delete board' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+      expect(await screen.findByLabelText('Goal')).toBeTruthy()
+      expect(screen.getByText('No runs yet. Set a goal and start one.')).toBeTruthy()
+    })
+
+    it('waits while deleting, says why it failed, and clears that on the next try', async () => {
+      const user = userEvent.setup()
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const { proInvoke } = installBoard(snapshotOf(boardRun()), [budget()])
+      const answer = proInvoke.getMockImplementation()!
+      let fail: (error: Error) => void = () => {}
+      proInvoke.mockImplementation((channel, ...args) =>
+        channel === BOARD_CHANNELS.delete && args[0] === 'run-2'
+          ? new Promise((_resolve, reject) => (fail = reject))
+          : answer(channel, ...args)
+      )
+      render(<BoardScreen />)
+      await screen.findByRole('heading', { name: 'Plan the launch' })
+
+      await user.click(runRow('Review the budget').getByRole('button', { name: 'Delete board' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      expect(screen.getByRole('button', { name: 'Deleting…' })).toHaveProperty('disabled', true)
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
+
+      act(() =>
+        fail(new Error("Error invoking remote method 'pro:board:delete': Error: disk is full"))
+      )
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'Could not delete the board. disk is full'
+      )
+      expect(runRow('Review the budget').getByRole('button', { name: 'Delete board' })).toBeTruthy()
+
+      await user.click(runRow('Plan the launch').getByRole('button', { name: 'Delete board' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+      expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.delete, 'run-1')
+    })
   })
 
   it('shows why runs could not load and recovers on retry', async () => {

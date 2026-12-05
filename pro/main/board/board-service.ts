@@ -16,6 +16,9 @@ import { mentionedAgentIds, reachedLimit } from './board-run'
 import { createBoardStore } from './board-store'
 import { boardSummary } from './board-summary'
 
+/** The source an action proposed by a board carries is `board:<runId>`. */
+const BOARD_SOURCE_PREFIX = 'board:'
+
 function broadcastChanged(runId: string): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(BOARD_CHANNELS.changed, runId)
@@ -34,6 +37,13 @@ export function registerBoardService(api: ProMainApi): void {
     changed: broadcastChanged
   })
   api.registerShutdownOwner('board', () => loops.shutdown())
+  // An action can reach the gate after its board was deleted. A stopped board still exists.
+  api.registerHook(
+    HOOKS.actionsSourceGone,
+    (sourceRef: string) =>
+      sourceRef.startsWith(BOARD_SOURCE_PREFIX) &&
+      store.getRun(sourceRef.slice(BOARD_SOURCE_PREFIX.length)) === null
+  )
 
   const snapshot = (runId: string): BoardSnapshot | null => {
     const run = store.getRun(runId)
@@ -228,11 +238,21 @@ export function registerBoardService(api: ProMainApi): void {
   api.registerIpcHandler(BOARD_CHANNELS.stop, (_event, runId: unknown) => {
     const run = existingRun(runId)
     if (run.state !== 'stopped') {
-      loops.abort(run.id)
+      void loops.abort(run.id)
       store.setOutcome(run.id, { state: 'stopped' })
       broadcastChanged(run.id)
     }
     return snapshot(run.id)
+  })
+
+  // Stopped first, so posts and linked-chat guidance no longer reach it while its loop unwinds.
+  api.registerIpcHandler(BOARD_CHANNELS.delete, async (_event, runId: unknown) => {
+    const run = existingRun(runId)
+    store.setOutcome(run.id, { state: 'stopped' })
+    await loops.abort(run.id)
+    api.agentTools.declineAllFrom(`${BOARD_SOURCE_PREFIX}${run.id}`, 'The board was deleted.')
+    store.deleteRun(run.id)
+    broadcastChanged(run.id)
   })
 
   // A pin takes effect from the next turn. It starts and resumes nothing, so a stopped run takes it.

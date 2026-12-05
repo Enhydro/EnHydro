@@ -13,15 +13,27 @@ import {
   approvalConversation,
   approvalBypassed,
   gateHost,
+  isActionGateParked,
   needsApproval,
+  type GateHostDeps,
   onActionParked,
   onGateParked,
   parseGateDecision,
   pendingActionGateCount,
   railToKind,
+  rejectActionGatesFrom,
   resolveActionGate,
   whenActionParked
 } from '../gate-host'
+import {
+  approvalDecisionsReady,
+  holdApprovalDecisions,
+  releaseApprovalDecisions
+} from '../approval-surface'
+import { runsWithoutAsking } from '../tool-autonomy'
+
+// The rule's own production binding reads the database; these tests hand it its inputs.
+vi.mock('../../database', () => ({ getSetting: vi.fn(), getRagConversation: vi.fn() }))
 
 const record = (overrides: Partial<ActionRecord> = {}): ActionRecord =>
   ({
@@ -48,8 +60,11 @@ const record = (overrides: Partial<ActionRecord> = {}): ActionRecord =>
 afterEach(() => {
   unregisterHook(HOOKS.actionsProposeApproval)
   unregisterHook(HOOKS.legacyMcpProposeApproval)
+  unregisterHook(HOOKS.actionsWithdrawApproval)
+  releaseApprovalDecisions()
   abandonActionGate('act_1')
   abandonActionGate('act_2')
+  abandonActionGate('act_3')
 })
 
 describe('railToKind', () => {
@@ -168,6 +183,107 @@ describe('gateHost', () => {
     await expect(first).resolves.toEqual({ kind: 'edit', args: { title: 'Send the v2 deck' } })
   })
 
+  it('rejects every parked action from one source, and only those', async () => {
+    registerHook(HOOKS.actionsProposeApproval, () => true)
+    const routine = { source: 'routine' as const }
+    const first = gateHost({ action: record({ ...routine, id: 'act_1', sourceRef: 'board:a' }) })
+    const second = gateHost({ action: record({ ...routine, id: 'act_2', sourceRef: 'board:a' }) })
+    const other = gateHost({ action: record({ ...routine, id: 'act_3', sourceRef: 'board:ab' }) })
+
+    expect(rejectActionGatesFrom('board:a', 'The board was deleted.')).toEqual(['act_1', 'act_2'])
+
+    const rejected = { kind: 'reject', reason: 'The board was deleted.' }
+    await expect(first).resolves.toEqual(rejected)
+    await expect(second).resolves.toEqual(rejected)
+    expect(pendingActionGateCount()).toBe(1)
+    expect(rejectActionGatesFrom('board:a', 'Again.')).toEqual([])
+    resolveActionGate('act_3', { kind: 'approve' })
+    await expect(other).resolves.toEqual({ kind: 'approve' })
+  })
+
+  describe('with "Let tools run without asking"', () => {
+    const switchedOnAt = 100
+    const autonomy = (since: number): GateHostDeps => ({
+      runsWithoutAsking: (action) =>
+        runsWithoutAsking(action, {
+          autonomousSince: () => since,
+          isGodConversation: (id) => id === 'god-1'
+        })
+    })
+
+    it('approves a Board action without queueing it when the setting is on', async () => {
+      const queued = vi.fn(() => true)
+      registerHook(HOOKS.actionsProposeApproval, queued)
+      const board = record({ source: 'routine', sourceRef: 'board:run-1', createdAt: 150 })
+
+      await expect(gateHost({ action: board }, autonomy(switchedOnAt))).resolves.toEqual({
+        kind: 'approve'
+      })
+      expect(queued).not.toHaveBeenCalled()
+      expect(pendingActionGateCount()).toBe(0)
+      expect(isActionGateParked('act_1')).toBe(false)
+    })
+
+    it.each(['calendar', 'reminder', 'open'] as const)(
+      'holds an irreversible God %s action only while the setting is off',
+      async (type) => {
+        registerHook(HOOKS.actionsProposeApproval, () => true)
+        const action = record({
+          type,
+          rail: 'semantic',
+          risk: 'irreversible',
+          source: 'routine',
+          sourceRef: 'god-1',
+          createdAt: 150
+        })
+
+        await expect(gateHost({ action }, autonomy(switchedOnAt))).resolves.toEqual({
+          kind: 'approve'
+        })
+        const parked = gateHost({ action }, autonomy(0))
+        expect(isActionGateParked('act_1')).toBe(true)
+        resolveActionGate('act_1', { kind: 'reject' })
+        await expect(parked).resolves.toEqual({ kind: 'reject' })
+      }
+    )
+
+    it('queues the same action when the setting is off', async () => {
+      const queued = vi.fn(() => true)
+      registerHook(HOOKS.actionsProposeApproval, queued)
+      const board = record({ source: 'routine', sourceRef: 'board:run-1', createdAt: 150 })
+
+      const parked = gateHost({ action: board }, autonomy(0))
+      expect(queued).toHaveBeenCalledOnce()
+      expect(isActionGateParked('act_1')).toBe(true)
+      resolveActionGate('act_1', { kind: 'approve' })
+      await expect(parked).resolves.toEqual({ kind: 'approve' })
+      expect(isActionGateParked('act_1')).toBe(false)
+    })
+
+    it('still queues an action that was created before the setting went on', async () => {
+      const queued = vi.fn(() => true)
+      registerHook(HOOKS.actionsProposeApproval, queued)
+      const earlier = record({ source: 'routine', sourceRef: 'god-1', createdAt: 50 })
+
+      const parked = gateHost({ action: earlier }, autonomy(switchedOnAt))
+      expect(queued).toHaveBeenCalledOnce()
+      expect(pendingActionGateCount()).toBe(1)
+      resolveActionGate('act_1', { kind: 'reject', reason: 'no' })
+      await expect(parked).resolves.toEqual({ kind: 'reject', reason: 'no' })
+    })
+
+    it('still queues a paired browser action when the setting is on', async () => {
+      const queued = vi.fn(() => true)
+      registerHook(HOOKS.actionsProposeApproval, queued)
+      const bridge = record({ source: 'routine', sourceRef: 'browser:chrome-1', createdAt: 150 })
+
+      const parked = gateHost({ action: bridge }, autonomy(switchedOnAt))
+      expect(queued).toHaveBeenCalledOnce()
+      resolveActionGate('act_1', { kind: 'approve' })
+      await parked
+    })
+  })
+
   it('resolving an unknown action reports false instead of throwing', () => {
     expect(resolveActionGate('act_ghost', { kind: 'approve' })).toBe(false)
   })
@@ -238,6 +354,134 @@ describe('the park signals', () => {
     expect(abandonActionGate('act_1')).toBe(true)
     expect(abandonActionGate('act_1')).toBe(false)
     expect(pendingActionGateCount()).toBe(0)
+  })
+})
+
+/** Lets every already-resolved promise continuation run. */
+const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+describe('before the approval queue exists', () => {
+  const deps: GateHostDeps = { ready: approvalDecisionsReady }
+  const routineConnector = record({
+    rail: 'connector',
+    type: 'connector',
+    source: 'routine',
+    sourceRef: 'board:run-1'
+  })
+
+  it('is released unless startup holds it', async () => {
+    await expect(approvalDecisionsReady()).resolves.toBe(true)
+    await expect(gateHost({ action: routineConnector }, deps)).resolves.toMatchObject({
+      kind: 'reject'
+    })
+  })
+
+  it('waits for the queue instead of deciding an action offered again at startup', async () => {
+    holdApprovalDecisions()
+    const settled = vi.fn()
+    const parked = gateHost({ action: routineConnector }, deps)
+    void parked.then(settled)
+    await flush()
+    expect(settled).not.toHaveBeenCalled()
+
+    const queued = vi.fn(() => true)
+    registerHook(HOOKS.actionsProposeApproval, queued)
+    releaseApprovalDecisions()
+    await whenActionParked('act_1')
+    expect(queued).toHaveBeenCalledOnce()
+    expect(settled).not.toHaveBeenCalled()
+
+    resolveActionGate('act_1', { kind: 'approve' })
+    await expect(parked).resolves.toEqual({ kind: 'approve' })
+  })
+
+  it('rejects a held action, without running it, when approvals could not be set up', async () => {
+    holdApprovalDecisions()
+    // Without a queue, an action that is not a routine would otherwise be approved.
+    const parked = gateHost(
+      { action: record({ source: 'reasoning', sourceRef: undefined }) },
+      deps
+    )
+    releaseApprovalDecisions(false)
+
+    await expect(parked).resolves.toMatchObject({ kind: 'reject' })
+    expect(pendingActionGateCount()).toBe(0)
+  })
+
+  it('takes decisions again once approvals are set up after a failed start', async () => {
+    releaseApprovalDecisions(false)
+    releaseApprovalDecisions()
+
+    await expect(approvalDecisionsReady()).resolves.toBe(true)
+  })
+
+  it('does not approve a gated action that is not a routine while held', async () => {
+    holdApprovalDecisions()
+    const settled = vi.fn()
+    void gateHost({ action: record({ source: 'reasoning', sourceRef: undefined }) }, deps).then(
+      settled
+    )
+    await flush()
+    expect(settled).not.toHaveBeenCalled()
+  })
+
+  it('never holds back what needs no approval', async () => {
+    holdApprovalDecisions()
+    await expect(gateHost({ action: record() }, deps)).resolves.toEqual({ kind: 'approve' })
+    await expect(
+      gateHost({ action: record({ rail: 'semantic', source: 'reasoning' }) }, deps)
+    ).resolves.toEqual({ kind: 'approve' })
+  })
+})
+
+describe('when what proposed an action no longer exists', () => {
+  const orphan = record({ source: 'routine', sourceRef: 'board:gone' })
+  const gone = { kind: 'reject', reason: 'What asked for this no longer exists.' }
+
+  it('rejects it unasked and unrun, and withdraws its approval', async () => {
+    const queued = vi.fn(() => true)
+    const withdrawn = vi.fn()
+    const runsUnasked = vi.fn(() => true)
+    registerHook(HOOKS.actionsProposeApproval, queued)
+    registerHook(HOOKS.actionsWithdrawApproval, withdrawn)
+    const sourceGone = vi.fn(() => true)
+
+    await expect(
+      gateHost({ action: orphan }, { sourceGone, runsWithoutAsking: runsUnasked })
+    ).resolves.toEqual(gone)
+    expect(sourceGone).toHaveBeenCalledWith('board:gone')
+    expect(withdrawn).toHaveBeenCalledWith('act_1', gone.reason)
+    expect(queued).not.toHaveBeenCalled()
+    expect(runsUnasked).not.toHaveBeenCalled()
+    expect(pendingActionGateCount()).toBe(0)
+  })
+
+  it('asks as before while the source still exists, or when the action has none', async () => {
+    registerHook(HOOKS.actionsProposeApproval, () => true)
+    const sourceGone = vi.fn(() => false)
+    const first = gateHost({ action: orphan }, { sourceGone })
+    expect(isActionGateParked('act_1')).toBe(true)
+    resolveActionGate('act_1', { kind: 'approve' })
+    await expect(first).resolves.toEqual({ kind: 'approve' })
+
+    sourceGone.mockClear()
+    const second = gateHost(
+      { action: record({ source: 'routine', sourceRef: undefined }) },
+      { sourceGone }
+    )
+    expect(sourceGone).not.toHaveBeenCalled()
+    resolveActionGate('act_1', { kind: 'approve' })
+    await second
+  })
+
+  it('asks only once the approval queue has loaded, so the source can be known', async () => {
+    holdApprovalDecisions()
+    const sourceGone = vi.fn(() => true)
+    const decision = gateHost({ action: orphan }, { ready: approvalDecisionsReady, sourceGone })
+    await flush()
+    expect(sourceGone).not.toHaveBeenCalled()
+    releaseApprovalDecisions()
+    await expect(decision).resolves.toEqual(gone)
   })
 })
 

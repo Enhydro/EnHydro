@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { ChatMarkdown } from '@renderer/components/ChatMarkdown'
 import { useLabels } from '@renderer/lib/labels'
 import type { BoardMessage, BoardRun, BoardSummary } from '../../shared/board'
 import { messageAuthor, messageTone, type MessageTone } from './boardText'
@@ -19,6 +20,32 @@ const TONE_CLASSES: Record<MessageTone, string> = {
 
 /** How close to the end, in pixels, still counts as following the thread. */
 const FOLLOW_DISTANCE = 80
+
+/** Posts by people and agents are Markdown; tool, skill and notice records stay as written. */
+function MessageBody({
+  text,
+  tone
+}: Readonly<{ text: string; tone: MessageTone }>): React.JSX.Element {
+  if (tone === 'user' || tone === 'agent') {
+    return (
+      <div className="mt-1 break-words text-sm text-neutral-100">
+        <ChatMarkdown content={text} />
+      </div>
+    )
+  }
+  const isRecord = tone === 'tool' || tone === 'skill'
+  return (
+    <p
+      className={`mt-1 whitespace-pre-wrap break-words ${
+        isRecord
+          ? 'max-h-32 overflow-y-auto font-mono text-xs text-neutral-400'
+          : 'text-sm text-neutral-100'
+      }`}
+    >
+      {text}
+    </p>
+  )
+}
 
 export function BoardThread({
   run,
@@ -63,7 +90,6 @@ export function BoardThread({
         ) : (
           messages.map((message) => {
             const tone = messageTone(message)
-            const isRecord = tone === 'tool' || tone === 'skill'
             return (
               <article
                 key={message.id}
@@ -96,15 +122,7 @@ export function BoardThread({
                     </time>
                   </span>
                 </header>
-                <p
-                  className={`mt-1 whitespace-pre-wrap break-words ${
-                    isRecord
-                      ? 'max-h-32 overflow-y-auto font-mono text-xs text-neutral-400'
-                      : 'text-sm text-neutral-100'
-                  }`}
-                >
-                  {message.text}
-                </p>
+                <MessageBody text={message.text} tone={tone} />
               </article>
             )
           })

@@ -9,6 +9,7 @@ import { createBoardGenerate, type BoardLlm } from './board-model'
 import { BoardModelRelay } from './board-model-relay'
 import { BoardModelUnavailableError, runBoard, type BoardPorts } from './board-run'
 import type { BoardSkills } from './board-skills'
+import { askForSpeaker } from './board-speaker'
 import type { BoardTools } from './board-tools'
 import type { BoardStore } from './board-store'
 
@@ -47,8 +48,11 @@ export interface BoardLoops {
   append(message: NewBoardMessage): BoardMessage
   /** Runs agent turns for a run marked running; does nothing if its loop is already going. */
   start(run: BoardRun): void
-  /** Halts generation and refuses a waiting call. The caller records why. */
-  abort(runId: string): void
+  /**
+   * Halts generation and refuses a waiting call. The caller records why. Settles once the
+   * run's loop has finished, so nothing it writes can follow.
+   */
+  abort(runId: string): Promise<void>
   /** Whether a call of this run is still waiting for the user's decision. */
   awaitingApproval(runId: string): boolean
   generatingAgentId(runId: string): string | null
@@ -78,16 +82,40 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
       loop.loadingModel = loadingModel
       changed(run.id)
     }
+    const admit: NonNullable<BoardPorts['admit']> = (attempt, signal) =>
+      runExclusiveAbortable(modelLock, () => modalityQueue.run(BOARD_JOB, attempt, signal), signal)
+    /** The moderator's model judges who speaks; without one, whichever spoke last, still loaded. */
+    const chooseSpeaker: NonNullable<BoardPorts['chooseSpeaker']> = ({
+      candidates,
+      history,
+      signal
+    }) => {
+      const lastId = history.findLast((message) => message.agentId !== null)?.agentId
+      const judge =
+        run.agents.find((agent) => agent.moderator) ??
+        run.agents.find((agent) => agent.id === lastId) ??
+        candidates[0]!
+      const ask = (judgeLlm: BoardLlm): Promise<string | null> =>
+        askForSpeaker({
+          goal: run.goal,
+          candidates,
+          agents: run.agents,
+          history,
+          llm: judgeLlm,
+          signal
+        })
+      return admit(
+        () =>
+          judge.model === null ? ask(llm) : relay.withModel(judge.model, signal, () => {}, ask),
+        signal
+      )
+    }
     return {
       append,
+      chooseSpeaker,
       listMessages: () => store.listMessages(run.id),
       isAgentPaused: (agentId) => store.listPausedAgentIds(run.id).includes(agentId),
-      admit: (attempt, signal) =>
-        runExclusiveAbortable(
-          modelLock,
-          () => modalityQueue.run(BOARD_JOB, attempt, signal),
-          signal
-        ),
+      admit,
       async generate(request) {
         const { agent, signal } = request
         setGenerating(agent.id, agent.model !== null)
@@ -212,11 +240,15 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
     start,
     awaitingApproval: (runId) => waiting.has(runId),
     abort(runId) {
-      active.get(runId)?.stop.abort()
+      const loop = active.get(runId)
+      const finished = loop?.done ?? Promise.resolve()
+      loop?.stop.abort()
       const actionId = waiting.get(runId)
-      if (!actionId) return
-      waiting.delete(runId)
-      tools.decline(actionId, 'The board run was stopped.')
+      if (actionId) {
+        waiting.delete(runId)
+        tools.decline(actionId, 'The board run was stopped.')
+      }
+      return finished
     },
     generatingAgentId(runId) {
       const loop = active.get(runId)

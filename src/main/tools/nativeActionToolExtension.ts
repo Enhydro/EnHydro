@@ -17,6 +17,7 @@ import type { ToolCallStatus, ToolContext, ToolExtension, ToolResult } from '../
 import { WEB_USE_ACTION_TYPE, type ProposeOutcome, type TickOutcome } from '@offgrid/use'
 import { shouldGate } from '../actions/approval'
 import { getActionsRuntime } from '../actions/use-runtime'
+import { runsWithoutAskingNow, type AutonomyCandidate } from '../actions/tool-autonomy'
 import { makeWinInlineRunner } from '../actions/semantic-rail-win'
 import { runPowerShell } from '../actions/win-powershell'
 import { runNativeAction } from '../actions/native-helper'
@@ -60,6 +61,8 @@ export interface NativeActionToolBoundary {
   /** Web Use runs in the user's connected default browser (Tasks > Web Use > Browser). */
   webUseInDefaultBrowser?: () => boolean
   actions?: ActionsPort
+  /** "Let tools run without asking": true when the gate will run this action unasked. */
+  runsWithoutAsking?: (action: AutonomyCandidate) => boolean
 }
 
 /** How long a short native action may keep the model turn open. Web Use and
@@ -151,6 +154,25 @@ function browserApprovalFor(context: ToolContext | undefined, actionType: string
   )
 }
 
+/** On a routine turn everything but a read and a task waits, including what the engine would
+ *  otherwise run because it can be undone or only navigates. */
+function routineApprovalFor(
+  context: ToolContext | undefined,
+  actionType: string,
+  spec: NativeToolSpec
+): boolean {
+  return context?.actionSource === 'routine' && !isTaskAction(actionType) && spec.risk !== 'read'
+}
+
+/** A following computer_use is told what was already opened. */
+function noteOpenedLink(args: Record<string, unknown>, context: ToolContext | undefined): void {
+  if (!context || typeof args.url !== 'string' || !args.url.trim()) return
+  context.completedPrerequisites = [
+    ...(context.completedPrerequisites ?? []),
+    `open_url opened ${args.url.trim()} in the user's default browser`
+  ]
+}
+
 function needsCurrentLocation(args: Record<string, unknown>, context?: ToolContext): boolean {
   const text = [typeof args.goal === 'string' ? args.goal : '', context?.userQuery ?? ''].join('\n')
   if (
@@ -166,6 +188,7 @@ const productionBoundary: NativeActionToolBoundary = {
   taskUseEnabled: () => true,
   webUseInDefaultBrowser: () =>
     getWebUseSettings().browserTarget === 'default_browser' && getBrowserLinks().length > 0,
+  runsWithoutAsking: runsWithoutAskingNow,
   get actions(): ActionsPort {
     // The import is static (the main bundle is one CJS chunk); the runtime
     // itself builds lazily on first access, once the DB exists.
@@ -266,7 +289,9 @@ export class NativeActionToolExtension implements ToolExtension {
       spec.risk !== 'read' &&
       !isTaskAction(name) &&
       name !== 'open_url'
-    if (shouldGate(spec.risk) || browserApproval) {
+    // Opening a link runs freely in Chat; on a routine turn it waits like any other action.
+    const routineOpen = context?.actionSource === 'routine' && name === 'open_url'
+    if (shouldGate(spec.risk) || browserApproval || routineOpen) {
       const actionType = actionTypeForTool(name)
       const actions = this.boundary.actions
       // This extension is a Chat surface. Every mapped mutation goes through the
@@ -288,12 +313,7 @@ export class NativeActionToolExtension implements ToolExtension {
       if (coordinates) context.currentLocation = coordinates
       else context.currentLocationFailed = true
     }
-    if (name === 'open_url' && context && typeof args.url === 'string' && args.url.trim()) {
-      context.completedPrerequisites = [
-        ...(context.completedPrerequisites ?? []),
-        `open_url opened ${args.url.trim()} in the user's default browser`
-      ]
-    }
+    if (name === 'open_url') noteOpenedLink(args, context)
     return spec.formatResult(res.result)
   }
 
@@ -326,7 +346,10 @@ export class NativeActionToolExtension implements ToolExtension {
           actionType === WEB_USE_ACTION_TYPE ? context?.startTab : undefined
         ),
         // The engine otherwise auto-runs reversible mutations and navigation.
-        risk: browserApprovalFor(context, actionType) ? 'irreversible' : spec.risk
+        risk:
+          browserApprovalFor(context, actionType) || routineApprovalFor(context, actionType, spec)
+            ? 'irreversible'
+            : spec.risk
       },
       {
         source: browserApprovalFor(context, actionType)
@@ -356,8 +379,16 @@ export class NativeActionToolExtension implements ToolExtension {
       )
     }
     actions.kick()
-    const unattendedRun =
-      context?.actionSource === 'routine' || browserApprovalFor(context, actionType)
+    const routineWaits =
+      context?.actionSource === 'routine' &&
+      !(
+        this.boundary.runsWithoutAsking?.({
+          source: 'routine',
+          sourceRef: context.conversationId,
+          createdAt: Date.now()
+        }) ?? false
+      )
+    const unattendedRun = routineWaits || browserApprovalFor(context, actionType)
     if (isTaskAction(actionType) && unattendedRun) {
       const label = actionType === 'computer_use' ? 'Computer Use' : 'Web Use'
       return taskReply(
@@ -401,6 +432,7 @@ export class NativeActionToolExtension implements ToolExtension {
     const outcome = raced.outcome
     switch (outcome.outcome) {
       case 'done':
+        if (spec.name === 'open_url') noteOpenedLink(args, context)
         return reply(`${taskReference}${spec.formatResult(undefined)}`)
       case 'rejected':
         return reply(

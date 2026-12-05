@@ -19,6 +19,31 @@ const BARE_MENTIONS = /^(?:@[\w-]+[\s,.:;!]*)+$/
 
 export const onlyMentions = (text: string): boolean => BARE_MENTIONS.test(text)
 
+/** The label the thread puts on a tool result, which only a copy of the thread would hold. */
+const TOOL_RESULT_LABEL = /^\s*[\w-]+'s tool result:/im
+
+/**
+ * Whether the text types out a call to one of these tools, or hands back a tool result from the
+ * thread. Nothing runs from text, so such a post only looks like work.
+ */
+export function writesOutToolCall(text: string, toolNames: readonly string[]): boolean {
+  if (toolNames.length === 0) return false
+  if (TOOL_RESULT_LABEL.test(text)) return true
+  const lower = text.toLowerCase()
+  const compact = lower.replace(/\s+/g, '')
+  const hasArguments = /"(?:arguments|parameters)":/.test(compact)
+  return toolNames.some((toolName) => {
+    const name = toolName.toLowerCase()
+    // Small models misspell a connector tool's prefix, so its own name is what is looked for.
+    const ownName = name.split('__').at(-1)!
+    return (
+      compact.includes(`${ownName}{`) ||
+      lower.includes(`${ownName}({`) ||
+      (hasArguments && compact.includes(`"name":"${name}"`))
+    )
+  })
+}
+
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
 function wordRuns(list: readonly string[]): Set<string> {

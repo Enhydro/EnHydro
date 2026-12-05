@@ -44,7 +44,8 @@ import { NotesScreen } from './screens/NotesScreen'
 import { ScribeScreen } from './screens/ScribeScreen'
 import { VideoScreen } from './screens/VideoScreen'
 import { BoardScreen } from './screens/BoardScreen'
-import { AppRootSlot, GodBadgeSlot, GodRootSlot, GodScreenSlot } from './screens/GodScreen'
+import { GodBadgeSlot, GodRootSlot, GodScreenSlot } from './screens/GodScreen'
+import { ApprovalPopup } from './approvals/ApprovalPopup'
 import { WatchedBrowserPane } from './components/browser/WatchedBrowserPane'
 import {
   CaptureSettingsSection,
@@ -162,7 +163,7 @@ export function activateRenderer(api: ProRendererApi): void {
   api.registerSlot(SLOTS.godRoot, GodRootSlot)
   api.registerSlot(SLOTS.godBadge, GodBadgeSlot)
   api.registerSlot(SLOTS.godSettings, GodSettingsSlot)
-  api.registerSlot(SLOTS.appRoot, AppRootSlot)
+  api.registerSlot(SLOTS.appRoot, ApprovalPopup)
   api.registerSlot(SLOTS.taskWorkspace, WatchedBrowserPane)
 
   // Register all Pro settings sections matching PRO_SETTINGS_SLOTS

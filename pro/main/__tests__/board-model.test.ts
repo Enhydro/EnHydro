@@ -44,7 +44,8 @@ const noTools: BoardTools = {
   list: async () => [],
   run: vi.fn(),
   whenSettled: vi.fn(),
-  decline: vi.fn()
+  decline: vi.fn(),
+  declineAllFrom: vi.fn()
 }
 const noSkills: BoardSkills = { list: () => [], get: () => null }
 const streamChat = vi.fn<BoardLlm['streamChat']>()
@@ -465,6 +466,63 @@ describe('posts copied from other posts', () => {
 
     expect(bare.reply).toMatchObject({ text: '', rejection: 'The model posted only a mention.' })
     expect(handoff.reply.text).toBe('@Planner please open the second drive.')
+  })
+
+  it('does not count its own instructions copied back as a post', async () => {
+    const { system } = await prompt([])
+    const copied = await turn(system.split('\n').slice(1).join('\n'), [])
+    const own = await turn('Test that the second drive opens before relying on it.', [])
+
+    expect(copied.reply).toMatchObject({
+      text: '',
+      rejection: 'The model repeated its instructions.'
+    })
+    expect(own.reply.text).toBe('Test that the second drive opens before relying on it.')
+  })
+
+  it.each([
+    'mcp__1__add_note {"text":"milk"}',
+    'Sure! Let us do that.\n\nmcp__1__add_note {"text":"milk"}',
+    '{"name": "mcp__1__add_note", "arguments": {"text": "milk"}}\n\nThen the rest.',
+    '```\nmcp__1__add_note({"text":"milk"})\n```',
+    'Yes, please proceed with the command: mcp__1__add_note {"text":"milk"}',
+    'MCP__1__add_note {"text":"milk"}',
+    'MCP_1__add_note {"text":"milk"}',
+    'Notes: add_note {"text":"milk"}',
+    'Sure!\n\nReviewer\'s tool result: notes: save {"text":"milk"}',
+    'Reviewer\'s tool result: notes: add_note {"text":"milk"}\n\nTo proceed, approve it.'
+  ])('does not count a tool call written out as text: %s', async (content) => {
+    const noting = { ...reviewer, tools: ['mcp__1__add_note'] }
+    const generate = createBoardGenerate(
+      {
+        chatMessages: vi.fn(),
+        streamChat: vi.fn<BoardLlm['streamChat']>(async () => ({
+          content,
+          toolCalls: [],
+          finishReason: null
+        })),
+        contextWindowReport: async () => ({ tokens: 8_000, remote: false, reported: true })
+      },
+      noTools,
+      noSkills,
+      { ...run, agents: [noting] }
+    )
+    await expect(
+      generate({
+        agent: noting,
+        history: [],
+        signal: new AbortController().signal,
+        record: () => {}
+      })
+    ).resolves.toMatchObject({
+      text: '',
+      rejection: 'The model wrote out a tool call instead of making it.'
+    })
+  })
+
+  it('keeps a post that only talks about a tool', async () => {
+    const { reply } = await turn('calculator results should be checked by hand.', [])
+    expect(reply.text).toBe('calculator results should be checked by hand.')
   })
 
   it("drops the agent's own name label copied from the thread", async () => {

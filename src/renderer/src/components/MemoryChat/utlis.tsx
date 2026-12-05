@@ -2,8 +2,7 @@ import { versionContent } from '../../../../shared/chat-versions'
 import {
   isPromptEnhancementReasoningLabel,
   isPromptEnhancementStatus,
-  isSupportingChatContext,
-  preprocessChatMarkdown
+  isSupportingChatContext
 } from '@offgrid/sync'
 import { splitCitations } from '@offgrid/rag/documents'
 import { toSpeakableText } from '@renderer/lib/speakable'
@@ -146,14 +145,15 @@ export function withoutArtifactFences(content: string): string {
 
 export function renderedMessageContent(message: ChatMessage): string {
   const selected = selectedMessageContent(message)
-  if (message.role !== 'assistant') return preprocessChatMarkdown(selected)
+  if (message.role !== 'assistant') return selected
   // Keep saved history intact while presenting old native video failures clearly.
   if (/^Error invoking remote method 'videogen:generate':/.test(selected)) {
     return videoGenerationErrorContent(selected)
   }
-  return preprocessChatMarkdown(
-    mapCitations(selected.replace(ASK_FENCE, ''), (index) => `[S${index}](cite:${index})`).trim()
-  )
+  return mapCitations(
+    selected.replace(ASK_FENCE, ''),
+    (index) => `[S${index}](cite:${index})`
+  ).trim()
 }
 
 export function standardMessageRowClass(message: ChatMessage): string {

@@ -44,7 +44,12 @@ import { startMediaServer, stopMediaServer, mediaUrlFor } from './media-server'
 import { capturePathFromUrl, serveCaptureFile } from './ogcapture-serve'
 import { serveArtifactPreview } from './artifact-preview'
 import { ipcMain, powerSaveBlocker } from 'electron'
-import { loadProEntitlementProvider, loadProFeaturesMain } from './bootstrap/loadProFeaturesMain'
+import {
+  loadProEntitlementProvider,
+  loadProFeaturesMain,
+  proMainActivationFailed
+} from './bootstrap/loadProFeaturesMain'
+import { holdApprovalDecisions, releaseApprovalDecisions } from './actions/approval-surface'
 import { resolveWindowPresentation } from './bootstrap/window-presentation'
 import { callHook, HOOKS } from './bootstrap/hookRegistry'
 import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-instance'
@@ -688,6 +693,10 @@ app.whenReady().then(async () => {
     console.error('[analytics] install failed', error)
   }
 
+  // Actions left from the last launch are offered again as soon as the actions runtime starts,
+  // before Pro has registered the approval queue they must be decided by.
+  holdApprovalDecisions()
+
   // These registrations are independent. They load together, and each failure remains isolated.
   await runIndependentStartupStages([
     {
@@ -744,7 +753,14 @@ app.whenReady().then(async () => {
     name: 'pro.features.load',
     deadlineMs: 30_000,
     lateEffect: 'keep',
-    run: () => loadProFeaturesMain()
+    run: async () => {
+      try {
+        await loadProFeaturesMain()
+      } finally {
+        // A failed activation resolves too; gated actions are then rejected, not run.
+        releaseApprovalDecisions(!proMainActivationFailed())
+      }
+    }
   })
 
   await createWindowAndScheduleModelStorageCleanup(createWindow, () =>

@@ -55,6 +55,7 @@ import { useReplySound } from '../lib/reply-sound'
 import { SettingsSection } from './SettingsSection'
 import { WebSearchSettings } from './WebSearchSettings'
 import { groupConnectors } from '../../../shared/connector-groups'
+import { TOOLS_AUTONOMOUS_SINCE_KEY, isSwitchedOnTime } from '../../../shared/tool-autonomy-setting'
 import type { SpeechLanguage } from '@offgrid/speech'
 import type { GpuInfoContract } from '../../../shared/ipc-contracts'
 import {
@@ -64,6 +65,7 @@ import {
   Minus,
   Plugs,
   Plus,
+  ShieldWarning,
   Snowflake,
   Trash,
   Wrench,
@@ -416,6 +418,8 @@ export function SettingsPanel({
   const [transcriptionInfo, setTranscriptionInfo] = useState<TranscriptionInfo | null>(null)
   const [tools, setTools] = useState<ToolSetting[]>([])
   const [toolsEnabled, setToolsEnabled] = useState(true)
+  const [toolsAutonomous, setToolsAutonomous] = useState(false)
+  const [toolsAutonomousError, setToolsAutonomousError] = useState<string | null>(null)
   const [connectorsEnabled, setConnectorsEnabled] = useState(true)
   const [knowledgeRetrieval, setKnowledgeRetrieval] = useState<
     'when-needed' | 'relevant' | 'every-answer'
@@ -531,6 +535,7 @@ export function SettingsPanel({
         setShowGenerationDetails(settings.showGenerationDetails === true)
         setChatSuggestions(settings.chatSuggestions !== false)
         setToolsEnabled(settings.toolsEnabled !== false)
+        setToolsAutonomous(isSwitchedOnTime(settings[TOOLS_AUTONOMOUS_SINCE_KEY]))
         setConnectorsEnabled(settings.connectorsEnabled !== false)
         setKnowledgeRetrieval(
           settings.knowledgeBaseRetrieval === 'relevant' ||
@@ -605,6 +610,20 @@ export function SettingsPanel({
     void Promise.resolve(window.api.saveSetting('chatSuggestions', on))
       .then(() => invalidateDisplaySettings())
       .catch(() => setChatSuggestions(!on))
+  }
+
+  /** Stores when it was switched on, so actions that were already waiting keep waiting. */
+  const toggleToolsAutonomous = (on: boolean): void => {
+    setToolsAutonomous(on)
+    setToolsAutonomousError(null)
+    void Promise.resolve(
+      window.api.saveSetting(TOOLS_AUTONOMOUS_SINCE_KEY, on ? Date.now() : 0)
+    ).catch((error: unknown) => {
+      setToolsAutonomous(!on)
+      setToolsAutonomousError(
+        `Could not save this setting: ${error instanceof Error ? error.message : String(error)}`
+      )
+    })
   }
 
   const toggleGenerationDetails = (): void => {
@@ -1421,6 +1440,24 @@ export function SettingsPanel({
                 />
               }
             />
+            <SettingRow
+              icon={<ShieldWarning />}
+              title="Let tools run without asking"
+              description="God, Boards and routines run tools without asking first, including sending, changing and deleting, and driving the browser and computer. A web page or message they read could ask for this. Requests from a paired browser still ask, and anything already waiting stays waiting."
+              className="mb-3 pt-0"
+              toggle={
+                <Switch
+                  aria-label="Let tools run without asking"
+                  checked={toolsAutonomous}
+                  onCheckedChange={() => toggleToolsAutonomous(!toolsAutonomous)}
+                />
+              }
+            />
+            {toolsAutonomousError ? (
+              <p role="alert" className="mb-3 text-xs text-red-400">
+                {toolsAutonomousError}
+              </p>
+            ) : null}
             <WebSearchSettings />
             {tools.length === 0 ? (
               <p className="text-xs text-neutral-600">No tools.</p>

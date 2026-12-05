@@ -38,6 +38,7 @@ interface Harness {
     paused?: string[]
     /** Lets the loop see posts a test adds to the board during a reply. */
     listSaved?: boolean
+    choose?: BoardPorts['chooseSpeaker']
   }) => ReturnType<typeof runBoard>
 }
 
@@ -56,6 +57,7 @@ function board(generate: BoardPorts['generate']): Harness {
         replyTimeoutMs: 1_000,
         ports: {
           generate,
+          ...(options.choose ? { chooseSpeaker: options.choose } : {}),
           isAgentPaused: (id) => options.paused?.includes(id) ?? false,
           ...(options.listSaved ? { listMessages: () => [...messages] } : {}),
           append: (message) => {
@@ -448,6 +450,100 @@ describe('runBoard', () => {
       reason: 'repetition'
     })
     expect(harness.messages).toHaveLength(2)
+  })
+})
+
+describe('choosing the next speaker', () => {
+  const three = [scout, worker, guard]
+  const names = (harness: Harness): string[] =>
+    harness.messages.map((message) => three.find((one) => one.id === message.agentId)!.name)
+  /** Asks for `wanted` whenever that agent is offered, and notes who was offered. */
+  const preferring = (
+    wanted: BoardAgent,
+    offered: string[][] = []
+  ): NonNullable<BoardPorts['chooseSpeaker']> => {
+    return async ({ candidates }) => {
+      offered.push(candidates.map((one) => one.name))
+      return candidates.some((one) => one.id === wanted.id) ? wanted.id : null
+    }
+  }
+
+  it('lets the pick set the order, giving everyone a first turn before anyone a second', async () => {
+    const offered: string[][] = []
+    const harness = board(distinctReply)
+    await harness.run({
+      agents: three,
+      limits: { maxTurns: 3 },
+      choose: preferring(guard, offered)
+    })
+    expect(names(harness)).toEqual(['guard', 'scout', 'worker'])
+    expect(offered).toEqual([
+      ['scout', 'worker', 'guard'],
+      ['scout', 'worker']
+    ])
+  })
+
+  it('goes back to the picked agent without a repeat turn or running far ahead', async () => {
+    const harness = board(distinctReply)
+    await harness.run({
+      agents: three,
+      limits: { maxTurns: 9, maxAgentRepliesBeforeUser: 9 },
+      choose: preferring(guard)
+    })
+    const order = names(harness)
+    expect(order.some((name, index) => name === order[index - 1])).toBe(false)
+    const turns = (name: string): number => order.filter((one) => one === name).length
+    expect(turns('guard')).toBeGreaterThan(turns('worker'))
+  })
+
+  it.each([
+    ['names nobody', async () => null],
+    ['names an agent that was not offered', async () => 'id-nobody'],
+    [
+      'fails',
+      async () => {
+        throw new Error('The picker broke.')
+      }
+    ]
+  ])('takes turns in order when the pick %s', async (_what, choose) => {
+    const harness = board(distinctReply)
+    await harness.run({ agents: three, limits: { maxTurns: 4 }, choose })
+    expect(names(harness)).toEqual(['scout', 'worker', 'guard', 'scout'])
+  })
+
+  it('does not ask when only one agent can speak', async () => {
+    const choose = vi.fn<NonNullable<BoardPorts['chooseSpeaker']>>(async () => null)
+    const harness = board(distinctReply)
+    await harness.run({ limits: { maxTurns: 4 }, choose })
+    // Two agents: only the very first turn has two to choose from.
+    expect(choose).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows a handoff without asking', async () => {
+    const choose = vi.fn(preferring(worker))
+    const harness = board(async ({ agent, history }) => ({
+      text: history.length === 0 ? '@guard, check this.' : `From ${agent.name} ${history.length}.`,
+      tokens: 1
+    }))
+    await harness.run({
+      agents: [{ ...scout, moderator: true }, worker, guard],
+      limits: { maxTurns: 2 },
+      choose
+    })
+    expect(names(harness)).toEqual(['scout', 'guard'])
+    expect(choose).not.toHaveBeenCalled()
+  })
+
+  it('follows a handoff to an agent that has already had more turns than another', async () => {
+    const harness = board(async ({ agent, history }) => ({
+      text: history.length === 4 ? '@scout, answer this.' : `From ${agent.name} ${history.length}.`,
+      tokens: 1
+    }))
+    await harness.run({
+      agents: three,
+      limits: { maxTurns: 6, maxAgentRepliesBeforeUser: 6 }
+    })
+    expect(names(harness)).toEqual(['scout', 'worker', 'guard', 'scout', 'worker', 'scout'])
   })
 })
 

@@ -126,6 +126,8 @@ export const BOARD_CHANNELS = {
   resume: 'pro:board:resume',
   /** (runId) => BoardSnapshot. Halts generation and keeps the history. */
   stop: 'pro:board:stop',
+  /** (runId) => void. Stops the run, refuses its waiting calls, then removes it and its posts. */
+  delete: 'pro:board:delete',
   /** (runId, agentId, paused) => BoardSnapshot */
   setAgentPaused: 'pro:board:set-agent-paused',
   /** (runId, agentId, localModelId | null) => BoardSnapshot. Paused or stopped runs only. */

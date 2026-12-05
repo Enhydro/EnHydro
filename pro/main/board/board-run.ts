@@ -30,6 +30,12 @@ export interface AgentReply {
 }
 
 export interface BoardPorts {
+  /** The id of the agent best placed to speak next, or null to keep turn order. */
+  chooseSpeaker?(request: {
+    candidates: readonly BoardAgent[]
+    history: readonly BoardMessage[]
+    signal: AbortSignal
+  }): Promise<string | null>
   append(message: NewBoardMessage): BoardMessage
   generate(request: {
     agent: BoardAgent
@@ -131,21 +137,25 @@ function speakerWithMention(
   return undefined
 }
 
-/** Human requests go first. Agent handoffs run within the least-heard group. */
-function nextSpeaker(
+/**
+ * Who may take the next turn, with the one plain turn order would give it first. Human requests go
+ * first. The turn is open to those yet to speak, and once all have, to everyone close behind except
+ * the last speaker; an agent handoff to one of them settles it.
+ */
+function speakerOptions(
   agents: readonly BoardAgent[],
   history: readonly BoardMessage[],
   isPaused: (agentId: string) => boolean
-): BoardAgent | null {
+): BoardAgent[] {
   const ready = agents.filter((agent) => !isPaused(agent.id))
-  if (!ready.length) return null
+  if (!ready.length) return []
   const pending = pendingMentions(history)
   const askedFor = speakerWithMention(ready, pending.user)
-  if (askedFor) return askedFor
+  if (askedFor) return [askedFor]
 
   const lastAgentId = history.findLast((message) => message.agentId !== null)?.agentId
   const moderator = ready.find((agent) => agent.moderator)
-  if (lastAgentId === undefined && moderator) return moderator
+  if (lastAgentId === undefined && moderator) return [moderator]
 
   const turns = new Map<string, number>()
   for (const message of history.slice(lastUserIndex(history) + 1)) {
@@ -153,13 +163,38 @@ function nextSpeaker(
       turns.set(message.agentId, (turns.get(message.agentId) ?? 0) + 1)
     }
   }
-  const leastHeard = Math.min(...ready.map((agent) => turns.get(agent.id) ?? 0))
-  const eligible = ready.filter((agent) => (turns.get(agent.id) ?? 0) === leastHeard)
-  const nominated = speakerWithMention(eligible, pending.agent)
-  if (nominated) return nominated
+  const heard = (agent: BoardAgent): number => turns.get(agent.id) ?? 0
+  const leastHeard = Math.min(...ready.map(heard))
+  const waiting = ready.filter((agent) => heard(agent) === leastHeard)
+  const open =
+    leastHeard === 0
+      ? waiting
+      : ready.filter((agent) => agent.id !== lastAgentId && heard(agent) <= leastHeard + 1)
+  const nominated = speakerWithMention(open, pending.agent)
+  if (nominated) return [nominated]
   const start = agents.findIndex((agent) => agent.id === lastAgentId) + 1
   const rotation = [...agents.slice(start), ...agents.slice(0, start)]
-  return rotation.find((agent) => eligible.includes(agent)) ?? null
+  const inTurn = rotation.find((agent) => waiting.includes(agent))!
+  return [inTurn, ...open.filter((agent) => agent !== inTurn)]
+}
+
+/** The agent picked to speak, or the one in turn when the pick names none of them. */
+async function pickedSpeaker(
+  request: BoardRunRequest,
+  options: readonly BoardAgent[],
+  history: readonly BoardMessage[]
+): Promise<BoardAgent> {
+  const inTurn = options[0]!
+  const choose = request.ports.chooseSpeaker
+  if (!choose || options.length === 1) return inTurn
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.replyTimeoutMs)])
+  try {
+    const id = await unlessAborted(choose({ candidates: options, history, signal }), signal)
+    return options.find((agent) => agent.id === id) ?? inTurn
+  } catch (error) {
+    if (!request.signal.aborted) console.warn('[board] could not pick the next speaker', error)
+    return inTurn
+  }
 }
 
 const lastUserIndex = (history: readonly BoardMessage[]): number =>
@@ -295,19 +330,24 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     const limit = reachedLimit(history, limits)
     if (limit) return { state: 'paused', reason: limit }
     const available = agents.filter((member) => !ports.isAgentPaused(member.id))
-    const agent = nextSpeaker(
+    const options = speakerOptions(
       agents,
       history,
       (id) =>
         failures.sitsOut(id) ||
         !available.some((member) => member.id === id && !blockedModels.has(member.model))
     )
-    if (!agent) {
+    if (options.length === 0) {
       return {
         state: 'paused',
         reason: available.length > 0 ? 'model-unavailable' : 'no-agent-available'
       }
     }
+
+    const agent = await pickedSpeaker(request, options, history)
+    // The pick takes a moment, in which the user may stop, post or pause that agent.
+    if (stopRequested(signal)) break
+    if (board().length > history.length || ports.isAgentPaused(agent.id)) continue
 
     const record: RecordBoardEvent = (text, kind = 'tool', usage): void => {
       appended.push(

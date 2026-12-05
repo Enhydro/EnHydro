@@ -38,7 +38,9 @@ function setup(): {
       },
       kick: () => reportParked()
     }),
-    resolveGate: vi.fn()
+    rejectGate: vi.fn(),
+    rejectGatesFrom: vi.fn(() => ['action-1', 'action-2']),
+    withdrawApproval: vi.fn()
   }
   return { boundary, propose, tools: createAgentTools(boundary) }
 }
@@ -82,6 +84,27 @@ describe('agent tools', () => {
       source: 'routine',
       sourceRef: 'board:run'
     })
+  })
+
+  it('declines a waiting call at its gate and withdraws its approval', () => {
+    const { tools, boundary } = setup()
+
+    tools.decline('action-1', 'The board run was stopped.')
+
+    expect(boundary.rejectGate).toHaveBeenCalledWith('action-1', 'The board run was stopped.')
+    expect(boundary.withdrawApproval).toHaveBeenCalledWith('action-1', 'The board run was stopped.')
+  })
+
+  it('declines every waiting call from one source and withdraws each approval', () => {
+    const { tools, boundary } = setup()
+
+    tools.declineAllFrom('board:run', 'The board was deleted.')
+
+    expect(boundary.rejectGatesFrom).toHaveBeenCalledWith('board:run', 'The board was deleted.')
+    expect(vi.mocked(boundary.withdrawApproval).mock.calls).toEqual([
+      ['action-1', 'The board was deleted.'],
+      ['action-2', 'The board was deleted.']
+    ])
   })
 
   it('refuses a tool that is not offered to agents', async () => {

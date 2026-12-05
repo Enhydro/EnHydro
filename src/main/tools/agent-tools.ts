@@ -10,7 +10,8 @@ import {
   runChatConnectorAction,
   type ChatConnectorActionsPort
 } from '../actions/chat-connector-action'
-import { resolveActionGate } from '../actions/gate-host'
+import { withdrawActionApproval } from '../actions/approval'
+import { rejectActionGatesFrom, resolveActionGate } from '../actions/gate-host'
 import { getActionsRuntime } from '../actions/use-runtime'
 import {
   buildConnectorToolSchema,
@@ -43,8 +44,10 @@ export interface AgentTools {
   ): Promise<AgentToolResult>
   /** What came of a call that was waiting for approval; null if nothing was heard. */
   whenSettled(actionId: string): Promise<AgentToolResult | null>
-  /** Refuses a waiting call, so a later approval cannot run it. */
+  /** Refuses a waiting call, so a later approval cannot run it, and takes it out of the queue. */
   decline(actionId: string, reason: string): void
+  /** Refuses every call still waiting that this source made, as `decline` does for one. */
+  declineAllFrom(sourceRef: string, reason: string): void
 }
 
 /** Built-in tools an agent may be given. Screen reading and image generation are left out. */
@@ -74,7 +77,10 @@ export interface AgentToolsBoundary {
     args: Record<string, unknown>
   ): Promise<{ ok: boolean; result?: unknown; error?: string }>
   actions(): ChatConnectorActionsPort
-  resolveGate(actionId: string, reason: string): void
+  rejectGate(actionId: string, reason: string): void
+  /** Rejects the source's parked calls and returns their action ids. */
+  rejectGatesFrom(sourceRef: string, reason: string): string[]
+  withdrawApproval(actionId: string, reason: string): void
 }
 
 const production: AgentToolsBoundary = {
@@ -85,7 +91,9 @@ const production: AgentToolsBoundary = {
   connectorTools: fetchTools,
   callConnector: callConnectorTool,
   actions: getActionsRuntime,
-  resolveGate: (actionId, reason) => void resolveActionGate(actionId, { kind: 'reject', reason })
+  rejectGate: (actionId, reason) => void resolveActionGate(actionId, { kind: 'reject', reason }),
+  rejectGatesFrom: rejectActionGatesFrom,
+  withdrawApproval: withdrawActionApproval
 }
 
 interface ConnectorCall {
@@ -240,6 +248,14 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       const outcome = await boundary.actions().waitForOutcome(actionId, APPROVAL_WAIT_MS)
       return outcome ? settled(outcome) : null
     },
-    decline: (actionId, reason) => boundary.resolveGate(actionId, reason)
+    decline(actionId, reason) {
+      boundary.rejectGate(actionId, reason)
+      boundary.withdrawApproval(actionId, reason)
+    },
+    declineAllFrom(sourceRef, reason) {
+      for (const actionId of boundary.rejectGatesFrom(sourceRef, reason)) {
+        boundary.withdrawApproval(actionId, reason)
+      }
+    }
   }
 }

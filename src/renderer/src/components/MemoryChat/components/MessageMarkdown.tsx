@@ -1,7 +1,6 @@
-import { memo } from 'react'
-import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import remarkBreaks from 'remark-breaks'
+import { memo, type ComponentProps } from 'react'
+import { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
+import { RichMarkdown } from '@renderer/lib/markdown/RichMarkdown'
 import { Button } from '@renderer/components/ui/button'
 import {
   Tooltip,
@@ -9,7 +8,7 @@ import {
   TooltipProvider,
   TooltipTrigger
 } from '@renderer/components/ui/tooltip'
-import { chatMarkdownComponents } from '../../chat-markdown-components'
+import { ChatMarkdownLink, chatMarkdownComponents } from '../../chat-markdown-components'
 import { presetForSkillName } from '../../explore/presetCatalog'
 import type { ChatMessage, ContextNavigation, RagContext } from '../types'
 import { renderedMessageContent, withoutArtifactFences } from '../utlis'
@@ -67,6 +66,10 @@ function remarkBareDomains(): (tree: MarkdownNode) => void {
   return linkBareDomains
 }
 
+const USER_MESSAGE_PLUGINS = [remarkBareDomains]
+
+type MarkdownAnchorProps = ComponentProps<'a'> & ExtraProps
+
 /** The default transform drops links with a protocol it does not know, which is every `cite:N`
  *  link an answer's [S#] tags become. Those are kept for the citation pills; the rest is unchanged. */
 const keepCitations = (url: string): string =>
@@ -79,17 +82,10 @@ function makeCiteComponents(
 ): Components {
   return {
     ...markdownComponents,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    a: ({ href, children }: any) => {
+    a: (props: MarkdownAnchorProps) => {
+      const { href, children } = props
       const match = typeof href === 'string' ? /^cite:(\d+)$/.exec(href) : null
-      if (!match || !unified) {
-        const DefaultAnchor = markdownComponents.a
-        return DefaultAnchor ? (
-          <DefaultAnchor href={href}>{children}</DefaultAnchor>
-        ) : (
-          <>{children}</>
-        )
-      }
+      if (!match || !unified) return <ChatMarkdownLink {...props} />
       const source = unified[Number.parseInt(match[1]!, 10) - 1]
       if (source?.kind === 'attachment') {
         // A document passage: the pill names the page; hovering shows the passage it cites.
@@ -153,20 +149,13 @@ function renderUserSkillMention(content: string, installedSkillNames: readonly s
 function makeUserMessageComponents(navigation: ContextNavigation): Components {
   return {
     ...markdownComponents,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    a: ({ href, children }: any) => {
+    a: (props: MarkdownAnchorProps) => {
+      const { href, children } = props
       const encodedName =
         typeof href === 'string' && href.startsWith(SKILL_MENTION_LINK_PREFIX)
           ? href.slice(SKILL_MENTION_LINK_PREFIX.length)
           : null
-      if (!encodedName) {
-        const DefaultAnchor = markdownComponents.a
-        return DefaultAnchor ? (
-          <DefaultAnchor href={href}>{children}</DefaultAnchor>
-        ) : (
-          <>{children}</>
-        )
-      }
+      if (!encodedName) return <ChatMarkdownLink {...props} />
 
       const name = /^[a-z0-9][a-z0-9_-]*$/i.test(encodedName) ? encodedName : null
       if (!name) return <>{children}</>
@@ -220,17 +209,12 @@ function MessageMarkdownComponent({
         ? withoutArtifactFences(renderedMessageContent(message))
         : renderedMessageContent(message)
   return (
-    <ReactMarkdown
-      remarkPlugins={
-        message.role === 'user'
-          ? [remarkGfm, remarkBreaks, remarkBareDomains]
-          : [remarkGfm, remarkBreaks]
-      }
+    <RichMarkdown
+      content={content}
       components={components}
       urlTransform={keepCitations}
-    >
-      {content}
-    </ReactMarkdown>
+      extraRemarkPlugins={message.role === 'user' ? USER_MESSAGE_PLUGINS : undefined}
+    />
   )
 }
 

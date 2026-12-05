@@ -1526,9 +1526,13 @@ export function setupIPC(): void {
       rules?: readonly string[]
       /** A split-view pane's own remote model (a remote-vision: id), for this turn only. */
       modelReference?: string
+      /** God: what the turn tries to do waits for approval. */
+      actionSource?: 'routine'
     }
   ) {
     const { toolChat } = await import('./tools')
+    const { rendererActionSource } = await import('./tools/routine-turn')
+    const turnOpts = opts ? rendererActionSource(opts) : {}
     const { modalityQueue, CHAT_JOB } = await import('./modality-queue/queue')
     const { imageGenerationRunsBesideChat } = await import('./imagegen')
     const streamId = opts?.streamId
@@ -1537,7 +1541,7 @@ export function setupIPC(): void {
     if (!streamId) {
       return modalityQueue.run(CHAT_JOB, async () => {
         const { result, modelName } = await runChatWithFallback(
-          (attempt) => toolChat(query, history || [], { ...(opts || {}), ...attempt }),
+          (attempt) => toolChat(query, history || [], { ...turnOpts, ...attempt }),
           deviceFallbackNotices(sender, streamId)
         )
         return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
@@ -1555,7 +1559,7 @@ export function setupIPC(): void {
         runChatWithFallback(
           (attempt) =>
             toolChat(query, history || [], {
-              ...opts,
+              ...turnOpts,
               ...attempt,
               thinking: opts.thinking,
               signal: controller.signal,

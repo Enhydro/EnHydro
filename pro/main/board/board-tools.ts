@@ -1,7 +1,9 @@
 /**
  * One agent turn that may use tools. The agent is offered only the tools on its own list, and a
- * call to anything else is refused here before it can run.
+ * call to anything else is refused here before it can run. A call that changes something is made
+ * once for each thing the user says, since small models ask for the same one again and again.
  */
+import { createHash } from 'node:crypto'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import type { BoardAgent, BoardMessage } from '../../shared/board'
 import type { AgentReply, RecordBoardEvent } from './board-run'
@@ -14,6 +16,8 @@ export type ToolLlm = Pick<ProMainApi['llm'], 'streamChat'>
 const MAX_TOOL_ROUNDS = 3
 const MAX_RESULT_CHARS = 4_000
 const MAX_SHOWN_ARGS_CHARS = 300
+const ALREADY_MADE =
+  'Not run: this exact call was already made since the user last wrote. Do not call it again; carry on without it.'
 
 export interface ToolTurn {
   agent: BoardAgent
@@ -26,6 +30,9 @@ export interface ToolTurn {
   signal: AbortSignal
   maxOutputTokens?: number
   userCalculation?: string
+  history: readonly BoardMessage[]
+  /** Changes put forward since this loop began, so a retried turn does not make one twice. */
+  changesMade: Set<string>
 }
 
 function parseArgs(raw: string): Record<string, unknown> | null {
@@ -43,6 +50,26 @@ const clip = (text: string, limit: number): string =>
   text.length > limit ? `${text.slice(0, limit)}… (cut short)` : text
 
 const calculatorArgs = (expression: string): { expression: string } => ({ expression })
+
+/** A call as the board shows it. Cut-short arguments carry a mark of the whole of them. */
+function shownToolCall(title: string, args: Record<string, unknown>): string {
+  const whole = JSON.stringify(args)
+  if (whole.length <= MAX_SHOWN_ARGS_CHARS) return `${title} ${whole}`
+  const mark = createHash('sha256').update(whole).digest('hex').slice(0, 8)
+  return `${title} ${clip(whole, MAX_SHOWN_ARGS_CHARS)} [${mark}]`
+}
+
+/** Notes a change as put forward, unless it already was since the user last wrote. */
+function claimChange(turn: ToolTurn, shownCall: string): boolean {
+  const latestUser = turn.history.findLastIndex((message) => message.authorKind === 'user')
+  const key = `${turn.history[latestUser]?.id ?? ''}\n${shownCall}`
+  const onBoard = turn.history
+    .slice(latestUser + 1)
+    .some((post) => post.authorKind === 'tool' && post.text.split('\n', 1)[0] === shownCall)
+  if (onBoard || turn.changesMade.has(key)) return false
+  turn.changesMade.add(key)
+  return true
+}
 
 /** Follow an explicit calculator instruction written by the user, once per request. */
 export function requestedBoardCalculation(
@@ -167,9 +194,13 @@ export async function runToolTurn(turn: ToolTurn): Promise<AgentReply> {
         answer('Not run: the arguments were not a JSON object.')
         continue
       }
+      const shownCall = shownToolCall(tool.title, args)
+      if (tool.needsApproval && !claimChange(turn, shownCall)) {
+        answer(ALREADY_MADE)
+        continue
+      }
       const result = await tools.run(tool.name, args, context)
       const output = clip(result.text, MAX_RESULT_CHARS)
-      const shownCall = `${tool.title} ${clip(JSON.stringify(args), MAX_SHOWN_ARGS_CHARS)}`
       const waitingWithoutPost = result.status === 'awaiting-approval' && !reply.content.trim()
       record(`${shownCall}\n${output}`, 'tool', waitingWithoutPost ? usage() : undefined)
       if (result.status === 'awaiting-approval') {

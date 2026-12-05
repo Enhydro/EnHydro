@@ -21,7 +21,7 @@ import {
   parseActionProposal
 } from '@offgrid/use'
 import { getDB } from '../database'
-import { hasHook, HOOKS } from '../bootstrap/hookRegistry'
+import { callHook, hasHook, HOOKS } from '../bootstrap/hookRegistry'
 import { shell } from 'electron'
 import { makeUseDriver } from './use-driver'
 import { makeSemanticRailExecutor } from './semantic-rail'
@@ -30,6 +30,8 @@ import { runPowerShell } from './win-powershell'
 import { makeReadBackVerifiers } from './verification'
 import { runNativeAction } from './native-helper'
 import { gateHost, onActionParked, onGateParked, whenActionParked } from './gate-host'
+import { runsWithoutAskingNow } from './tool-autonomy'
+import { approvalDecisionsReady } from './approval-surface'
 import { createActionWorker, type ActionWorker } from './use-worker'
 import { makeBrowserRailExecutor, registerBrowserRail } from '../browser/browser-rail'
 import { getWebUseRailHost } from '../browser/web-use-host'
@@ -350,7 +352,12 @@ export function getActionsRuntime(): ActionsRuntime {
       }
     },
     gate: (request) =>
-      gateHost(request, { connectorName: (connectorId) => getConnectorMeta(connectorId)?.name }),
+      gateHost(request, {
+        connectorName: (connectorId) => getConnectorMeta(connectorId)?.name,
+        runsWithoutAsking: runsWithoutAskingNow,
+        ready: approvalDecisionsReady,
+        sourceGone: (sourceRef) => callHook<boolean>(HOOKS.actionsSourceGone, sourceRef) === true
+      }),
     attemptTimeoutMs: 30_000, // the helper's own timeout is 20s
     visibilityMs: 24 * 60 * 60 * 1000
   })

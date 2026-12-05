@@ -19,7 +19,7 @@
  * awaiting_approval, so the next launch re-offers it. Nothing is lost.
  */
 import type { ActionRecord, GateDecision, Rail } from '@offgrid/use'
-import { proposeActionApproval, type ActionKind } from './approval'
+import { proposeActionApproval, withdrawActionApproval, type ActionKind } from './approval'
 import { connectorActionArgs } from './connector-rail'
 
 /** The engine's rails, translated to the approval UI's executor kinds. */
@@ -38,7 +38,13 @@ export function railToKind(rail: Rail | undefined): ActionKind {
   }
 }
 
-const pending = new Map<string, (decision: GateDecision) => void>()
+interface ParkedGate {
+  resolve: (decision: GateDecision) => void
+  /** Who proposed the action (a chat, a routine, `board:<runId>`), if the engine knows. */
+  sourceRef: string | undefined
+}
+
+const pending = new Map<string, ParkedGate>()
 const parkedWaiters = new Map<string, Array<() => void>>()
 const parkedListeners = new Map<string, Set<() => void>>()
 
@@ -130,13 +136,28 @@ function notifyParked(actionId: string): void {
  * be re-offered on its next tick.
  */
 export function resolveActionGate(actionId: string, decision: GateDecision): boolean {
-  const resolve = pending.get(actionId)
-  if (!resolve) {
+  const parked = pending.get(actionId)
+  if (!parked) {
     return false
   }
   pending.delete(actionId)
-  resolve(decision)
+  parked.resolve(decision)
   return true
+}
+
+/** Rejects every parked action its source proposed, so a later approval cannot run it.
+ *  Returns the rejected action ids. */
+export function rejectActionGatesFrom(sourceRef: string, reason: string): string[] {
+  const matching = [...pending].filter(([, parked]) => parked.sourceRef === sourceRef)
+  for (const [actionId] of matching) {
+    resolveActionGate(actionId, { kind: 'reject', reason })
+  }
+  return matching.map(([actionId]) => actionId)
+}
+
+/** Whether this action is parked at the gate now, so an approval of it would run it. */
+export function isActionGateParked(actionId: string): boolean {
+  return pending.has(actionId)
 }
 
 /** How many actions are parked waiting on a human - a health surface. */
@@ -185,6 +206,13 @@ export function approvalConversation(
 export interface GateHostDeps {
   /** The connector's name as the user knows it, for the approval's app column and title. */
   connectorName?: (connectorId: number) => string | undefined
+  /** "Let tools run without asking": true lets this action run without an approval. */
+  runsWithoutAsking?: (action: Pick<ActionRecord, 'source' | 'sourceRef' | 'createdAt'>) => boolean
+  /** Resolves once startup is over; no gated action is decided before then. False means
+   *  approvals could not be set up, so nothing gated may run. */
+  ready?: () => Promise<boolean>
+  /** True when what proposed the action no longer exists, so it must neither ask nor run. */
+  sourceGone?: (sourceRef: string) => boolean
 }
 
 /** A connector write is queued with its connector and tool, so the approval reads as the
@@ -211,6 +239,19 @@ export async function gateHost(
   // A task invoked in Chat starts there immediately. Action Approval owns only tasks proposed
   // outside Chat; after approval, that owner creates the execution Chat and starts the task.
   if (conversationId !== null) return { kind: 'approve' }
+  // Awaited only when given: a queued action must otherwise park synchronously.
+  if (deps.ready && !(await deps.ready())) {
+    return {
+      kind: 'reject',
+      reason: 'Approvals could not be set up, so this did not run. Restart EnHydro and try again.'
+    }
+  }
+  if (action.sourceRef && deps.sourceGone?.(action.sourceRef) === true) {
+    const reason = 'What asked for this no longer exists.'
+    withdrawActionApproval(action.id, reason)
+    return { kind: 'reject', reason }
+  }
+  if (deps.runsWithoutAsking?.(action) === true) return { kind: 'approve' }
   const queued = proposeActionApproval({
     kind: railToKind(action.rail),
     title: action.intent,
@@ -227,7 +268,7 @@ export async function gateHost(
   })
   if (queued === true) {
     return new Promise<GateDecision>((resolve) => {
-      pending.set(action.id, resolve)
+      pending.set(action.id, { resolve, sourceRef: action.sourceRef })
       notifyParked(action.id)
     })
   }

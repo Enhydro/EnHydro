@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
+import { RichMarkdown } from '@renderer/lib/markdown/RichMarkdown'
 import { AnimatePresence, motion } from 'motion/react'
 import AIArtifact from '@offgrid/operator-ui/operator/ai-artifact'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
@@ -515,7 +515,7 @@ else { __ogShow('No React component found — define a component named App or a 
         data-og-still
         className="prose prose-invert prose-sm h-full max-w-none overflow-auto bg-neutral-950 px-6 py-5 text-sm leading-relaxed text-neutral-200 [&_a]:text-emerald-400 [&_code]:rounded [&_code]:bg-neutral-800 [&_code]:px-1 [&_h1]:mb-3 [&_h1]:mt-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-white [&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-white [&_li]:my-1 [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5"
       >
-        <ReactMarkdown>{artifact.code}</ReactMarkdown>
+        <RichMarkdown content={artifact.code} />
       </div>
     ) : previewUrl ? (
       <div data-og-still className="relative h-full bg-white">

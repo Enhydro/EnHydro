@@ -98,7 +98,8 @@ async function turn(options: {
     list: async () => [calculator],
     run: vi.fn(),
     whenSettled: vi.fn(),
-    decline: vi.fn()
+    decline: vi.fn(),
+    declineAllFrom: vi.fn()
   }
   const records: Turn['records'] = []
   const generate = createBoardGenerate(

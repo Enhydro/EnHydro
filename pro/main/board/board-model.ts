@@ -5,7 +5,7 @@
  */
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import type { BoardAgent, BoardMessage, BoardRun } from '../../shared/board'
-import { echoesPost, onlyMentions, tidyPost } from './board-repeats'
+import { echoesPost, onlyMentions, tidyPost, writesOutToolCall } from './board-repeats'
 import type { BoardPorts } from './board-run'
 import { pickSkill, type BoardSkills, type PickedSkill } from './board-skills'
 import {
@@ -53,14 +53,21 @@ function acceptedPost(
   response: string,
   agent: BoardAgent,
   goal: string,
-  history: readonly BoardMessage[]
+  history: readonly BoardMessage[],
+  instructions = ''
 ): { text: string; rejection?: string } {
   const reply = postText(response)
   if (reply && repeatsPrompt(reply, goal)) {
     return { text: '', rejection: 'The model repeated the Board prompt.' }
   }
+  if (writesOutToolCall(reply, agent.tools)) {
+    return { text: '', rejection: 'The model wrote out a tool call instead of making it.' }
+  }
   const text = tidyPost(reply, agent.name)
   if (onlyMentions(text)) return { text: '', rejection: 'The model posted only a mention.' }
+  if (echoesPost(text, [instructions])) {
+    return { text: '', rejection: 'The model repeated its instructions.' }
+  }
   return echoesPost(text, agentPosts(history))
     ? { text: '', rejection: 'The model repeated a post already on the board.' }
     : { text }
@@ -296,6 +303,7 @@ export function createBoardGenerate(
   skills: BoardSkills,
   run: BoardRun
 ): BoardPorts['generate'] {
+  const changesMade = new Set<string>()
   return async ({ agent, history, signal, record, maxOutputTokens, retry }) => {
     if (agent.tools.length === 0 && agent.skills.length === 0 && asksForName(run.goal)) {
       const limit = Math.min(maxOutputTokens ?? NAMING_REPLY_TOKENS, NAMING_REPLY_TOKENS)
@@ -318,6 +326,10 @@ export function createBoardGenerate(
     const picked = await pickSkill({ agent, goal: run.goal, history, llm, skills, signal })
     const skill = loadable(picked, maxChars, record)
     maxChars -= skill?.instructions.length ?? 0
+    // A skill may ask for its own wording back, so only the board's instructions count as copied.
+    const instructions = systemPrompt(run, agent, null)
+    const accept = (response: string): ReturnType<typeof acceptedPost> =>
+      acceptedPost(response, agent, run.goal, history, instructions)
     const messages = [
       { role: 'system' as const, content: systemPrompt(run, agent, skill) },
       ...boardChat(run, { agent, history, maxChars, skill, retry: retry === true })
@@ -333,11 +345,13 @@ export function createBoardGenerate(
         record,
         signal,
         maxOutputTokens,
-        userCalculation: requestedBoardCalculation(run.goal, history)
+        userCalculation: requestedBoardCalculation(run.goal, history),
+        history,
+        changesMade
       })
       return reply.pending
         ? { ...reply, text: postText(reply.text) }
-        : { ...reply, ...acceptedPost(reply.text, agent, run.goal, history) }
+        : { ...reply, ...accept(reply.text) }
     }
     if (maxOutputTokens !== undefined) {
       let reasoning = ''
@@ -354,7 +368,7 @@ export function createBoardGenerate(
         }
       )
       return {
-        ...acceptedPost(reply.content, agent, run.goal, history),
+        ...accept(reply.content),
         ...outputUsage(reply, reasoning, maxOutputTokens)
       }
     }
@@ -363,6 +377,6 @@ export function createBoardGenerate(
       signal
     })
     // The engine does not report this call's token count.
-    return { ...acceptedPost(response, agent, run.goal, history), tokens: null }
+    return { ...accept(response), tokens: null }
   }
 }

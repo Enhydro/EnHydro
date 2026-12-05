@@ -288,7 +288,3 @@ export function GodRootSlot(): null {
 export function GodBadgeSlot(): null {
   return null
 }
-
-export function AppRootSlot(): null {
-  return null
-}

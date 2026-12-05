@@ -892,6 +892,8 @@ const offGridApi = {
       rules?: readonly string[]
       /** A split-view pane's own remote model, for this turn only. */
       modelReference?: string
+      /** God: what the turn tries to do waits for approval. */
+      actionSource?: 'routine'
       /** Documents attached to this message; earlier ones are read from the conversation. */
       documents?: {
         documentId?: string

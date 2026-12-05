@@ -28,6 +28,7 @@ import { stripTags, htmlToText } from './tools-parsers'
 import { evaluateExpression } from './calculator'
 import type { SearchKind, SearchResult } from '../shared/search-contract'
 import { selectToolExtensions } from './tools/extension-select'
+import { ROUTINE_APPROVAL_PROMPT } from './tools/routine-turn'
 import { isTaskAction } from './tools/nativeActionToolExtension-logic'
 import { callHookAsync, HOOKS } from './bootstrap/hookRegistry'
 import {
@@ -99,6 +100,9 @@ function disabledSet(): Set<string> {
   } catch {
     return new Set()
   }
+}
+function switchedOff(name: string): boolean {
+  return getSetting<boolean>('toolsEnabled', true) === false || disabledSet().has(name)
 }
 export function setToolEnabled(name: string, enabled: boolean): void {
   const set = disabledSet()
@@ -671,6 +675,10 @@ export async function runTool(
         authoritative: true
       }
     }
+    // A routine turn runs unwatched, so a switched-off tool stays off even when the model names it.
+    if (ctx.actionSource === 'routine' && switchedOff(name)) {
+      return { text: `Error: ${name} is switched off in Settings.`, status: 'failed' }
+    }
     if (ext) {
       track('feature_used', { feature: ext.category === 'tool' ? 'tools' : 'mcp_tool' })
       return asToolResult(await ext.execute(name, args, ctx))
@@ -753,6 +761,7 @@ export async function selectChatTools(
     imageAvailable?: boolean
     videoAvailable?: boolean
     conversationId?: string
+    actionSource?: 'chat' | 'routine'
   } = {},
   history: { role: string; content: string }[] = []
 ): Promise<{
@@ -769,8 +778,11 @@ export async function selectChatTools(
   // alongside the built-ins. Schemas are built once per turn; each extension
   // caches whatever per-turn state it needs for execute(). Free build registers
   // no extensions, so this is just the built-ins.
+  // The Assistant offers its browser and desktop tools even when they are switched off, because a
+  // person chose it for that turn. A routine turn gets only what is switched on.
+  const assistantOverride = !!opts.assistantOnly && opts.actionSource !== 'routine'
   const exts =
-    toolsEnabled || opts.assistantOnly
+    toolsEnabled || assistantOverride
       ? selectToolExtensions(getToolExtensions(), {
           // Settings → Connectors can switch every connector off at once, like tools.
           connectors:
@@ -797,7 +809,7 @@ export async function selectChatTools(
         ) {
           return false
         }
-        if (opts.assistantOnly && (name === 'web_use' || name === 'computer_use')) return true
+        if (assistantOverride && (name === 'web_use' || name === 'computer_use')) return true
         return toolsEnabled && (typeof name !== 'string' || !disabled.has(name))
       })
       if (enabledSchemas.length) {
@@ -1115,6 +1127,7 @@ export async function toolChat(
       ].join('')
     ],
     ...hints.map((hint, index): [string, string] => [hintSources[index] ?? 'tools', ` ${hint}`]),
+    ['routineApproval', opts.actionSource === 'routine' ? `\n\n${ROUTINE_APPROVAL_PROMPT}` : ''],
     [
       'userContext',
       typeof opts.context === 'string' && opts.context.trim()

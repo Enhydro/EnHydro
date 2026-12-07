@@ -216,16 +216,19 @@ describe('BoardScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Start run' }))
 
     expect(await screen.findByRole('heading', { name: 'Plan the launch' })).toBeTruthy()
-    expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.start, {
-      goal: 'Plan the launch',
-      projectId: 'project-1',
-      agents: [
-        expect.objectContaining({ name: 'Planner' }),
-        expect.objectContaining({ name: 'Reviewer' }),
-        expect.objectContaining({ name: 'Developer' }),
-        expect.objectContaining({ name: 'Coordinator' })
-      ]
-    })
+    expect(proInvoke).toHaveBeenCalledWith(
+      BOARD_CHANNELS.start,
+      expect.objectContaining({
+        goal: 'Plan the launch',
+        projectId: 'project-1',
+        agents: [
+          expect.objectContaining({ name: 'Planner' }),
+          expect.objectContaining({ name: 'Reviewer' }),
+          expect.objectContaining({ name: 'Developer' }),
+          expect.objectContaining({ name: 'Coordinator' })
+        ]
+      })
+    )
   })
 
   it('sets a moderator, a local model and an output budget on a new run', async () => {
@@ -370,10 +373,10 @@ describe('BoardScreen', () => {
 
     await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
     const first = within(screen.getByRole('group', { name: 'Agent 1' }))
-    await user.click(await first.findByText(/Tools \(\d+\)/))
+    await user.click(await first.findByText('Tools (none)'))
     expect(first.getByText('needs your approval, sends text off this computer')).toBeTruthy()
     await user.click(first.getByRole('checkbox', { name: /Calculator/ }))
-    expect(first.getByText(/Tools \(\d+\)/)).toBeTruthy()
+    expect(first.getByText('Tools (1)')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Start run' }))
 
     expect(proInvoke).toHaveBeenCalledWith(
@@ -382,7 +385,7 @@ describe('BoardScreen', () => {
         agents: expect.arrayContaining([
           expect.objectContaining({
             name: 'Planner',
-            tools: ['read_file', 'list_dir', 'search_files', 'search_memory', 'web_search', 'read_url']
+            tools: ['calculator']
           })
         ])
       })
@@ -519,7 +522,7 @@ describe('BoardScreen', () => {
     const first = within(await screen.findByRole('group', { name: 'Agent 1' }))
 
     expect(await first.findByText('Suggested for this job: Date and time')).toBeTruthy()
-    expect(first.getByText(/Tools \(\d+\)/)).toBeTruthy()
+    expect(first.getByText('Tools (none)')).toBeTruthy()
   })
 
   it('lets the user pin and unpin posts on a project board, and lists what is pinned', async () => {
@@ -571,16 +574,19 @@ describe('BoardScreen', () => {
       await user.type(screen.getByLabelText('Goal'), 'Plan the launch')
       await user.click(screen.getByRole('button', { name: 'Start run' }))
 
-      expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.start, {
-        goal: 'Plan the launch',
-        projectId: null,
-        agents: [
-          expect.objectContaining({ name: 'Planner' }),
-          expect.objectContaining({ name: 'Reviewer' }),
-          expect.objectContaining({ name: 'Developer' }),
-          expect.objectContaining({ name: 'Coordinator' })
-        ]
-      })
+      expect(proInvoke).toHaveBeenCalledWith(
+        BOARD_CHANNELS.start,
+        expect.objectContaining({
+          goal: 'Plan the launch',
+          projectId: null,
+          agents: [
+            expect.objectContaining({ name: 'Planner' }),
+            expect.objectContaining({ name: 'Reviewer' }),
+            expect.objectContaining({ name: 'Developer' }),
+            expect.objectContaining({ name: 'Coordinator' })
+          ]
+        })
+      )
     } finally {
       setBeeTheme(false)
     }

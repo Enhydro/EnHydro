@@ -145,7 +145,7 @@ export function registerApprovalsService(api: ProMainApi): void {
       db()
         .prepare(
           `UPDATE pro_approvals
-           SET kind = ?, title = ?, detail = ?, source = ?, connector = ?, connector_id = ?, tool = ?, args_json = ?
+           SET status = 'pending', kind = ?, title = ?, detail = ?, source = ?, connector = ?, connector_id = ?, tool = ?, args_json = ?
            WHERE id = ?`
         )
         .run(
@@ -164,8 +164,8 @@ export function registerApprovalsService(api: ProMainApi): void {
     db()
       .prepare(
         `UPDATE pro_approvals
-         SET kind = ?, title = ?, detail = ?, source = ?, connector = ?, connector_id = ?, tool = ?, args_json = ?,
-             status = 'pending', resolved_at = NULL
+         SET status = 'pending', kind = ?, title = ?, detail = ?, source = ?, connector = ?, connector_id = ?, tool = ?, args_json = ?,
+             resolved_at = NULL
          WHERE id = ?`
       )
       .run(

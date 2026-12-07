@@ -9,7 +9,12 @@ import { modalityQueue } from '../modality-queue/queue'
 import { getWebUseSettings } from '../web-use-settings'
 import { DEFAULT_BROWSER_FALLBACK_NOTE } from '../../shared/web-use-settings'
 import { getBrowserRailHost } from './browser-host'
-import type { BrowserRailHost, BrowserTaskRequest, WebTaskResult } from './browser-rail'
+import {
+  registerBrowserRailHostProvider,
+  type BrowserRailHost,
+  type BrowserTaskRequest,
+  type WebTaskResult
+} from './browser-rail'
 import { createExtensionBrowserHost } from './extension-browser-host'
 import { pickBrowserLink } from './web-use-target'
 
@@ -53,3 +58,5 @@ async function runWebTask(request: BrowserTaskRequest): Promise<WebTaskResult> {
       : request
   )
 }
+
+registerBrowserRailHostProvider(getWebUseRailHost)

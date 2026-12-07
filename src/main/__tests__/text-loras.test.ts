@@ -1,14 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'enhydro-text-lora-test-'))
-
-vi.mock('../runtime-env', () => ({
-  modelsDir: () => tmpRoot
-}))
-
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildLaunchArgs, launchArgsChanged } from '../llm/settings-math'
 import {
   deleteTextLora,
@@ -16,6 +9,9 @@ import {
   listTextLoras,
   resolveTextLoraPath
 } from '../llm/text-loras'
+import { configureRuntime } from '../runtime-env'
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'enhydro-text-lora-test-'))
 
 function makeFakeGguf(filePath: string): void {
   const buf = Buffer.alloc(2048)
@@ -27,9 +23,11 @@ function makeFakeGguf(filePath: string): void {
 describe('text-loras', () => {
   beforeEach(() => {
     fs.mkdirSync(tmpRoot, { recursive: true })
+    configureRuntime({ modelsDir: tmpRoot })
   })
 
   afterEach(() => {
+    configureRuntime({ modelsDir: undefined })
     const loraFolder = path.join(tmpRoot, 'text-loras')
     if (fs.existsSync(loraFolder)) {
       fs.rmSync(loraFolder, { recursive: true, force: true })

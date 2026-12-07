@@ -45,6 +45,19 @@ export interface BrowserRailHost {
   runTask(request: BrowserTaskRequest): Promise<WebTaskResult>
 }
 
+let railHostProvider: (() => BrowserRailHost) | null = null
+
+export function registerBrowserRailHostProvider(provider: () => BrowserRailHost): void {
+  railHostProvider = provider
+}
+
+export function getRegisteredBrowserRailHost(): BrowserRailHost {
+  if (!railHostProvider) {
+    throw new Error('BrowserRailHost provider has not been registered')
+  }
+  return railHostProvider()
+}
+
 /** Registers the web_use handler. Kept beside the executor so the rail,
  *  risk, and verification are declared in one place the tests read. */
 export function registerBrowserRail(registry: HandlerRegistry): void {

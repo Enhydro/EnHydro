@@ -162,7 +162,7 @@ describe('God controls', () => {
     render(god())
 
     await screen.findByRole('button', { name: 'Gallery' })
-    for (const name of ['Connectors', 'Tools', 'Skills', 'Model settings', 'Image', 'Video']) {
+    for (const name of ['Connectors', 'Tools', 'Skills', 'Settings', 'Image', 'Video']) {
       expect(button(name)).toBeTruthy()
     }
     expect(noButton('God')).toBe(true)
@@ -211,7 +211,7 @@ describe('God controls', () => {
 
   it.each([
     ['Skills', 'Skills'],
-    ['Model settings', 'Model settings'],
+    ['Settings', 'Model settings'],
     ['Active models', 'Active models']
   ])('opens %s', async (control, panel) => {
     boundaryWithModels()

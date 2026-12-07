@@ -33,8 +33,11 @@ import { gateHost, onActionParked, onGateParked, whenActionParked } from './gate
 import { runsWithoutAskingNow } from './tool-autonomy'
 import { approvalDecisionsReady } from './approval-surface'
 import { createActionWorker, type ActionWorker } from './use-worker'
-import { makeBrowserRailExecutor, registerBrowserRail } from '../browser/browser-rail'
-import { getWebUseRailHost } from '../browser/web-use-host'
+import {
+  getRegisteredBrowserRailHost,
+  makeBrowserRailExecutor,
+  registerBrowserRail
+} from '../browser/browser-rail'
 import { makeVisionRailExecutor, registerVisionRail } from '../vision/vision-rail'
 import { getVisionRailHost } from '../vision/vision-host'
 import {
@@ -267,7 +270,7 @@ export function getActionsRuntime(): ActionsRuntime {
   // pays nothing for it.
   const rawBrowserExecute = makeBrowserRailExecutor({
     // In-app, or the user's default browser through the paired extension (web-use-host.ts).
-    runTask: (request) => getWebUseRailHost().runTask(request)
+    runTask: (request) => getRegisteredBrowserRailHost().runTask(request)
   })
   // BrowserHost owns the Web Use model lifecycle. It resolves the adapter and
   // records the model identity only after the specialist swap completes. A

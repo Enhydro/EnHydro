@@ -162,7 +162,7 @@ export async function startKevRuntimeStore(root: string): Promise<KevRuntimeStor
     },
     writeManifest,
     reset: async () => {
-      fs.rmSync(data, { recursive: true, force: true })
+      fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
       fs.rmSync(recordFile, { force: true })
       requests.length = 0
       served = archive
@@ -177,7 +177,7 @@ export async function startKevRuntimeStore(root: string): Promise<KevRuntimeStor
       delete process.env.KEV_TEST_RECORD
       configureRuntime({ dataDir: undefined, binRoots: undefined, resourceDirs: undefined })
       await new Promise<void>((resolve) => server.close(() => resolve()))
-      fs.rmSync(root, { recursive: true, force: true })
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
     }
   }
 }

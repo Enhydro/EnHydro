@@ -86,7 +86,8 @@ export function registerBoardService(api: ProMainApi): void {
     if (!trimmed) return false
     const key = `${trimmed}\0${cwd}`
     if (confirmedCustomVerify.has(key)) return true
-    if (typeof dialog.showMessageBox !== 'function') return false
+    const electronDialog = dialog as Partial<typeof dialog> | undefined
+    if (typeof electronDialog?.showMessageBox !== 'function') return false
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const options = {
       type: 'warning' as const,
@@ -97,7 +98,9 @@ export function registerBoardService(api: ProMainApi): void {
       message: 'Allow Waggle Board to run this custom shell command?',
       detail: `Command: ${trimmed}\nWorking directory: ${cwd}`
     }
-    const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+    const result = win
+      ? await electronDialog.showMessageBox(win, options)
+      : await electronDialog.showMessageBox(options)
     if (result.response === 1) {
       confirmedCustomVerify.add(key)
       return true
@@ -197,7 +200,7 @@ export function registerBoardService(api: ProMainApi): void {
     broadcastChanged(run.id)
   }
 
-  api.registerIpcHandler(BOARD_CHANNELS.start, async (_event, input: unknown) => {
+  api.registerIpcHandler(BOARD_CHANNELS.start, (_event, input: unknown) => {
     const setup = startInput(input)
     if (setup.conversationId) {
       const chat = api
@@ -244,15 +247,20 @@ export function registerBoardService(api: ProMainApi): void {
     if (setup.agents.length > setup.limits.maxAgents) {
       throw new Error(`Up to ${setup.limits.maxAgents} agents can join a board.`)
     }
+    const createAndStart = (): BoardSnapshot | null => {
+      const run = store.createRun(setup)
+      loops.start(run)
+      broadcastChanged(run.id)
+      return snapshot(run.id)
+    }
     if (setup.limits.verifyMode === 'custom') {
       const verifyCwd = resolveWorkspaceRoot({ projectId: setup.projectId ?? undefined })
-      const ok = await confirmCustomVerify(setup.limits.verifyCommand ?? '', verifyCwd)
-      if (!ok) throw new Error('Custom verification command was not confirmed.')
+      return confirmCustomVerify(setup.limits.verifyCommand ?? '', verifyCwd).then((ok) => {
+        if (!ok) throw new Error('Custom verification command was not confirmed.')
+        return createAndStart()
+      })
     }
-    const run = store.createRun(setup)
-    loops.start(run)
-    broadcastChanged(run.id)
-    return snapshot(run.id)
+    return createAndStart()
   })
 
   api.registerIpcHandler(BOARD_CHANNELS.list, () => store.listRuns())
@@ -261,13 +269,16 @@ export function registerBoardService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     BOARD_CHANNELS.setSettings,
-    async (_event, patch?: Partial<BoardSettings> | null) => {
+    (_event, patch?: Partial<BoardSettings> | null) => {
       const current = getBoardSettings()
       const next = resolveBoardSettings({ ...current, ...(patch ?? {}) })
       if (next.verifyMode === 'custom' && next.verifyCommand) {
         const verifyCwd = resolveWorkspaceRoot({})
-        const ok = await confirmCustomVerify(next.verifyCommand, verifyCwd)
-        if (!ok) throw new Error('Custom verification command was not confirmed.')
+        return confirmCustomVerify(next.verifyCommand, verifyCwd).then((ok) => {
+          if (!ok) throw new Error('Custom verification command was not confirmed.')
+          setProKv(api, BOARD_SETTINGS_KEY, next)
+          return next
+        })
       }
       setProKv(api, BOARD_SETTINGS_KEY, next)
       return next
@@ -318,7 +329,7 @@ export function registerBoardService(api: ProMainApi): void {
     return snapshot(run.id)
   })
 
-  api.registerIpcHandler(BOARD_CHANNELS.resume, async (_event, runId: unknown, keepRunning?: unknown) => {
+  api.registerIpcHandler(BOARD_CHANNELS.resume, (_event, runId: unknown, keepRunning?: unknown) => {
     const current = existingRun(runId)
     const continuous = keepRunning === undefined ? false : flag(keepRunning, 'Continuous')
     if (current.state === 'stopped' && !continuous) {
@@ -338,20 +349,26 @@ export function registerBoardService(api: ProMainApi): void {
       if (run.agents.length > settings.maxAgents) {
         throw new Error(`Up to ${settings.maxAgents} agents can join a board.`)
       }
+      const finishResume = (): BoardSnapshot | null => {
+        // Resuming is the user's go-ahead, and the only one a board without a post box has.
+        if (current.state === 'stopped') {
+          notice(run.id, 'You reopened this run and kept its message history.')
+        } else if (continuous && !current.limits.continuous) {
+          notice(run.id, 'You enabled continuous discussion.')
+        } else if (reachedLimit(store.listMessages(run.id), run.limits) === 'needs-user') {
+          notice(run.id, 'You let the agents continue.')
+        }
+        proceed(run)
+        return snapshot(run.id)
+      }
       if (run.limits.verifyMode === 'custom') {
         const verifyCwd = resolveWorkspaceRoot({ projectId: run.projectId ?? undefined })
-        const ok = await confirmCustomVerify(run.limits.verifyCommand ?? '', verifyCwd)
-        if (!ok) throw new Error('Custom verification command was not confirmed.')
+        return confirmCustomVerify(run.limits.verifyCommand ?? '', verifyCwd).then((ok) => {
+          if (!ok) throw new Error('Custom verification command was not confirmed.')
+          return finishResume()
+        })
       }
-      // Resuming is the user's go-ahead, and the only one a board without a post box has.
-      if (current.state === 'stopped') {
-        notice(run.id, 'You reopened this run and kept its message history.')
-      } else if (continuous && !current.limits.continuous) {
-        notice(run.id, 'You enabled continuous discussion.')
-      } else if (reachedLimit(store.listMessages(run.id), run.limits) === 'needs-user') {
-        notice(run.id, 'You let the agents continue.')
-      }
-      proceed(run)
+      return finishResume()
     }
     return snapshot(run.id)
   })

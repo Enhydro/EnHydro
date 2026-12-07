@@ -137,7 +137,9 @@ function csvToMarkdown(raw: string): string {
     .split(/\r?\n/)
     .filter((l) => l.trim().length > 0)
   const sep = (lines[0]?.includes('\t') ?? false) ? '\t' : ','
-  const rows = lines.map((line) => line.split(sep).map((cell) => cell.trim().replace(/\|/g, '\\|')))
+  const rows = lines.map((line) =>
+    line.split(sep).map((cell) => cell.trim().replace(/\\/g, '\\\\').replace(/\|/g, '\\|'))
+  )
   const header = rows[0] ?? []
   if (header.length === 0) return ''
   const divider = header.map(() => '---')

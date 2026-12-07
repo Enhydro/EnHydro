@@ -1031,7 +1031,7 @@ class PeerSession {
   }
 
   private async rollbackPairingTransaction(): Promise<void> {
-    const rollbackEntitlement = async () => {
+    const rollbackEntitlement = async (): Promise<void> => {
       await this.entitlement?.rollback();
     };
     await Promise.allSettled([this.rollbackPairingTrust(), rollbackEntitlement()]);

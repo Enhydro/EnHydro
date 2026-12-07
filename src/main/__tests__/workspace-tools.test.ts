@@ -8,7 +8,7 @@ import {
   WORKSPACE_TOOL_SPECS
 } from '../tools/workspace-tools'
 
-function findTool(name: string) {
+function findTool(name: string): (typeof WORKSPACE_TOOL_SPECS)[number] {
   const tool = WORKSPACE_TOOL_SPECS.find((t) => t.name === name)
   if (!tool) throw new Error(`Missing tool ${name}`)
   return tool

@@ -117,7 +117,7 @@ async function capturePaintedBrowserFrame(
   // not even reach capturePage - if the view never reports the fixed desktop viewport (no region
   // claimed, or a surface too small to reach the 0.25 zoom floor) it spins to the deadline and still
   // said "empty screenshot". Record the last blocker and the numbers behind it.
-  let blocker = 'the view never reported a usable Web Use viewport'
+  let blocker: string
   for (;;) {
     // The injected pointer is part of the page. Put it in the compositor frame
     // before capture so Task history and the model receive the same pixels.

@@ -43,7 +43,7 @@ const server = http.createServer((request, response) => {
       body += chunk
     })
     request.on('end', () => {
-      let stream = true
+      let stream
       try {
         stream = JSON.parse(body).stream !== false
       } catch {

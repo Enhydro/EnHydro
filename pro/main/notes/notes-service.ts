@@ -1,11 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { app } from 'electron'
 import { LinkIndex, buildGraph, excerptOf, parseNote, titleOf } from '@offgrid/notes'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
-import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
-
-const NOTES_DIR_KEY = 'notes:vault_dir'
+import { ensureProCrmSchema, setProKv } from '../crm/schema'
+import {
+  NOTES_DIR_KEY,
+  getNotesRootDir,
+  listMarkdownFiles,
+  safeNotePath
+} from './notes-vault'
 
 export interface NoteSummary {
   path: string
@@ -15,40 +18,10 @@ export interface NoteSummary {
   updatedAt: number
 }
 
-function listMarkdownFiles(rootDir: string, currentDir = rootDir): string[] {
-  if (!fs.existsSync(currentDir)) return []
-  const out: string[] = []
-  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue
-    const full = path.join(currentDir, entry.name)
-    if (entry.isDirectory()) {
-      out.push(...listMarkdownFiles(rootDir, full))
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-      out.push(path.relative(rootDir, full).split(path.sep).join('/'))
-    }
-  }
-  return out
-}
-
-function safeNotePath(rootDir: string, relPath: string): string {
-  const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '')
-  const resolved = path.resolve(rootDir, normalized)
-  const rootResolved = path.resolve(rootDir)
-  if (resolved !== rootResolved && !resolved.startsWith(`${rootResolved}${path.sep}`)) {
-    throw new Error('Note path escapes vault directory.')
-  }
-  return resolved
-}
-
 export function registerNotesService(api: ProMainApi): void {
   ensureProCrmSchema(api)
 
-  const getRootDir = (): string => {
-    const custom = getProKv<string>(api, NOTES_DIR_KEY, '')
-    const dir = custom && fs.existsSync(custom) ? custom : path.join(app.getPath('userData'), 'notes')
-    fs.mkdirSync(dir, { recursive: true })
-    return dir
-  }
+  const getRootDir = (): string => getNotesRootDir(api)
 
   api.registerIpcHandler('notes:vault-dir:get', () => getRootDir())
 

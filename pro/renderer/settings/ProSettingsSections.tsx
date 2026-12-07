@@ -1,5 +1,6 @@
 import { availableDesktopApi } from '../available-desktop-api'
 import { useCallback, useEffect, useState } from 'react'
+import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
 import { SettingsCard } from '@renderer/components/SettingsCard'
 import { Button } from '@renderer/components/ui/button'
 import { ProPowerToolbar } from '../components/ProPowerToolbar'
@@ -25,19 +26,39 @@ export function FeaturesSettingsSection(): React.JSX.Element {
 
 export function CaptureSettingsSection(): React.JSX.Element {
   const [status, setStatus] = useState<CaptureStatus>({ state: 'paused', pauseReason: 'user' })
+  const [clipboardMonitoring, setClipboardMonitoring] = useState(true)
+  const [watchedFolders, setWatchedFolders] = useState<
+    Array<{ folder: string; indexedFiles: number }>
+  >([])
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async (): Promise<void> => {
-    const s = await window.api.proInvoke?.('capture:status').catch(() => null)
+    const [s, clip, wf] = await Promise.all([
+      window.api.proInvoke?.('capture:status').catch(() => null),
+      window.api.proInvoke?.('clipboard:monitoring:get').catch(() => null),
+      window.api.proInvoke?.('pro:watcher:folders:list').catch(() => [])
+    ])
     if (s && typeof s === 'object') setStatus(s as CaptureStatus)
+    if (clip && typeof clip === 'object' && 'enabled' in clip) {
+      setClipboardMonitoring(Boolean((clip as { enabled: unknown }).enabled))
+    }
+    if (Array.isArray(wf)) setWatchedFolders(wf as typeof watchedFolders)
   }, [])
 
   useEffect(() => {
     void load()
-    const off = window.api.proOn?.('capture:status-changed', (next: unknown) => {
+    const offCapture = window.api.proOn?.('capture:status-changed', (next: unknown) => {
       if (next && typeof next === 'object') setStatus(next as CaptureStatus)
     })
-    return () => off?.()
+    const offClip = window.api.proOn?.('clipboard:monitoring-changed', (next: unknown) => {
+      if (next && typeof next === 'object' && 'enabled' in next) {
+        setClipboardMonitoring(Boolean((next as { enabled: unknown }).enabled))
+      }
+    })
+    return () => {
+      offCapture?.()
+      offClip?.()
+    }
   }, [load])
 
   const lastAt = status.pipeline?.stats?.lastCapturedAt
@@ -115,6 +136,73 @@ export function CaptureSettingsSection(): React.JSX.Element {
             </Button>
           ) : null}
         </div>
+      </div>
+      <div className="flex items-center justify-between gap-4 border-t border-neutral-800/80 pt-3">
+        <div>
+          <div className="text-xs font-medium text-neutral-200">Clipboard monitoring</div>
+          <p className="mt-0.5 text-xs text-neutral-400">
+            Save copied text, files, and images to your local clipboard history.
+          </p>
+        </div>
+        <Switch
+          aria-label="Monitor clipboard"
+          checked={clipboardMonitoring}
+          onCheckedChange={async (checked) => {
+            setClipboardMonitoring(checked)
+            await window.api.proInvoke?.('clipboard:monitoring:set', checked).catch(() => null)
+          }}
+        />
+      </div>
+      <div className="space-y-2.5 border-t border-neutral-800/80 pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-medium text-neutral-200">
+              Watched folders ({watchedFolders.length})
+            </div>
+            <p className="mt-0.5 text-xs text-neutral-400">
+              Index local folders so God Mode can reference your documents.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={async () => {
+              const dir = await availableDesktopApi().pickLocalFolder?.({
+                title: 'Watch folder for local context'
+              })
+              if (typeof dir === 'string' && dir) {
+                await window.api.proInvoke?.('pro:watcher:folders:add', dir)
+                await load()
+              }
+            }}
+          >
+            Add folder
+          </Button>
+        </div>
+        {watchedFolders.length > 0 ? (
+          <div className="space-y-1.5">
+            {watchedFolders.map((wf) => (
+              <div
+                key={wf.folder}
+                className="flex items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-300"
+              >
+                <span className="truncate">
+                  {wf.folder} ({wf.indexedFiles} docs)
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={async () => {
+                    await window.api.proInvoke?.('pro:watcher:folders:remove', wf.folder)
+                    await load()
+                  }}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </section>
   )

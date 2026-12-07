@@ -5,7 +5,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import os
 os.chdir(HERE.parent)
-src = open('index.html').read()
+with open('index.html') as input_file:
+    src = input_file.read()
 data = json.loads(re.search(r'const DATA = (\{.*?\});\nconst OPTIONS', src, re.S).group(1))
 themes = {t['id']: t for t in data['themes']}
 
@@ -83,5 +84,5 @@ for d in DECISIONS:
     d['also'] = [dict(title=i['title'], where=i.get('direction') or i.get('product'), what=i['what'], rec=i['rec']) for i in t['items']]
 out = HERE / 'index.html'
 tpl = (HERE / 'page.tpl.html').read_text()
-out.write_text(tpl.replace('/*DATA*/null', json.dumps({'total': data['total'], 'decisions': DECISIONS})))
+out.write_text(tpl.replace('/*DATA*/{total: 0, decisions: []}', json.dumps({'total': data['total'], 'decisions': DECISIONS})))
 print('wrote', out, len(DECISIONS), 'decisions', data['total'], 'findings')

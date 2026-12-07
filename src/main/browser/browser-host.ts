@@ -1342,7 +1342,6 @@ class BrowserHost implements BrowserRailHost {
       })
       record.resource.webContents.stop()
     }
-    let releaseSession = (): void => undefined
     const steps: string[] = checkpoint ? [...checkpoint.steps, TASK_RETRY_TRACE] : []
     let currentStatus: BrowserTaskStatus = 'running'
     let currentSummary = ''
@@ -1409,7 +1408,7 @@ class BrowserHost implements BrowserRailHost {
       broadcast('browser:step', { sessionId: record.sessionId, taskId, journeyId, note })
     }
     if (request.notice) recordStep(request.notice)
-    releaseSession = registerVisionSession(
+    const releaseSession = registerVisionSession(
       taskId,
       guard,
       owner.controller,

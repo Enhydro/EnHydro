@@ -11,14 +11,15 @@ Same people as mail_seed.py (asha.rao is the main persona). Seeds:
 - ~90 calendar events over +-2 months (CalDAV), ~55 contacts (CardDAV)
 - 3 Deck boards with stacks, labels, ~65 cards with due dates, assignees and comments (Deck API)
 """
-import io, json, os, random, struct, subprocess, uuid, zipfile, zlib
+import io, json, os, random, subprocess, uuid, zipfile
 from datetime import datetime, timedelta, timezone, date
 import requests
 from PIL import Image, ImageDraw
 
 R = random.Random(20261016)
 HERE = os.path.dirname(os.path.abspath(__file__))
-PASSWORD = json.load(open(os.path.join(HERE, '..', 'farm', 'accounts.json')))['password']
+with open(os.path.join(HERE, '..', 'farm', 'accounts.json')) as input_file:
+    PASSWORD = json.load(input_file)['password']
 BASE = 'http://cloud.farm.test'
 WWW = '/dev/shm/clone-farm/nextcloud/www'
 DATA = '/dev/shm/clone-farm/nextcloud/data'
@@ -358,7 +359,6 @@ def make_calendar():
     for uri, name, color in [('work', 'Work', '#0082c9'), ('holidays', 'Holidays', '#e9322d')]:
         r = S.request('MKCALENDAR', f'{BASE}/remote.php/dav/calendars/{me}/{uri}/', auth=auth(me), data=mk.format(name, color))
         if r.status_code >= 300: print('calendar', uri, r.status_code)
-    used = set()
     def at(day, h, m=0):
         return datetime.combine(day, datetime.min.time(), IST) + timedelta(hours=h, minutes=m)
     # recurring standup

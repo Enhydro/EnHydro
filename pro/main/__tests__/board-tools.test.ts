@@ -230,4 +230,81 @@ describe('a change an agent has already made', () => {
     expect(same.run).not.toHaveBeenCalled()
     expect(other.run).toHaveBeenCalledTimes(1)
   })
+
+  it('deduplicates equivalent JSON arguments with different property order', async () => {
+    const llm = vi
+      .fn<ToolLlm['streamChat']>()
+      .mockResolvedValueOnce({
+        content: '',
+        toolCalls: [
+          { id: 'c1', name: 'calculator', arguments: '{"b":2,"a":1,"nested":{"z":9,"y":8}}' }
+        ],
+        finishReason: null
+      })
+      .mockResolvedValueOnce({
+        content: '',
+        toolCalls: [
+          { id: 'c2', name: 'calculator', arguments: '{"nested":{"y":8,"z":9},"a":1,"b":2}' }
+        ],
+        finishReason: null
+      })
+      .mockResolvedValue({ content: 'Answer.', toolCalls: [], finishReason: null })
+
+    const { reply, run } = turn(llm, undefined, { changes: true })
+    await reply
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('keys in-memory write deduplication by tool name rather than display title', async () => {
+    const sharedChanges = new Set<string>()
+    const callCalculator = (): ReturnType<typeof model> => model(['calculator'])
+    const callOther = (): ReturnType<typeof model> => model(['web_search'])
+    const makeTools = (title: string, run: BoardTools['run']): BoardTools => ({
+      list: async () => [
+        { ...tool('calculator'), title, needsApproval: true },
+        { ...tool('web_search'), title, needsApproval: true }
+      ],
+      run,
+      whenSettled: vi.fn(),
+      decline: vi.fn(),
+      declineAllFrom: vi.fn()
+    })
+    const run = vi.fn<BoardTools['run']>(async () => ({ status: 'completed', text: 'ok' }))
+
+    await runToolTurn({
+      agent: { ...agent, tools: ['calculator', 'web_search'] },
+      messages: [],
+      llm: { streamChat: callCalculator() },
+      tools: makeTools('Shared Display Title', run),
+      context: { projectId: null, sourceRef: 'board:run' },
+      record: vi.fn(),
+      signal: new AbortController().signal,
+      history: [],
+      changesMade: sharedChanges
+    })
+    await runToolTurn({
+      agent: { ...agent, tools: ['calculator', 'web_search'] },
+      messages: [],
+      llm: { streamChat: callOther() },
+      tools: makeTools('Shared Display Title', run),
+      context: { projectId: null, sourceRef: 'board:run' },
+      record: vi.fn(),
+      signal: new AbortController().signal,
+      history: [],
+      changesMade: sharedChanges
+    })
+    await runToolTurn({
+      agent: { ...agent, tools: ['calculator', 'web_search'] },
+      messages: [],
+      llm: { streamChat: callCalculator() },
+      tools: makeTools('Renamed Display Title', run),
+      context: { projectId: null, sourceRef: 'board:run' },
+      record: vi.fn(),
+      signal: new AbortController().signal,
+      history: [],
+      changesMade: sharedChanges
+    })
+
+    expect(run).toHaveBeenCalledTimes(2)
+  })
 })

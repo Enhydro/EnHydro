@@ -733,9 +733,14 @@ function AppContent(): React.JSX.Element {
         setSettingsSection(null)
       })
     })
+    const offGodOpen = window.api.onGodOpenConversation((conversationId: string) => {
+      setChatTarget({ conversationId })
+      navigateTo('explore')
+    })
     return () => {
       window.removeEventListener('og:navigate', onNav)
       offNav()
+      offGodOpen()
     }
   }, [navigateTo])
 

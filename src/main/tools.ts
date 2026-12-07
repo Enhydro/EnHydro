@@ -7,6 +7,7 @@
 
 import { track } from './analytics'
 import { offgridGuideTool } from './tools/offgrid-guide-tool'
+import { WORKSPACE_TOOL_SPECS } from './tools/workspace-tools'
 import { llm } from './llm'
 import { replyLanguageLine, replyLanguageReminder } from '@offgrid/i18n'
 import type { GenerationMetrics } from '../shared/generation-metrics'
@@ -30,7 +31,7 @@ import type { SearchKind, SearchResult } from '../shared/search-contract'
 import { selectToolExtensions } from './tools/extension-select'
 import { ROUTINE_APPROVAL_PROMPT } from './tools/routine-turn'
 import { isTaskAction } from './tools/nativeActionToolExtension-logic'
-import { callHookAsync, HOOKS } from './bootstrap/hookRegistry'
+import { callHook, callHookAsync, HOOKS } from './bootstrap/hookRegistry'
 import {
   CONVERSATION_SUMMARY_MAX_TOKENS,
   boundToolResult,
@@ -331,6 +332,7 @@ function searchInstead(
 
 const TOOLS: ToolDef[] = [
   offgridGuideTool,
+  ...WORKSPACE_TOOL_SPECS,
   {
     name: 'web_search',
     description:
@@ -624,10 +626,14 @@ function schemas(
 /** The tools a paired browser's agent is offered: the same built-ins and extensions this chat
  *  uses, minus what Settings turned off. generate_image is left out; its image lands in chat. */
 export async function enabledToolSchemas(
-  exts: ToolExtension[]
+  exts: ToolExtension[],
+  scope: { projectActive?: boolean; allMemory?: boolean } = {}
 ): Promise<{ schema: unknown; extension?: ToolExtension }[]> {
   const off = disabledSet()
-  const builtins = schemas(false, { projectActive: false, allMemory: true }).map((schema) => ({
+  const builtins = schemas(false, {
+    projectActive: scope.projectActive ?? false,
+    allMemory: scope.allMemory ?? true
+  }).map((schema) => ({
     schema
   }))
   const extended = await Promise.all(
@@ -678,6 +684,16 @@ export async function runTool(
     // A routine turn runs unwatched, so a switched-off tool stays off even when the model names it.
     if (ctx.actionSource === 'routine' && switchedOff(name)) {
       return { text: `Error: ${name} is switched off in Settings.`, status: 'failed' }
+    }
+    if (
+      (origin.origin === 'bridge' || ctx.actionSource === 'routine') &&
+      (name === 'write_file' || name === 'edit_file' || name === 'run_command')
+    ) {
+      return {
+        text: `Error: ${name} is disabled for browser and unattended routine origins.`,
+        status: 'failed',
+        authoritative: true
+      }
     }
     if (ext) {
       track('feature_used', { feature: ext.category === 'tool' ? 'tools' : 'mcp_tool' })
@@ -888,6 +904,20 @@ export async function selectChatTools(
     if (![...hint.names].some((name) => relevantNames.has(name))) continue
     hints.push(hint.text)
     hintSources.push(hint.source)
+  }
+  const hasWorkspaceTools = [
+    'read_file',
+    'write_file',
+    'edit_file',
+    'list_dir',
+    'search_files',
+    'run_command'
+  ].some((name) => relevantNames.has(name))
+  if (hasWorkspaceTools) {
+    hints.push(
+      'Workspace tools are active. When asked to create, edit, inspect, or run code/files, actually call write_file, edit_file, read_file, list_dir, search_files, or run_command — then read back or test the result and report the exact file path.'
+    )
+    hintSources.push('workspaceTools')
   }
   if (droppedCount) {
     hints.push(
@@ -1128,6 +1158,15 @@ export async function toolChat(
     ],
     ...hints.map((hint, index): [string, string] => [hintSources[index] ?? 'tools', ` ${hint}`]),
     ['routineApproval', opts.actionSource === 'routine' ? `\n\n${ROUTINE_APPROVAL_PROMPT}` : ''],
+    [
+      'godTodayContext',
+      opts.actionSource === 'routine'
+        ? (() => {
+            const note = callHook<string>(HOOKS.godTodayContext)
+            return note && note.trim() ? `\n\n${note.trim()}` : ''
+          })()
+        : ''
+    ],
     [
       'userContext',
       typeof opts.context === 'string' && opts.context.trim()

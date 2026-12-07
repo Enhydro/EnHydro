@@ -12,6 +12,7 @@ import type { BoardSkills } from './board-skills'
 import { askForSpeaker } from './board-speaker'
 import type { BoardTools } from './board-tools'
 import type { BoardStore } from './board-store'
+import { runBoardVerification } from './board-verifier'
 
 const BOARD_JOB = Object.freeze({ ...CHAT_JOB, label: 'agent board' })
 /** Generous, because a local model on a modest machine can take minutes for one reply. */
@@ -189,19 +190,86 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
   const drive = async (run: BoardRun, loop: ActiveLoop): Promise<void> => {
     const signal = AbortSignal.any([loop.stop.signal, runtimeSignal])
     try {
-      const outcome = await runBoard({
-        runId: run.id,
-        agents: run.agents,
-        history: store.listMessages(run.id),
-        limits: run.limits,
-        ports: ports(run, loop),
-        signal,
-        replyTimeoutMs: REPLY_TIMEOUT_MS
-      })
-      // Whoever aborted the loop has already recorded the run's state.
-      if (!signal.aborted) {
+      const maxRetries = Math.max(0, Math.min(2, run.limits.verifyMaxRetries ?? 1))
+      let verifyAttempt = 0
+      const isAborted = (): boolean => signal.aborted
+      while (!isAborted()) {
+        const outcome = await runBoard({
+          runId: run.id,
+          agents: run.agents,
+          history: store.listMessages(run.id),
+          limits: run.limits,
+          ports: ports(run, loop),
+          signal,
+          replyTimeoutMs: REPLY_TIMEOUT_MS
+        })
+        if (isAborted()) break
+
+        if (
+          outcome.state === 'stopped' &&
+          run.limits.verifyMode &&
+          run.limits.verifyMode !== 'off'
+        ) {
+          append({
+            runId: run.id,
+            authorKind: 'system',
+            agentId: null,
+            model: null,
+            replyTo: null,
+            mentions: [],
+            text: `Running deterministic verification (${run.limits.verifyMode})…`,
+            tokens: null
+          })
+          const check = await runBoardVerification({
+            mode: run.limits.verifyMode,
+            customCommand: run.limits.verifyCommand
+          })
+          if (check && !check.passed) {
+            if (verifyAttempt < maxRetries) {
+              verifyAttempt += 1
+              append({
+                runId: run.id,
+                authorKind: 'system',
+                agentId: null,
+                model: null,
+                replyTo: null,
+                mentions: [],
+                text: `Verification failed (${check.command}, exit ${check.exitCode ?? 'error'}). Fix the reported errors before completing:\n\`\`\`\n${check.outputTail}\n\`\`\``,
+                tokens: null
+              })
+              continue
+            }
+            append({
+              runId: run.id,
+              authorKind: 'system',
+              agentId: null,
+              model: null,
+              replyTo: null,
+              mentions: [],
+              text: `Verification failed after ${verifyAttempt} retry attempt(s) (${check.command}). Run paused for review:\n\`\`\`\n${check.outputTail}\n\`\`\``,
+              tokens: null
+            })
+            store.setOutcome(run.id, { state: 'paused', reason: 'needs-user' })
+            break
+          }
+          if (check?.passed) {
+            append({
+              runId: run.id,
+              authorKind: 'system',
+              agentId: null,
+              model: null,
+              replyTo: null,
+              mentions: [],
+              text: `Verification passed (${check.command}).`,
+              tokens: null
+            })
+          }
+        }
+
+        // Whoever aborted the loop has already recorded the run's state.
         store.setOutcome(run.id, outcome)
         if (outcome.state === 'paused' && outcome.pending) awaitApproval(run, outcome.pending)
+        break
       }
     } catch (error) {
       if (!signal.aborted) recordFailure(run.id, error)

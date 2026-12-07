@@ -19,27 +19,29 @@ out, runs = argv[0], argv[1:]
 rows, seen, dropped = [], set(), 0
 for run in runs:
     for path in sorted(glob.glob(os.path.join(run, 'evaluator-w*.jsonl'))):
-        for line in open(path):
-            r = json.loads(line)
-            answer = (r.get('answer') or '').strip()
-            if not r['response'].startswith('success(') or not answer or '\nAX:\n' not in r['request']:
-                continue
-            goal = r['request'].split('\n', 1)[0].removeprefix('GOAL: ').strip()
-            ax = r['request'].split('\nAX:\n', 1)[1]
-            words = [w for w in norm(answer).split() if len(w) > 2]
-            page = norm(ax)
-            if not words or sum(w in page for w in words) / len(words) < 0.6:
-                dropped += 1
-                continue
-            key = (goal, norm(answer))
-            if key in seen:
-                continue
-            seen.add(key)
-            request = '\n'.join([f'GOAL: {goal}', ANSWER_TASK, 'AX:', ax])
-            rows.append({'messages': [{'role': 'user', 'content': request}, {'role': 'assistant', 'content': answer}]})
+        with open(path) as input_file:
+            for line in input_file:
+                r = json.loads(line)
+                answer = (r.get('answer') or '').strip()
+                if not r['response'].startswith('success(') or not answer or '\nAX:\n' not in r['request']:
+                    continue
+                goal = r['request'].split('\n', 1)[0].removeprefix('GOAL: ').strip()
+                ax = r['request'].split('\nAX:\n', 1)[1]
+                words = [w for w in norm(answer).split() if len(w) > 2]
+                page = norm(ax)
+                if not words or sum(w in page for w in words) / len(words) < 0.6:
+                    dropped += 1
+                    continue
+                key = (goal, norm(answer))
+                if key in seen:
+                    continue
+                seen.add(key)
+                request = '\n'.join([f'GOAL: {goal}', ANSWER_TASK, 'AX:', ax])
+                rows.append({'messages': [{'role': 'user', 'content': request}, {'role': 'assistant', 'content': answer}]})
 answers = len(rows)
 if mix:
-    rows += [json.loads(l) for l in open(mix)]
+    with open(mix) as input_file:
+        rows += [json.loads(l) for l in input_file]
 random.Random(7).shuffle(rows)
 with open(out, 'w') as f:
     for r in rows:

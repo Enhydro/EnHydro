@@ -5,6 +5,7 @@ import {
   MAX_BOARD_OUTPUT_TOKENS,
   boardCoordinator,
   type BoardAgent,
+  type BoardVerifyMode,
   type RunLimits,
   type StartBoardInput
 } from '../../shared/board'
@@ -77,6 +78,15 @@ export function startInput(value: unknown): ValidStartInput {
   assertValidAgents(agents, DEFAULT_RUN_LIMITS)
   const coordinator = boardCoordinator(agents)
   const continuous = fields.continuous === undefined ? false : flag(fields.continuous, 'Continuous')
+  const verifyMode: BoardVerifyMode | undefined =
+    fields.verifyMode === 'off' ||
+    fields.verifyMode === 'typecheck' ||
+    fields.verifyMode === 'tests' ||
+    fields.verifyMode === 'custom'
+      ? fields.verifyMode
+      : undefined
+  const verifyCommand =
+    typeof fields.verifyCommand === 'string' ? fields.verifyCommand.trim() : undefined
   const maxOutputTokens =
     fields.maxOutputTokens === undefined
       ? DEFAULT_RUN_LIMITS.maxOutputTokens
@@ -105,6 +115,8 @@ export function startInput(value: unknown): ValidStartInput {
     limits: {
       ...DEFAULT_RUN_LIMITS,
       ...(continuous ? { continuous } : {}),
+      ...(verifyMode ? { verifyMode } : {}),
+      ...(verifyCommand ? { verifyCommand } : {}),
       maxOutputTokens,
       maxAgentRepliesBeforeUser: Math.max(
         DEFAULT_RUN_LIMITS.maxAgentRepliesBeforeUser,

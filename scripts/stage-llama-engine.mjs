@@ -85,9 +85,15 @@ async function download(url, sha256, name) {
 
 function extract(archive, into) {
   fs.mkdirSync(into, { recursive: true })
-  if (archive.endsWith('.zip'))
-    execFileSync('unzip', ['-q', archive, '-d', into], { stdio: 'inherit' })
-  else execFileSync('tar', ['-xzf', archive, '-C', into], { stdio: 'inherit' })
+  if (archive.endsWith('.zip')) {
+    if (process.platform === 'win32') {
+      execFileSync('tar', ['-xf', archive, '-C', into], { stdio: 'inherit' })
+    } else {
+      execFileSync('unzip', ['-q', archive, '-d', into], { stdio: 'inherit' })
+    }
+  } else {
+    execFileSync('tar', ['-xzf', archive, '-C', into], { stdio: 'inherit' })
+  }
 }
 
 /** The single folder an archive unpacked into, or the folder itself when files sit at its top. */

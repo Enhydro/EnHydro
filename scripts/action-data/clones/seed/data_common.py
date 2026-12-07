@@ -1,5 +1,4 @@
 """Shared synthetic data for the data-family clones (sheets, docs, tables, blog). No real people."""
-import random
 
 FIRST = ['Aarav', 'Ananya', 'Rohan', 'Priya', 'Vikram', 'Kavya', 'Arjun', 'Meera', 'Ishaan', 'Diya', 'Kabir', 'Sanya',
          'Nikhil', 'Tara', 'Rahul', 'Neha', 'Siddharth', 'Pooja', 'Aditya', 'Riya', 'Farhan', 'Zoya', 'Karan', 'Nisha',

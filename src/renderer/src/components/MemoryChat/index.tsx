@@ -6605,29 +6605,14 @@ export function MemoryChat({
                               </TooltipTrigger>
                               <TooltipContent>Browse and manage slash commands</TooltipContent>
                             </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="icon"
-                                  aria-label="Model settings"
-                                  onClick={() => {
-                                    closePanels()
-                                    setSettingsInitialTab('model')
-                                    setSettingsOpen(true)
-                                  }}
-                                  className="size-8 rounded-full text-neutral-400"
-                                >
-                                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Adjust model settings</TooltipContent>
-                            </Tooltip>
-                            {!god && (
+                            {(!god || god.onVoiceModeChange) && (
                               <VoiceModeControl
                                 active={voiceMode}
-                                onToggle={() => setVoiceMode((current) => !current)}
+                                onToggle={() =>
+                                  god?.onVoiceModeChange
+                                    ? god.onVoiceModeChange(!voiceMode)
+                                    : setVoiceMode((current) => !current)
+                                }
                                 onOpenSettings={() => {
                                   closePanels()
                                   setSettingsInitialTab('voice')

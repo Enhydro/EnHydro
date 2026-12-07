@@ -104,6 +104,8 @@ export const HOOKS = {
   actionsResolveChatDecision: 'actions:resolveChatDecision',
   /** (conversationId: string, text: string) => void — relay a saved user turn to its linked board. */
   boardObserveChatPost: 'board:observeChatPost',
+  /** () => string — short "today" context note (date/time, calendar, open to-dos) for God turns. */
+  godTodayContext: 'god:todayContext',
   /** (task: TaskRunSnapshot) => void - lets Pro project the normal task outcome onto the
    * approval that started the task. Core task state remains the single source of truth. */
   actionsObserveTaskResult: 'actions:observeTaskResult',

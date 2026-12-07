@@ -1,7 +1,7 @@
 """Seed Ghost (blog.farm.test): owner, 15 authors, ~20 tags, 150 posts (published + drafts) with readable facts.
 Run on the server with Ghost freshly initialised:  python3 ghost_seed.py <password>
 Writes the owner via the setup API, authors straight into sqlite, posts via the Admin API (session login)."""
-import json, random, sqlite3, sys, time, uuid, os
+import random, sqlite3, sys, uuid, os
 from datetime import datetime, timedelta
 import requests
 sys.path.insert(0, os.path.dirname(__file__))

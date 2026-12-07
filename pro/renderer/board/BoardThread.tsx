@@ -6,6 +6,7 @@ import { messageAuthor, messageTone, type MessageTone } from './boardText'
 import { PinnedPosts } from './PinnedPosts'
 import { RunSummary } from './RunSummary'
 import { PANEL_CLASS } from './styles'
+import { boardModelName, type BoardModelOption } from './useBoardModels'
 
 const RECORD_CLASSES = 'border-neutral-800 bg-neutral-900/60 text-neutral-400'
 
@@ -50,12 +51,14 @@ function MessageBody({
 export function BoardThread({
   run,
   messages,
+  models = [],
   highlightedMessageId,
   summary,
   onSetPinned
 }: {
   run: BoardRun
   messages: readonly BoardMessage[]
+  models?: readonly BoardModelOption[]
   highlightedMessageId: string | null
   summary?: BoardSummary
   /** Absent on a board whose posts cannot be pinned. */
@@ -104,7 +107,7 @@ export function BoardThread({
                     {messageAuthor(message, run, you)}
                   </span>
                   <span className="flex items-baseline gap-2 text-neutral-500">
-                    {message.model ? <span>{message.model}</span> : null}
+                    {message.model ? <span>{boardModelName(models, message.model)}</span> : null}
                     {message.tokens !== null ? (
                       <span>{`${message.estimatedTokens ? '≈' : ''}${message.tokens.toLocaleString()} tokens`}</span>
                     ) : null}

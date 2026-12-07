@@ -41,6 +41,7 @@ interface GodChatOptions {
   readonly useMemory?: boolean
   /** Voice mode speaks every answer and keeps listening; chat mode only writes. */
   readonly voiceMode: boolean
+  readonly onVoiceModeChange?: (next: boolean) => void
   readonly request: GodChatRequest
   readonly onStateChange?: (state: GodChatState) => void
   /**

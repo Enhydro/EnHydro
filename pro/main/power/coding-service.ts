@@ -1,11 +1,13 @@
 import crypto from 'node:crypto'
-import { execFile } from 'node:child_process'
+import { exec, execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { checkCommandSecurity } from '@offgrid/core/main/tools/workspace-tools'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
 
+const execAsync = promisify(exec)
 const execFileAsync = promisify(execFile)
 
 const WORKSPACE_KEY = 'coding:workspace_root'
@@ -469,5 +471,60 @@ export function registerCodingService(api: ProMainApi): void {
     }
     hits.sort((a, b) => b.score - a.score)
     return { hits: hits.slice(0, 20) }
+  })
+
+  api.registerIpcHandler('pro:coding:read-file', (_e, relPath: unknown) => {
+    const root = getWorkspace()
+    const rel = String(relPath ?? '').trim()
+    if (!root || !fs.existsSync(root)) return { ok: false, error: 'Bind a workspace folder first.' }
+    if (!rel) return { ok: false, error: 'Provide a relative file path.' }
+    try {
+      const target = safeWorkspaceFile(root, rel)
+      if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+        return { ok: false, error: `File not found: ${rel}` }
+      }
+      const raw = fs.readFileSync(target, 'utf8')
+      const truncated = raw.length > 65_536
+      return { ok: true, path: rel, content: truncated ? raw.slice(0, 65_536) : raw, truncated }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Unable to read file.' }
+    }
+  })
+
+  api.registerIpcHandler('pro:coding:run', async (_e, cmd: unknown) => {
+    const root = getWorkspace()
+    const command = String(cmd ?? '').trim()
+    if (!root || !fs.existsSync(root)) {
+      return { ok: false, exitCode: 1, stdout: '', stderr: 'Bind a workspace folder first.' }
+    }
+    if (!command) {
+      return { ok: false, exitCode: 1, stdout: '', stderr: 'Enter a command to run.' }
+    }
+    const security = checkCommandSecurity(command)
+    if (!security.allowed) {
+      return {
+        ok: false,
+        exitCode: 1,
+        stdout: '',
+        stderr: security.reason ?? 'Command blocked by security policy.'
+      }
+    }
+    try {
+      const { stdout, stderr } = await execAsync(command, {
+        cwd: root,
+        timeout: 60_000,
+        maxBuffer: 1024 * 1024,
+        windowsHide: true
+      })
+      return { ok: true, exitCode: 0, stdout: String(stdout), stderr: String(stderr) }
+    } catch (err) {
+      const execErr = err as { code?: unknown; stdout?: unknown; stderr?: unknown; message?: string }
+      return {
+        ok: false,
+        exitCode: typeof execErr.code === 'number' ? execErr.code : 1,
+        stdout: String(execErr.stdout ?? ''),
+        stderr: String(execErr.stderr ?? execErr.message ?? 'Command failed.')
+      }
+    }
   })
 }

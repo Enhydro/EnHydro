@@ -529,4 +529,47 @@ describe('posts copied from other posts', () => {
     const { reply } = await turn('Reviewer: Test that the second drive opens.', [])
     expect(reply.text).toBe('Test that the second drive opens.')
   })
+
+  it('tells the agent not to re-ask or repeat a tool call once a tool result is in the thread', async () => {
+    const asked = vi.fn<BoardLlm['streamChat']>(async () => ({
+      content: 'Added.',
+      toolCalls: [],
+      finishReason: null
+    }))
+    const withTools = { ...reviewer, tools: ['calculator'] }
+    const generate = createBoardGenerate(
+      {
+        chatMessages: vi.fn(),
+        streamChat: asked,
+        contextWindowReport: async () => ({ tokens: 8_000, remote: false, reported: true })
+      },
+      noTools,
+      noSkills,
+      { ...run, agents: [withTools] }
+    )
+    await generate({
+      agent: withTools,
+      history: [
+        {
+          id: 't1',
+          runId: 'run',
+          authorKind: 'tool',
+          agentId: 'p',
+          model: null,
+          replyTo: null,
+          mentions: [],
+          text: 'Notes: add_note {"text":"milk"}\nAdded note.',
+          tokens: null,
+          createdAt: 1,
+          pinned: false
+        }
+      ],
+      signal: new AbortController().signal,
+      record: () => {}
+    })
+    const sent = asked.mock.calls[0]![0] as Sent[]
+    const last = sent.at(-1)!
+    expect(last.content).toContain('A tool result is already shown above.')
+    expect(last.content).not.toContain('call it first')
+  })
 })

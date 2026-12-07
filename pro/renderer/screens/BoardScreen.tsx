@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Plus } from '@phosphor-icons/react'
+import { Gear, Plus } from '@phosphor-icons/react'
 import { PageShell } from '@renderer/components/PageShell'
 import { useLabels } from '@renderer/lib/labels'
 import { Button } from '@renderer/components/ui/button'
 import { boardApi, boardErrorMessage } from '../board/boardApi'
 import { BoardError } from '../board/BoardError'
+import { BoardSettingsDialog } from '../board/BoardSettingsPanel'
 import { NewRunForm } from '../board/NewRunForm'
 import { RunList } from '../board/RunList'
 import { RunView } from '../board/RunView'
@@ -20,6 +21,7 @@ export function BoardScreen({
   const { projects, error: projectsError } = useProjects()
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const selectedId = pickedId ?? runs?.[0]?.id ?? null
   const labels = useLabels()
@@ -42,10 +44,21 @@ export function BoardScreen({
       title={labels.board}
       fill
       actions={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus className="h-4 w-4" />
-          New run
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label="Board settings"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Gear className="h-4 w-4" />
+            Settings
+          </Button>
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus className="h-4 w-4" />
+            New run
+          </Button>
+        </div>
       }
     >
       {error ? (
@@ -106,6 +119,7 @@ export function BoardScreen({
           ) : null}
         </div>
       </div>
+      <BoardSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </PageShell>
   )
 }

@@ -59,7 +59,7 @@ for d in DECISIONS:
         after=screens(d['id'])))
 out = HERE / 'index.html'
 tpl = (HERE / 'review.tpl.html').read_text()
-out.write_text(tpl.replace('/*DATA*/null', json.dumps(dict(decisions=cards))))
+out.write_text(tpl.replace('/*DATA*/{decisions: []}', json.dumps(dict(decisions=cards))))
 shot = sum(1 for c in cards for s in c['after'] if s['img'])
 todo = sum(1 for c in cards for s in c['after'] if not s['img'])
 print('wrote', out, f'{out.stat().st_size // 1024} KB', len(cards), 'decisions', shot, 'after-shots', todo, 'still to shoot')

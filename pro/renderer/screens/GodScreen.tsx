@@ -60,6 +60,7 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
   const [studioOpen, setStudioOpen] = useState(false)
   const [studioTab, setStudioTab] = useState<StudioTab>('coding')
   const [conversationId, setConversationId] = useState<string | null>(null)
+  const [voiceMode, setVoiceMode] = useState(false)
   const [request, setRequest] = useState<GodChatRequest>({ count: 0 })
   const writeInProgress = useRef(false)
 
@@ -108,10 +109,6 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
     patch: Partial<Pick<GodSettings, 'name' | 'personality' | 'useMemory'>>
   ): void => {
     void updateSettings('god:settings:set', [patch])
-  }
-  const showStudio = (tab: StudioTab): void => {
-    setStudioTab(tab)
-    setStudioOpen(true)
   }
 
   return (
@@ -199,7 +196,8 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
                   ],
                   useAllTools: false,
                   useMemory: settings.useMemory,
-                  voiceMode: false,
+                  voiceMode,
+                  onVoiceModeChange: setVoiceMode,
                   request,
                   welcome: (ask) => (
                     <div className="mx-auto grid w-full max-w-xl gap-4 p-5 sm:p-7">
@@ -247,6 +245,7 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
             onSave={(name, notes) =>
               updateSettings('god:settings:customize', [personalityId, { name, notes }])
             }
+            onSaveSettings={(patch) => updateSettings('god:settings:set', [patch])}
             onRun={(ask) => {
               setSettingsOpen(false)
               setRequest((previous) => ({ count: previous.count + 1, ask }))
@@ -255,26 +254,46 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
         </>
       )}
       <Dialog open={studioOpen} onOpenChange={setStudioOpen}>
-        <DialogContent className="god-dialog god-studio-dialog" aria-label="God Mode Studio">
-          <DialogHeader>
-            <DialogTitle>God Mode Studio</DialogTitle>
-            <DialogDescription>Coding, research, and local model tools.</DialogDescription>
+        <DialogContent
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            width: 'min(94vw, 70rem)',
+            maxWidth: '70rem',
+            height: 'min(88dvh, 52rem)',
+            maxHeight: '88dvh',
+            padding: 0
+          }}
+          className="god-dialog god-studio-dialog overflow-hidden rounded-2xl border border-neutral-800/90 bg-neutral-950/95 shadow-2xl backdrop-blur-xl"
+          aria-label="God Mode Studio"
+        >
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-neutral-800/80 bg-neutral-900/60 px-5 py-3.5 pr-12">
+            <DialogHeader className="space-y-0.5 text-left">
+              <div className="flex items-center gap-2">
+                <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
+                <DialogTitle className="text-base font-semibold tracking-tight text-neutral-100">
+                  God Mode Studio
+                </DialogTitle>
+              </div>
+              <DialogDescription className="text-xs text-neutral-400">
+                Coding workspace, split canvas, and local deep research.
+              </DialogDescription>
+            </DialogHeader>
+            <ProPowerToolbar conversationId={conversationId ?? undefined} />
             <DialogClose asChild>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="absolute right-4 top-4"
+                className="absolute right-3.5 top-3.5"
                 aria-label="Close Studio"
               >
                 <XIcon size={16} />
               </Button>
             </DialogClose>
-          </DialogHeader>
-          <ProPowerToolbar
-            conversationId={conversationId ?? undefined}
-            onOpenStudioTab={showStudio}
-          />
-          <ProStudioPanel activeTab={studioTab} onTabChange={setStudioTab} />
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <ProStudioPanel activeTab={studioTab} onTabChange={setStudioTab} />
+          </div>
         </DialogContent>
       </Dialog>
     </PageShell>

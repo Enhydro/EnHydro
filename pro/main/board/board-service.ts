@@ -6,10 +6,14 @@ import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMai
 import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import {
   BOARD_CHANNELS,
+  DEFAULT_BOARD_SETTINGS,
+  MAX_BOARD_OUTPUT_TOKENS,
   type BoardMessage,
   type BoardRun,
+  type BoardSettings,
   type BoardSnapshot
 } from '../../shared/board'
+import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
 import { flag, requiredText, startInput } from './board-input'
 import { createBoardLoops } from './board-loops'
 import { mentionedAgentIds, reachedLimit } from './board-run'
@@ -25,7 +29,54 @@ function broadcastChanged(runId: string): void {
   }
 }
 
+const BOARD_SETTINGS_KEY = 'board:settings'
+
+function clampInt(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.max(min, Math.min(max, Math.round(value)))
+}
+
+function resolveBoardSettings(saved: Partial<BoardSettings> | null | undefined): BoardSettings {
+  const s = saved ?? {}
+  const maxOutputTokens =
+    s.maxOutputTokens === null
+      ? null
+      : clampInt(
+          s.maxOutputTokens,
+          DEFAULT_BOARD_SETTINGS.maxOutputTokens ?? 6_144,
+          512,
+          MAX_BOARD_OUTPUT_TOKENS
+        )
+  return {
+    maxTurns: clampInt(s.maxTurns, DEFAULT_BOARD_SETTINGS.maxTurns, 1, 200),
+    maxOutputTokens,
+    maxAgentRepliesBeforeUser: clampInt(
+      s.maxAgentRepliesBeforeUser,
+      DEFAULT_BOARD_SETTINGS.maxAgentRepliesBeforeUser,
+      1,
+      50
+    ),
+    maxAgents: clampInt(s.maxAgents, DEFAULT_BOARD_SETTINGS.maxAgents, 1, 20),
+    continuous: typeof s.continuous === 'boolean' ? s.continuous : DEFAULT_BOARD_SETTINGS.continuous,
+    verifyMode:
+      s.verifyMode === 'off' ||
+      s.verifyMode === 'typecheck' ||
+      s.verifyMode === 'tests' ||
+      s.verifyMode === 'custom'
+        ? s.verifyMode
+        : DEFAULT_BOARD_SETTINGS.verifyMode,
+    verifyCommand:
+      typeof s.verifyCommand === 'string'
+        ? s.verifyCommand.trim()
+        : DEFAULT_BOARD_SETTINGS.verifyCommand,
+    verifyMaxRetries: clampInt(s.verifyMaxRetries, DEFAULT_BOARD_SETTINGS.verifyMaxRetries, 0, 2)
+  }
+}
+
 export function registerBoardService(api: ProMainApi): void {
+  ensureProCrmSchema(api)
+  const getBoardSettings = (): BoardSettings =>
+    resolveBoardSettings(getProKv<Partial<BoardSettings> | null>(api, BOARD_SETTINGS_KEY, {}))
   const store = createBoardStore(api)
   store.pauseInterruptedRuns()
   const loops = createBoardLoops({
@@ -133,6 +184,28 @@ export function registerBoardService(api: ProMainApi): void {
         throw new Error('This chat already has an open board run. Stop it before starting another.')
       }
     }
+    const rawInput =
+      input && typeof input === 'object' ? (input as Record<string, unknown>) : undefined
+    const settings = getBoardSettings()
+    setup.limits = {
+      ...setup.limits,
+      maxTurns: settings.maxTurns,
+      maxAgents: settings.maxAgents,
+      maxAgentRepliesBeforeUser: settings.maxAgentRepliesBeforeUser,
+      maxOutputTokens:
+        rawInput && 'maxOutputTokens' in rawInput
+          ? setup.limits.maxOutputTokens
+          : settings.maxOutputTokens,
+      continuous:
+        rawInput && 'continuous' in rawInput ? setup.limits.continuous : settings.continuous,
+      verifyMode:
+        rawInput && 'verifyMode' in rawInput ? setup.limits.verifyMode : settings.verifyMode,
+      verifyCommand:
+        rawInput && 'verifyCommand' in rawInput
+          ? setup.limits.verifyCommand
+          : settings.verifyCommand,
+      verifyMaxRetries: settings.verifyMaxRetries
+    }
     const run = store.createRun(setup)
     loops.start(run)
     broadcastChanged(run.id)
@@ -140,6 +213,18 @@ export function registerBoardService(api: ProMainApi): void {
   })
 
   api.registerIpcHandler(BOARD_CHANNELS.list, () => store.listRuns())
+
+  api.registerIpcHandler(BOARD_CHANNELS.getSettings, () => getBoardSettings())
+
+  api.registerIpcHandler(
+    BOARD_CHANNELS.setSettings,
+    (_event, patch?: Partial<BoardSettings> | null) => {
+      const current = getBoardSettings()
+      const next = resolveBoardSettings({ ...current, ...(patch ?? {}) })
+      setProKv(api, BOARD_SETTINGS_KEY, next)
+      return next
+    }
+  )
 
   api.registerIpcHandler(BOARD_CHANNELS.tools, async () =>
     (await api.agentTools.list()).map(({ name, title, needsApproval, leavesDevice }) => ({

@@ -18,6 +18,13 @@ import {
 
 export type SpeculativeDecodingMode = 'off' | 'ngram' | 'mtp' | 'draft' | 'dflash'
 
+export interface TextLoraConfig {
+  /** Filename inside modelsDir()/text-loras or absolute path to a .gguf LoRA adapter. */
+  path: string
+  /** Adapter weight scale (default 1.0). Values != 1 pass `--lora-scaled`. */
+  scale?: number
+}
+
 /** Minimum token spacing between llama.cpp context checkpoints (engine default 8192). */
 export const CHECKPOINT_MIN_STEP = 2048
 
@@ -110,6 +117,7 @@ export interface LaunchState {
   draftModel?: string
   gatewayMode?: GatewayMode
   gatewayClients?: number | null
+  textLoras?: TextLoraConfig[]
 }
 
 /** How one launch spreads its model over several GPUs: llama.cpp's layer split, where each
@@ -180,6 +188,8 @@ export interface LaunchArgsInput {
   requestedSlots?: number
   /** The person set the KV cache type themselves: team mode keeps it unless it leaves one slot. */
   kvCacheTypeExplicit?: boolean
+  /** Resolved GGUF text LoRA adapters to apply over the base model. */
+  textLoras?: TextLoraConfig[]
 }
 
 /** The shared slot rule's input for these launch inputs. */
@@ -323,7 +333,20 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   if (i.mmProjPath && typeof i.imageMinTokens === 'number') {
     args.push('--image-min-tokens', String(i.imageMinTokens))
   }
+  for (const lora of i.textLoras ?? []) {
+    if (!lora.path) continue
+    if (typeof lora.scale === 'number' && Number.isFinite(lora.scale) && lora.scale !== 1) {
+      args.push('--lora-scaled', lora.path, String(lora.scale))
+    } else {
+      args.push('--lora', lora.path)
+    }
+  }
   return args
+}
+
+function lorasSignature(loras?: TextLoraConfig[]): string {
+  if (!loras || loras.length === 0) return ''
+  return loras.map((l) => `${l.path}@${typeof l.scale === 'number' ? l.scale : 1}`).join('|')
 }
 
 /** Whether a settings patch changes any LAUNCH-TIME arg (context, KV-cache type,
@@ -345,6 +368,7 @@ export function launchArgsChanged(
     draftModel?: string
     gatewayMode?: GatewayMode
     gatewayClients?: number | null
+    textLoras?: TextLoraConfig[]
   },
   current: LaunchState,
   modeChanged: boolean
@@ -367,6 +391,8 @@ export function launchArgsChanged(
     (typeof patch.draftModel === 'string' && patch.draftModel !== current.draftModel) ||
     (patch.gatewayMode !== undefined && patch.gatewayMode !== (current.gatewayMode ?? 'single')) ||
     (patch.gatewayClients !== undefined &&
-      patch.gatewayClients !== (current.gatewayClients ?? null))
+      patch.gatewayClients !== (current.gatewayClients ?? null)) ||
+    (patch.textLoras !== undefined &&
+      lorasSignature(patch.textLoras) !== lorasSignature(current.textLoras))
   )
 }

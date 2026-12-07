@@ -4,6 +4,10 @@ import { boardErrorMessage } from './boardApi'
 
 export type BoardModelOption = { id: string; name: string }
 
+export function boardModelName(models: readonly BoardModelOption[], modelId: string): string {
+  return models.find((model) => model.id === modelId)?.name ?? modelId
+}
+
 function installedChatChoices(
   catalog: readonly unknown[],
   installed: readonly string[]

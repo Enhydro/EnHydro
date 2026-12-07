@@ -59,7 +59,35 @@ describe('<ActionsScreen/> approvals', () => {
     expect(api.approvalsApprove).toHaveBeenCalledTimes(2)
   })
 
-  it('says so when Review in Chat could not approve, and does not open Chat', async () => {
+  it('rejects a parked action without approving when Review in Chat hands a draft to Chat', async () => {
+    api.approvalsReject.mockResolvedValueOnce(false)
+    const navigated = vi.fn()
+    window.addEventListener('og:navigate', navigated)
+    const user = userEvent.setup()
+    await renderApprovals()
+
+    try {
+      await user.click(screen.getByRole('button', { name: 'Review in Chat' }))
+      await user.click(screen.getByRole('button', { name: 'Start in chat' }))
+      expect((await screen.findByRole('alert')).textContent).toBe(NOT_RUN)
+      expect(api.approvalsReject).toHaveBeenCalledWith(4, 'Moved to Chat for review.')
+      expect(api.approvalsApprove).not.toHaveBeenCalled()
+      expect(api.proInvoke).not.toHaveBeenCalled()
+      expect(navigated).not.toHaveBeenCalled()
+
+      await user.click(screen.getByRole('button', { name: 'Review in Chat' }))
+      await user.click(screen.getByRole('button', { name: 'Start in chat' }))
+      await waitFor(() => expect(navigated).toHaveBeenCalledOnce())
+      expect(api.approvalsApprove).not.toHaveBeenCalled()
+      expect(api.proInvoke).not.toHaveBeenCalled()
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      window.removeEventListener('og:navigate', navigated)
+    }
+  })
+
+  it('uses approve-for-chat for intent-bridge proposals when handing off to Chat', async () => {
+    api.approvalsList.mockResolvedValue([{ ...pendingRow, source: 'intent-bridge' }])
     api.proInvoke.mockResolvedValueOnce(false)
     const navigated = vi.fn()
     window.addEventListener('og:navigate', navigated)

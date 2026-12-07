@@ -347,6 +347,35 @@ const offGridApi = {
   // Clipboard manager is a Pro feature: its renderer reaches IPC through the
   // generic proInvoke / proOn passthrough above (no dedicated namespace here).
   extractMemory: (text: string) => ipcRenderer.invoke('llm:extract', text),
+  listTextLoras: () => ipcRenderer.invoke('llm:list-text-loras'),
+  importTextLora: (filePath?: string) => ipcRenderer.invoke('llm:import-text-lora', filePath),
+  downloadTextLora: (urlOrRepo: string, filename?: string) =>
+    ipcRenderer.invoke('llm:download-text-lora', urlOrRepo, filename),
+  deleteTextLora: (filename: string) => ipcRenderer.invoke('llm:delete-text-lora', filename),
+  onTextLoraProgress: (
+    callback: (progress: {
+      filename: string
+      bytesDownloaded: number
+      totalBytes: number
+      progress: number
+      done: boolean
+      error?: string
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _e: unknown,
+      progress: {
+        filename: string
+        bytesDownloaded: number
+        totalBytes: number
+        progress: number
+        done: boolean
+        error?: string
+      }
+    ): void => callback(progress)
+    ipcRenderer.on('llm:text-lora-progress', listener)
+    return unsubscribe('llm:text-lora-progress', listener)
+  },
 
   // Chat Summaries
   getChatSessions: () => ipcRenderer.invoke('db:get-chat-sessions'),
@@ -766,6 +795,15 @@ const offGridApi = {
       callback(health)
     ipcRenderer.on('system:chat-health-changed', subscription)
     return unsubscribe('system:chat-health-changed', subscription)
+  },
+  onGodOpenConversation: (callback: (conversationId: string) => void) => {
+    const subscription = (_event: unknown, conversationId: string): void => {
+      if (typeof conversationId === 'string' && conversationId.trim()) {
+        callback(conversationId)
+      }
+    }
+    ipcRenderer.on('god:open-conversation', subscription)
+    return unsubscribe('god:open-conversation', subscription)
   },
   runtimeBackends: (): Promise<RuntimeBackend[]> => ipcRenderer.invoke('system:runtime-backends'),
   performancePack: {

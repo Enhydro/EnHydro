@@ -67,8 +67,10 @@ import {
   buildLaunchArgs,
   type GpuSplitArgs,
   type PresetField,
-  type SpeculativeDecodingMode
+  type SpeculativeDecodingMode,
+  type TextLoraConfig
 } from './llm/settings-math'
+import { resolveTextLoraPath } from './llm/text-loras'
 import { buildMessages, thinkingPayload, type ChatMessage } from './llm/chat-payload'
 import { readImages } from './llm/read-images'
 import { detectThinkingDialect, type ThinkingDialect } from './llm/thinking-dialect'
@@ -172,6 +174,7 @@ export interface LlmSettings {
   supportsMtp?: boolean // read-only capability of the selected GGUF
   compatibleDraftModels?: string[] // read-only filenames with the same tokenizer/vocabulary
   compatibleDflashModels?: string[] // read-only compatible DFlash companions
+  textLoras?: TextLoraConfig[] // GGUF LoRA adapters applied via --lora / --lora-scaled
 }
 
 export interface LlmSettingsUpdateOptions {
@@ -419,6 +422,7 @@ export class LLMService {
   private speculativeDecoding: SpeculativeDecodingMode = 'off'
   private speculativeDraftMax = 0
   private draftModel = ''
+  private textLoras: TextLoraConfig[] = []
   private gatewayModeSetting: GatewayMode = 'single'
   /** Team mode's manual "requests at once"; null = Auto. */
   private gatewayClientsSetting: number | null = null
@@ -533,6 +537,14 @@ export class LLMService {
       )
         this.speculativeDecoding = s.speculativeDecoding
       if (typeof s.draftModel === 'string') this.draftModel = path.basename(s.draftModel)
+      if (Array.isArray(s.textLoras)) {
+        this.textLoras = s.textLoras
+          .filter((l) => typeof l.path === 'string' && l.path.trim().length > 0)
+          .map((l) => ({
+            path: l.path.trim(),
+            ...(typeof l.scale === 'number' && Number.isFinite(l.scale) ? { scale: l.scale } : {})
+          }))
+      }
       if (isGatewayMode(s.gatewayMode)) this.gatewayModeSetting = s.gatewayMode
       if (Number.isInteger(s.gatewayClients) && s.gatewayClients >= 1)
         this.gatewayClientsSetting = s.gatewayClients
@@ -770,6 +782,7 @@ export class LLMService {
       speculativeDecoding: this.speculativeDecoding,
       speculativeDraftMax: this.speculativeDraftMax,
       draftModel: this.draftModel,
+      textLoras: this.textLoras,
       gatewayMode: this.gatewayModeSetting,
       gatewaySlots: this.gatewaySlots(),
       gatewayClients: this.gatewayClientsSetting,
@@ -882,6 +895,20 @@ export class LLMService {
     }
   }
 
+  private resolvedTextLoras(): TextLoraConfig[] {
+    const out: TextLoraConfig[] = []
+    for (const lora of this.textLoras) {
+      const resolved = resolveTextLoraPath(lora.path)
+      if (resolved) {
+        out.push({
+          path: resolved,
+          ...(typeof lora.scale === 'number' && Number.isFinite(lora.scale) ? { scale: lora.scale } : {})
+        })
+      }
+    }
+    return out
+  }
+
   /** Build argv for the selected context and GPU layers ('auto': llama-server places them).
    *  `cpuOnly`: no device at all (a GPU fault's fallback, or the person's CPU choice). */
   private launchArgsFor(
@@ -927,6 +954,7 @@ export class LLMService {
       imageMinTokens: this.imageMinTokensForModel(),
       reportModelPlacement: true,
       totalRamBytes: totalmem(),
+      textLoras: this.resolvedTextLoras(),
       gatewayMode: this.effectiveGatewayMode(),
       ...(this.effectiveGatewayMode() === 'team'
         ? {
@@ -1244,6 +1272,7 @@ export class LLMService {
         speculativeDecoding: this.speculativeDecoding,
         speculativeDraftMax: this.speculativeDraftMax,
         draftModel: this.draftModel,
+        textLoras: this.textLoras,
         gatewayMode: this.effectiveGatewayMode(),
         gatewayClients: this.effectiveGatewayClients()
       },
@@ -1298,6 +1327,14 @@ export class LLMService {
       this.draftModel = path.basename(compatibleSettings.draftModel)
     if (typeof compatibleSettings.speculativeDraftMax === 'number')
       this.speculativeDraftMax = compatibleSettings.speculativeDraftMax
+    if (Array.isArray(compatibleSettings.textLoras)) {
+      this.textLoras = compatibleSettings.textLoras
+        .filter((l) => l.path.trim().length > 0)
+        .map((l) => ({
+          path: l.path.trim(),
+          ...(typeof l.scale === 'number' && Number.isFinite(l.scale) ? { scale: l.scale } : {})
+        }))
+    }
     const modeBefore = this.effectiveGatewayMode()
     // A setting the person changes now takes over from a headless launch's flag for it.
     if (compatibleSettings.gatewayMode !== undefined) delete this.gatewayLaunchOverride.mode
@@ -1363,6 +1400,7 @@ export class LLMService {
       this.speculativeDecoding = priorSettings.speculativeDecoding ?? this.speculativeDecoding
       this.speculativeDraftMax = priorSettings.speculativeDraftMax ?? 0
       this.draftModel = priorSettings.draftModel ?? this.draftModel
+      this.textLoras = priorSettings.textLoras ?? this.textLoras
       this.gatewayModeSetting = priorSettings.gatewayMode ?? this.gatewayModeSetting
       this.gatewayClientsSetting = priorSettings.gatewayClients ?? null
       this.userExplicit.clear()

@@ -3,7 +3,7 @@ import { needsTrigram, normaliseForIndex } from '@offgrid/rag/records'
 /** A SQLite connection that can register functions: the app's better-sqlite3 handle, or
  *  node:sqlite's, which a profile is prepared with before the app opens it. */
 export interface SqlFunctionHost {
-  function(
+  ['function'](
     name: string,
     options: { deterministic?: boolean; varargs?: boolean },
     fn: (...values: unknown[]) => unknown

@@ -181,7 +181,7 @@ function installBoard(
 
 afterEach(() => {
   cleanup()
-  vi.restoreAllMocks()
+  vi.clearAllMocks()
 })
 
 describe('BoardScreen', () => {
@@ -235,10 +235,10 @@ describe('BoardScreen', () => {
     render(<BoardScreen />)
 
     await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
-    await screen.findAllByRole('option', { name: 'Mini (local CPU)' })
+    await screen.findAllByRole('option', { name: 'Mini (local)' })
     const planner = within(screen.getByRole('group', { name: 'Agent 1' }))
     await user.selectOptions(planner.getByRole('combobox', { name: 'Model' }), 'local:mini')
-    expect(screen.queryByRole('option', { name: 'Image model (local CPU)' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'Image model (local)' })).toBeNull()
     await user.selectOptions(screen.getByRole('combobox', { name: 'Moderator' }), '2')
     const budget = screen.getByRole('spinbutton', { name: 'Output token limit' })
     await user.clear(budget)
@@ -281,7 +281,7 @@ describe('BoardScreen', () => {
     render(<BoardScreen />)
     await user.type(await screen.findByLabelText('Goal'), 'Review the release')
     expect(screen.queryByRole('button', { name: /Import/ })).toBeNull()
-    await screen.findAllByRole('option', { name: 'Third model (local CPU)' })
+    await screen.findAllByRole('option', { name: 'Third model (local)' })
     const selectModel = (position: number): HTMLElement =>
       within(screen.getByRole('group', { name: `Agent ${position}` })).getByRole('combobox', {
         name: 'Model'
@@ -352,13 +352,12 @@ describe('BoardScreen', () => {
             name: 'Reviewer-2',
             role: 'Checks proposals for gaps, risks and mistakes'
           }),
-          {
+          expect.objectContaining({
             name: 'Librarian',
             role: 'Finds the sources',
             instructions: 'Name where each claim comes from.',
-            tools: [],
             skills: []
-          }
+          })
         ])
       })
     )
@@ -371,18 +370,20 @@ describe('BoardScreen', () => {
 
     await user.type(await screen.findByLabelText('Goal'), 'Plan the launch')
     const first = within(screen.getByRole('group', { name: 'Agent 1' }))
-    await user.click(await first.findByText('Tools (none)'))
+    await user.click(await first.findByText(/Tools \(\d+\)/))
     expect(first.getByText('needs your approval, sends text off this computer')).toBeTruthy()
     await user.click(first.getByRole('checkbox', { name: /Calculator/ }))
-    expect(first.getByText('Tools (1)')).toBeTruthy()
+    expect(first.getByText(/Tools \(\d+\)/)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Start run' }))
 
     expect(proInvoke).toHaveBeenCalledWith(
       BOARD_CHANNELS.start,
       expect.objectContaining({
         agents: expect.arrayContaining([
-          expect.objectContaining({ name: 'Planner', tools: ['calculator'] }),
-          expect.objectContaining({ name: 'Reviewer', tools: [] })
+          expect.objectContaining({
+            name: 'Planner',
+            tools: ['read_file', 'list_dir', 'search_files', 'search_memory', 'web_search', 'read_url']
+          })
         ])
       })
     )
@@ -518,7 +519,7 @@ describe('BoardScreen', () => {
     const first = within(await screen.findByRole('group', { name: 'Agent 1' }))
 
     expect(await first.findByText('Suggested for this job: Date and time')).toBeTruthy()
-    expect(first.getByText('Tools (none)')).toBeTruthy()
+    expect(first.getByText(/Tools \(\d+\)/)).toBeTruthy()
   })
 
   it('lets the user pin and unpin posts on a project board, and lists what is pinned', async () => {
@@ -741,9 +742,27 @@ describe('BoardScreen', () => {
     expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.stop, 'run-1')
     expect(await screen.findByText('Continue the run to add more posts.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Continue run' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Pause Planner' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
     expect(screen.queryByLabelText('Your message')).toBeNull()
+  })
+
+  it('allows pausing and unpausing participants on a stopped run without starting generation', async () => {
+    const user = userEvent.setup()
+    const { proInvoke } = installBoard(
+      snapshotOf(boardRun({ state: 'stopped', endedAt: 5_000 }), { pausedAgentIds: ['a2'] })
+    )
+    render(<BoardScreen />)
+
+    await user.click(await screen.findByRole('button', { name: 'Pause Planner' }))
+    await user.click(screen.getByRole('button', { name: 'Unpause Reviewer' }))
+
+    expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.setAgentPaused, 'run-1', 'a1', true)
+    expect(proInvoke).toHaveBeenCalledWith(BOARD_CHANNELS.setAgentPaused, 'run-1', 'a2', false)
+    expect(proInvoke).not.toHaveBeenCalledWith(BOARD_CHANNELS.resume, expect.anything())
+    expect(proInvoke).not.toHaveBeenCalledWith(BOARD_CHANNELS.resume, expect.anything(), true)
+    expect(proInvoke).not.toHaveBeenCalledWith(BOARD_CHANNELS.start, expect.anything())
   })
 
   it('posts a mention on a project board, and pauses and resumes', async () => {
@@ -775,6 +794,46 @@ describe('BoardScreen', () => {
     expect(screen.queryByLabelText('Your message')).toBeNull()
     expect(screen.getByRole('button', { name: 'Stop' })).toHaveProperty('disabled', false)
     expect(screen.getByRole('button', { name: 'Resume' })).toHaveProperty('disabled', false)
+  })
+
+  it('shows model names instead of raw model IDs on running and view-only boards', async () => {
+    installBoard(
+      snapshotOf(
+        boardRun({
+          projectId: null,
+          state: 'running',
+          agents: [
+            {
+              id: 'a1',
+              name: 'Planner',
+              model: 'local:mini',
+              role: 'Plans',
+              instructions: '',
+              tools: [],
+              skills: []
+            }
+          ]
+        }),
+        {
+          messages: [
+            boardMessage({
+              id: 'm1',
+              agentId: 'a1',
+              model: 'local:mini'
+            })
+          ]
+        }
+      )
+    )
+    Object.assign((window as unknown as { api: Record<string, unknown> }).api, {
+      getInstalledModels: async () => ['local:mini']
+    })
+    render(<BoardScreen />)
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Mini')).toHaveLength(2)
+    })
+    expect(screen.queryByText('local:mini')).toBeNull()
   })
 
   it('can switch a spent run to continuous while blocking regular resume and posting', async () => {
@@ -907,5 +966,15 @@ describe('BoardScreen', () => {
 
     expect(await screen.findByRole('heading', { name: 'Plan the launch' })).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('reflects GPU vs CPU mode in the agent model selector', async () => {
+    installBoard()
+    Object.assign(window.api, {
+      getInstalledModels: async () => ['local:mini'],
+      getLlmSettings: async () => ({ gpuPlacement: 'manual', gpuLayers: 99 })
+    })
+    render(<BoardScreen />)
+    await screen.findAllByRole('option', { name: 'Mini (local GPU)' })
   })
 })

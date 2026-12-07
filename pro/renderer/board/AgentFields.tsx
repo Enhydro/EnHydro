@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Trash } from '@phosphor-icons/react'
 import { Button } from '@renderer/components/ui/button'
 import { useLabels } from '@renderer/lib/labels'
@@ -36,6 +37,30 @@ export function AgentFields({
 }): React.JSX.Element {
   const labels = useLabels()
   const id = `board-agent-${draft.key}`
+  const [computeTag, setComputeTag] = useState<'local' | 'local GPU' | 'local CPU'>('local')
+
+  useEffect(() => {
+    let active = true
+    const refresh = (): void => {
+      const desktopApi = window.api as Partial<typeof window.api>
+      void (desktopApi.getLlmSettings?.().catch(() => null) ?? Promise.resolve(null)).then(
+        (llm) => {
+          if (!active || !llm) return
+          if (llm.gpuPlacement === 'manual') {
+            setComputeTag((llm.gpuLayers ?? 99) === 0 ? 'local CPU' : 'local GPU')
+          } else {
+            setComputeTag('local')
+          }
+        }
+      )
+    }
+    refresh()
+    window.addEventListener('board:compute-changed', refresh)
+    return () => {
+      active = false
+      window.removeEventListener('board:compute-changed', refresh)
+    }
+  }, [])
   const suited = findJob(draft.jobId)?.suggestedTools ?? []
   const suggested = tools.filter((tool) => suited.includes(tool.name)).map((tool) => tool.title)
   return (
@@ -87,7 +112,7 @@ export function AgentFields({
           </option>
           <option value="">Active Chat model</option>
           {models.map(({ id, name }) => (
-            <option key={id} value={id}>{`${name} (local CPU)`}</option>
+            <option key={id} value={id}>{`${name} (${computeTag})`}</option>
           ))}
         </select>
       </label>

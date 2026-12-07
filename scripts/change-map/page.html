@@ -156,7 +156,7 @@ document.getElementById('picker').addEventListener('click',e=>{const b=e.target.
 
 function go(k,noHash){
   cur=k;selCell=null;
-  if(!noHash){try{history.replaceState(null,'','#'+k)}catch(e){}}
+  if(!noHash){try{history.replaceState(null,'','#'+k);}catch(e){}}
   document.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
   document.querySelectorAll('#mb tr').forEach(r=>r.classList.toggle('on',r.dataset.k===k));
   const c=D.c[k];

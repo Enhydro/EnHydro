@@ -9,6 +9,7 @@ import { BoardThread } from './BoardThread'
 import { BoardConversationMap } from './BoardConversationMap'
 import { PostBox } from './PostBox'
 import { RunControls } from './RunControls'
+import { useBoardModels } from './useBoardModels'
 import { useBoardQuery } from './useBoardQuery'
 import type { ProjectOption } from './useProjects'
 
@@ -27,6 +28,7 @@ export function RunView({
   const [actionError, setActionError] = useState<string | null>(null)
   const [tab, setTab] = useState<'thread' | 'activity'>('thread')
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
+  const { models } = useBoardModels(Boolean(snapshot))
   const jumpTarget = useRef<string | null>(null)
   const bee = useBeeTheme()
 
@@ -77,6 +79,7 @@ export function RunView({
     <div className="flex h-full min-h-0 flex-col gap-3">
       <RunControls
         snapshot={snapshot}
+        models={models}
         compactRoster={tab === 'activity'}
         projectName={run.projectId === null ? null : (project?.name ?? 'Unknown project')}
         onStop={() => void act(() => boardApi.stop(runId))}
@@ -121,6 +124,7 @@ export function RunView({
             <BoardThread
               run={run}
               messages={messages}
+              models={models}
               highlightedMessageId={highlightedMessageId}
               summary={snapshot.summary}
               onSetPinned={

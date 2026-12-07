@@ -2,7 +2,12 @@ import { useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
 import { Button } from '@renderer/components/ui/button'
 import { useLabels } from '@renderer/lib/labels'
-import { DEFAULT_RUN_LIMITS, MAX_BOARD_OUTPUT_TOKENS, type BoardSnapshot } from '../../shared/board'
+import {
+  DEFAULT_RUN_LIMITS,
+  MAX_BOARD_OUTPUT_TOKENS,
+  type BoardSnapshot,
+  type BoardVerifyMode
+} from '../../shared/board'
 import {
   agentDraftsProblem,
   DEFAULT_AGENT_DRAFTS,
@@ -45,6 +50,8 @@ export function NewRunForm({
   const [continuous, setContinuous] = useState(false)
   const [capOutput, setCapOutput] = useState(true)
   const [tokenLimit, setTokenLimit] = useState(String(DEFAULT_RUN_LIMITS.maxOutputTokens))
+  const [verifyMode, setVerifyMode] = useState<BoardVerifyMode>('off')
+  const [verifyCommand, setVerifyCommand] = useState('')
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { tools, error: toolsError } = useBoardTools()
@@ -80,6 +87,10 @@ export function NewRunForm({
           ...(conversationId ? { conversationId } : {}),
           ...(continuous ? { continuous } : {}),
           ...(maxOutputTokens !== DEFAULT_RUN_LIMITS.maxOutputTokens ? { maxOutputTokens } : {}),
+          ...(verifyMode !== 'off' ? { verifyMode } : {}),
+          ...(verifyMode === 'custom' && verifyCommand.trim()
+            ? { verifyCommand: verifyCommand.trim() }
+            : {}),
           agents: toAgentSetups(drafts, defaultModel?.id).map((agent, index) =>
             String(drafts[index]?.key) === moderatorKey ? { ...agent, moderator: true } : agent
           )
@@ -252,20 +263,43 @@ export function NewRunForm({
             ))}
           </select>
         </label>
-        <label htmlFor="board-token-limit" className="space-y-1 text-xs text-neutral-300">
-          <span className="block">Output token limit</span>
+        <div className="grid gap-2 rounded-lg border border-neutral-800/80 bg-neutral-950/50 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="board-token-limit" className="text-xs font-medium text-neutral-300">
+              Output token limit
+            </label>
+            <div className="flex items-center rounded-md border border-transparent bg-transparent px-1.5 py-0.5 transition-colors hover:border-neutral-700/90 hover:bg-neutral-950/80 focus-within:border-emerald-500/50 focus-within:bg-neutral-950">
+              <input
+                id="board-token-limit"
+                type="number"
+                min={1}
+                max={MAX_BOARD_OUTPUT_TOKENS}
+                required={!continuous || capOutput}
+                disabled={continuous && !capOutput}
+                value={tokenLimit}
+                onChange={(event) => setTokenLimit(event.target.value)}
+                className="w-16 cursor-text bg-transparent text-right text-xs font-medium tabular-nums text-neutral-100 [appearance:textfield] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+            </div>
+          </div>
           <input
-            id="board-token-limit"
-            type="number"
-            min={1}
+            type="range"
+            aria-label="Output token limit slider"
+            min={256}
             max={MAX_BOARD_OUTPUT_TOKENS}
-            required={!continuous || capOutput}
+            step={256}
             disabled={continuous && !capOutput}
-            value={tokenLimit}
+            value={Math.max(
+              256,
+              Math.min(
+                MAX_BOARD_OUTPUT_TOKENS,
+                Number(tokenLimit) || DEFAULT_RUN_LIMITS.maxOutputTokens || 6_144
+              )
+            )}
             onChange={(event) => setTokenLimit(event.target.value)}
-            className={FIELD_CLASS}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-neutral-800 accent-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
           />
-        </label>
+        </div>
       </div>
       <div className="space-y-2 text-xs text-neutral-300">
         <label className="flex items-center gap-2">
@@ -286,6 +320,35 @@ export function NewRunForm({
             Limit total output tokens
           </label>
         ) : null}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label htmlFor="board-verify-mode" className="space-y-1 text-xs text-neutral-300">
+            <span className="block">Deterministic verification</span>
+            <select
+              id="board-verify-mode"
+              value={verifyMode}
+              onChange={(event) => setVerifyMode(event.target.value as BoardVerifyMode)}
+              className={FIELD_CLASS}
+            >
+              <option value="off">Off</option>
+              <option value="typecheck">Typecheck</option>
+              <option value="tests">Tests</option>
+              <option value="custom">Custom command</option>
+            </select>
+          </label>
+          {verifyMode === 'custom' ? (
+            <label htmlFor="board-verify-command" className="space-y-1 text-xs text-neutral-300">
+              <span className="block">Verification command</span>
+              <input
+                id="board-verify-command"
+                type="text"
+                value={verifyCommand}
+                onChange={(event) => setVerifyCommand(event.target.value)}
+                placeholder="e.g. npm run lint"
+                className={FIELD_CLASS}
+              />
+            </label>
+          ) : null}
+        </div>
       </div>
 
       {toolsError ? <BoardError message={`Could not list tools. ${toolsError}`} /> : null}

@@ -8,7 +8,10 @@ src = Path(sys.argv[1])
 for d in sorted(p for p in src.iterdir() if p.is_dir() and (p / f'{p.name}.done').exists()):
     ep = d / 'episodes.jsonl'
     end = json.loads(ep.read_text().splitlines()[-1])['end'] if ep.exists() and ep.read_text().strip() else 'no-finish'
-    ev = [json.loads(l) for l in open(d / 'evaluator.jsonl')] if (d / 'evaluator.jsonl').exists() else []
+    ev = []
+    if (d / 'evaluator.jsonl').exists():
+        with open(d / 'evaluator.jsonl') as input_file:
+            ev = [json.loads(l) for l in input_file]
     last = next((r for r in ev if r['id'].endswith(':end')), None)
     answer = (last or {}).get('answer') or ''
     # The full final page (boxed snapshot), not the 18k cut: the teacher read a 60k view.

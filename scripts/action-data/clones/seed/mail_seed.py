@@ -7,13 +7,14 @@ Writes Maildir++ trees <out>/<domain>/<user>/Maildir and a dovecot passwd-file. 
 uses the farm test password from clones/farm/accounts.json. The main persona gets ~450 messages:
 newsletters, invoices (paid and unpaid), team threads, HR, travel, receipts, social notifications.
 """
-import argparse, json, os, random, time, email.utils
+import argparse, json, os, random, email.utils
 from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 
 R = random.Random(20261016)
 HERE = os.path.dirname(os.path.abspath(__file__))
-ACCOUNTS = json.load(open(os.path.join(HERE, '..', 'farm', 'accounts.json')))
+with open(os.path.join(HERE, '..', 'farm', 'accounts.json')) as input_file:
+    ACCOUNTS = json.load(input_file)
 PASSWORD = ACCOUNTS['password']
 
 FIRST = ['Asha', 'Rohan', 'Meera', 'Kabir', 'Priya', 'Arjun', 'Neha', 'Vikram', 'Isha', 'Dev', 'Ananya', 'Karan', 'Tara', 'Nikhil', 'Sana', 'Rahul',
@@ -178,7 +179,8 @@ def main():
         print(p['email'], box.n)
     with open(a.passwd, 'w') as f:
         f.write('\n'.join(lines) + '\n')
-    json.dump({'main': ME, 'people': PEOPLE, 'vendors': extra}, open(os.path.join(a.out, 'people.json'), 'w'), indent=1)
+    with open(os.path.join(a.out, 'people.json'), 'w') as output_file:
+        json.dump({'main': ME, 'people': PEOPLE, 'vendors': extra}, output_file, indent=1)
 
 
 if __name__ == '__main__':

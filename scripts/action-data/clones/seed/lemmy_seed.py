@@ -11,7 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from social_content import people, thread, comment_text, COMMUNITIES  # noqa: E402
 
-PW = json.load(open(os.path.join(HERE, '..', 'farm', 'accounts.json')))['password']
+with open(os.path.join(HERE, '..', 'farm', 'accounts.json')) as input_file:
+    PW = json.load(input_file)['password']
 API = 'http://127.0.0.1:7141/api/v3'
 R = random.Random(7)
 PEOPLE = people(30, seed=99)

@@ -4,10 +4,11 @@ import { useLabels } from '@renderer/lib/labels'
 import { boardOutputTokens, type BoardSnapshot } from '../../shared/board'
 import { reachedRunLimit, RUN_STATE_LABELS, runStatusDetail } from './boardText'
 import { FIELD_CLASS, PANEL_CLASS } from './styles'
-import { useBoardModels } from './useBoardModels'
+import { boardModelName, useBoardModels, type BoardModelOption } from './useBoardModels'
 
 export function RunControls({
   snapshot,
+  models: providedModels,
   compactRoster,
   projectName,
   onStop,
@@ -16,6 +17,7 @@ export function RunControls({
   onSetAgentModel
 }: {
   snapshot: BoardSnapshot
+  models?: readonly BoardModelOption[]
   compactRoster: boolean
   projectName: string | null
   onStop: () => void
@@ -27,7 +29,10 @@ export function RunControls({
   const { run, messages, pausedAgentIds, generatingAgentId, loadingModel } = snapshot
   const stopped = run.state === 'stopped'
   const canChangeModel = run.state !== 'running' && run.pauseReason !== 'needs-approval'
-  const { models } = useBoardModels(canChangeModel)
+  const { models: fetchedModels } = useBoardModels(
+    !providedModels && (canChangeModel || run.agents.some((agent) => agent.model !== null))
+  )
+  const models = providedModels ?? fetchedModels
   const generating = run.agents.find((agent) => agent.id === generatingAgentId)
   const usage = boardOutputTokens(messages)
   const estimate = messages.some((message) => message.estimatedTokens)
@@ -67,24 +72,22 @@ export function RunControls({
                 ))}
               </select>
             ) : agent.model ? (
-              <span className="text-neutral-500">{agent.model}</span>
+              <span className="text-neutral-500">{boardModelName(models, agent.model)}</span>
             ) : null}
             {agent.id === generatingAgentId ? (
               <span className="text-emerald-400">{loadingModel ? 'Loading' : 'Writing'}</span>
             ) : null}
             {paused ? <span className="text-neutral-400">Paused</span> : null}
-            {stopped ? null : (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={`${action} ${agent.name}`}
-                disabled={reachedRunLimit(run)}
-                onClick={() => onSetAgentPaused(agent.id, !paused)}
-              >
-                {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-                {action}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`${action} ${agent.name}`}
+              disabled={reachedRunLimit(run)}
+              onClick={() => onSetAgentPaused(agent.id, !paused)}
+            >
+              {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+              {action}
+            </Button>
           </li>
         )
       })}
@@ -106,7 +109,7 @@ export function RunControls({
               <span>
                 {' '}
                 {loadingModel
-                  ? `Loading ${generating.model} for ${generating.name}…`
+                  ? `Loading ${generating.model ? boardModelName(models, generating.model) : 'model'} for ${generating.name}…`
                   : `${generating.name} is writing…`}
               </span>
             ) : null}

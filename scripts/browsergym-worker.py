@@ -10,8 +10,12 @@ import subprocess
 import sys
 import time
 
-import browsergym.miniwob  # noqa: F401 - registers the official MiniWoB tasks
+from importlib import import_module
+
 import gymnasium as gym
+
+# Importing this module registers the official MiniWoB tasks with Gymnasium.
+import_module("browsergym.miniwob")
 
 
 static_server = subprocess.Popen(

@@ -527,6 +527,7 @@ def air_routes():
             try:
                 results = flights_for(orig, dest, date.fromisoformat(day))
             except ValueError:
+                # An invalid date leaves the search results empty.
                 pass
             if request.args.get("nonstop"):
                 results = [f for f in results if not f["stops"]]

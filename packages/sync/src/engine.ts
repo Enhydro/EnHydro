@@ -1031,10 +1031,10 @@ class PeerSession {
   }
 
   private async rollbackPairingTransaction(): Promise<void> {
-    await Promise.allSettled([
-      this.rollbackPairingTrust(),
-      this.entitlement?.rollback() ?? Promise.resolve(),
-    ]);
+    const rollbackEntitlement = async () => {
+      await this.entitlement?.rollback();
+    };
+    await Promise.allSettled([this.rollbackPairingTrust(), rollbackEntitlement()]);
   }
 
   private async failPairingWith(failure: PairingFailure): Promise<void> {
@@ -1398,14 +1398,12 @@ export class SyncEngine {
     return this.membershipRevocation.forget(deviceId, expectedMembershipId);
   }
 
-  retryMembershipRevocation(device: DeviceInfo): Promise<boolean> {
-    return this.membershipRevocation?.retry(device) ?? Promise.resolve(false);
+  async retryMembershipRevocation(device: DeviceInfo): Promise<boolean> {
+    return (await this.membershipRevocation?.retry(device)) ?? false;
   }
 
-  dismissMembershipRevocation(revocationId: string): Promise<boolean> {
-    return (
-      this.membershipRevocation?.dismiss(revocationId) ?? Promise.resolve(false)
-    );
+  async dismissMembershipRevocation(revocationId: string): Promise<boolean> {
+    return (await this.membershipRevocation?.dismiss(revocationId)) ?? false;
   }
 
   listMembershipRevocations(): MembershipRevocationSnapshot[] {

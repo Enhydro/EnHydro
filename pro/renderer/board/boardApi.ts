@@ -3,6 +3,7 @@ import { availableDesktopApi } from '../available-desktop-api'
 import {
   BOARD_CHANNELS,
   type BoardRun,
+  type BoardSettings,
   type BoardSnapshot,
   type BoardToolInfo,
   type StartBoardInput
@@ -17,6 +18,9 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 export const boardApi = {
   list: (): Promise<BoardRun[]> => invoke(BOARD_CHANNELS.list),
   tools: (): Promise<BoardToolInfo[]> => invoke(BOARD_CHANNELS.tools),
+  getSettings: (): Promise<BoardSettings> => invoke(BOARD_CHANNELS.getSettings),
+  setSettings: (patch: Partial<BoardSettings>): Promise<BoardSettings> =>
+    invoke(BOARD_CHANNELS.setSettings, patch),
   get: (runId: string): Promise<BoardSnapshot | null> => invoke(BOARD_CHANNELS.get, runId),
   start: (input: StartBoardInput): Promise<BoardSnapshot> => invoke(BOARD_CHANNELS.start, input),
   post: (runId: string, text: string): Promise<BoardSnapshot> =>

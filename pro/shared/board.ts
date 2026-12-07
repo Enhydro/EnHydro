@@ -57,6 +57,8 @@ export interface BoardMessage extends NewBoardMessage {
   pinned: boolean
 }
 
+export type BoardVerifyMode = 'off' | 'typecheck' | 'tests' | 'custom'
+
 export interface RunLimits {
   maxAgents: number
   maxTurns: number
@@ -66,6 +68,12 @@ export interface RunLimits {
   maxAgentRepliesBeforeUser: number
   /** Skip the turn limit and round checkpoint. */
   continuous?: boolean
+  /** Deterministic verification run before completing. */
+  verifyMode?: BoardVerifyMode
+  /** Custom shell command when verifyMode === 'custom'. */
+  verifyCommand?: string
+  /** Max deterministic fix-retry cycles when verification fails (0-2). */
+  verifyMaxRetries?: number
 }
 
 export const DEFAULT_RUN_LIMITS: RunLimits = {
@@ -136,9 +144,35 @@ export const BOARD_CHANNELS = {
   setPinned: 'pro:board:set-pinned',
   /** () => BoardToolInfo[], the tools an agent can be given. */
   tools: 'pro:board:tools',
+  /** () => BoardSettings */
+  getSettings: 'pro:board:settings:get',
+  /** (Partial<BoardSettings>) => BoardSettings */
+  setSettings: 'pro:board:settings:set',
   /** Event (runId): the run's messages or state changed. */
   changed: 'pro:board:changed'
 } as const
+
+export interface BoardSettings {
+  maxTurns: number
+  maxOutputTokens: number | null
+  maxAgentRepliesBeforeUser: number
+  maxAgents: number
+  continuous: boolean
+  verifyMode: BoardVerifyMode
+  verifyCommand: string
+  verifyMaxRetries: number
+}
+
+export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
+  maxTurns: 12,
+  maxOutputTokens: 6_144,
+  maxAgentRepliesBeforeUser: 6,
+  maxAgents: 9,
+  continuous: false,
+  verifyMode: 'off',
+  verifyCommand: '',
+  verifyMaxRetries: 1
+}
 
 export interface StartBoardInput {
   goal: string
@@ -148,6 +182,8 @@ export interface StartBoardInput {
   conversationId?: string
   maxOutputTokens?: number | null
   continuous?: boolean
+  verifyMode?: BoardVerifyMode
+  verifyCommand?: string
   agents: Array<
     Pick<BoardAgent, 'name' | 'role' | 'instructions' | 'tools' | 'skills' | 'moderator'> &
       Partial<Pick<BoardAgent, 'model'>>

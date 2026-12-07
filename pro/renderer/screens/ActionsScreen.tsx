@@ -170,10 +170,13 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
           onSubmit={async (e) => {
             e.preventDefault()
             setNotRun(false)
-            const claimed = await window.api.proInvoke?.(
-              'approvals:approve-for-chat',
-              chatFormApproval.id
-            )
+            const claimed =
+              chatFormApproval.source === 'intent-bridge'
+                ? await window.api.proInvoke?.('approvals:approve-for-chat', chatFormApproval.id)
+                : await availableDesktopApi().approvalsReject?.(
+                    chatFormApproval.id,
+                    'Moved to Chat for review.'
+                  )
             setNotRun(claimed === false)
             setChatFormApproval(null)
             await load()

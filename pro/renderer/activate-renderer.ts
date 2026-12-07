@@ -44,6 +44,7 @@ import { NotesScreen } from './screens/NotesScreen'
 import { ScribeScreen } from './screens/ScribeScreen'
 import { VideoScreen } from './screens/VideoScreen'
 import { BoardScreen } from './screens/BoardScreen'
+import { BoardSettingsSection } from './board/BoardSettingsPanel'
 import { GodBadgeSlot, GodRootSlot, GodScreenSlot } from './screens/GodScreen'
 import { ApprovalPopup } from './approvals/ApprovalPopup'
 import { WatchedBrowserPane } from './components/browser/WatchedBrowserPane'
@@ -168,6 +169,7 @@ export function activateRenderer(api: ProRendererApi): void {
 
   // Register all Pro settings sections matching PRO_SETTINGS_SLOTS
   api.registerSettingsSection({ id: 'features', component: FeaturesSettingsSection, order: 100 })
+  api.registerSettingsSection({ id: 'board', component: BoardSettingsSection, order: 105 })
   api.registerSettingsSection({ id: 'capture', component: CaptureSettingsSection, order: 110 })
   api.registerSettingsSection({
     id: 'computer-use',

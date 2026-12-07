@@ -330,17 +330,15 @@ export function registerApprovalsService(api: ProMainApi): void {
     return true
   })
 
-  // Atomic pending->approved claim so repeated calls never re-execute
+  // Atomic pending->approved claim so repeated calls never re-execute.
+  // Only intent-bridge proposals are executed via Chat; parked actions must use approvals:approve.
   api.registerIpcHandler('approvals:approve-for-chat', (_e, id: unknown) => {
     const numId = Number(id)
     if (!Number.isFinite(numId)) return false
     const row = db()
       .prepare(`SELECT action_id, source FROM pro_approvals WHERE id = ? AND status = 'pending'`)
       .get(numId) as { action_id: string; source: string } | undefined
-    if (!row) return false
-    // An intent bridge has no parked action: Chat does its work. Anything else needs one.
-    const resumed = resolveActionGate(row.action_id, { kind: 'approve' })
-    if (!resumed && row.source !== 'intent-bridge') return false
+    if (!row || row.source !== 'intent-bridge') return false
     const res = db()
       .prepare(
         `UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`

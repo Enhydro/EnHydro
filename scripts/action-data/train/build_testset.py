@@ -21,11 +21,12 @@ def parse(line):
 def rows(runs, kind):
     for run in runs:
         for path in sorted(glob.glob(os.path.join(run, f'{kind}-w*.jsonl'))):
-            for line in open(path):
-                r = parse(line)
-                if r is not None:
-                    r['_run'] = run
-                    yield r
+            with open(path) as input_file:
+                for line in input_file:
+                    r = parse(line)
+                    if r is not None:
+                        r['_run'] = run
+                        yield r
 
 
 def main():
@@ -41,11 +42,12 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     done = {}
     for path in [p for run in a.run for p in glob.glob(os.path.join(run, 'episodes-w*.jsonl'))]:
-        for line in open(path):
-            e = parse(line)
-            if e is None:
-                continue
-            done[e['seed']] = e.get('completed')
+        with open(path) as input_file:
+            for line in input_file:
+                e = parse(line)
+                if e is None:
+                    continue
+                done[e['seed']] = e.get('completed')
 
     def write(role, items, image, meta):
         with open(os.path.join(a.out, f'{role}.jsonl'), 'w') as f, open(os.path.join(a.out, f'{role}.meta.jsonl'), 'w') as m:
@@ -85,7 +87,8 @@ def main():
     report = {'actor': len(actor), 'evaluator': len(ev), 'planner': min(len(pl), a.planner),
               'evaluator_verdicts': collections.Counter(r['response'].split('(')[0] for r in ev),
               'actor_families': collections.Counter(r['family'] for r in actor)}
-    json.dump(report, open(os.path.join(a.out, 'report.json'), 'w'), indent=1)
+    with open(os.path.join(a.out, 'report.json'), 'w') as output_file:
+        json.dump(report, output_file, indent=1)
     print(json.dumps(report, indent=1))
 
 

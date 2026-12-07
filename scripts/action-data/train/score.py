@@ -43,8 +43,10 @@ def main():
     ap.add_argument('--pred', required=True)
     ap.add_argument('--out')
     a = ap.parse_args()
-    meta = [json.loads(l) for l in open(a.meta)]
-    pred = [json.loads(l) for l in open(a.pred)]
+    with open(a.meta) as input_file:
+        meta = [json.loads(l) for l in input_file]
+    with open(a.pred) as input_file:
+        pred = [json.loads(l) for l in input_file]
     assert len(meta) == len(pred), f'{len(meta)} meta rows, {len(pred)} predictions'
     report = {'role': a.role, 'examples': len(meta), 'correct': 0, 'groups': collections.defaultdict(lambda: [0, 0]), 'errors': []}
     for m, p in zip(meta, pred):
@@ -83,7 +85,8 @@ def main():
     report['groups'] = {k: {'correct': v[0], 'total': v[1]} for k, v in report['groups'].items()}
     text = json.dumps(report, indent=1)
     if a.out:
-        open(a.out, 'w').write(text)
+        with open(a.out, 'w') as output_file:
+            output_file.write(text)
     print(text)
 
 

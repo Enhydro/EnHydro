@@ -1,0 +1,686 @@
+import { exec } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { app } from 'electron'
+import { getDB, getSetting } from '../database'
+import { llm } from '../llm'
+import { listRagDocuments } from '../rag/store'
+
+const execAsync = promisify(exec)
+
+export type ToolPermissionMode = 'auto' | 'always-ask' | 'bypass'
+export const TOOL_PERMISSION_MODE_KEY = 'toolPermissionMode'
+
+const MAX_READ_LINES = 600
+const MAX_READ_BYTES = 40_000
+const MAX_SEARCH_RESULTS = 60
+const MAX_DIR_ENTRIES = 200
+const DEFAULT_CMD_TIMEOUT_MS = 30_000
+const MAX_CMD_TIMEOUT_MS = 120_000
+const MAX_CMD_OUTPUT_CHARS = 12_000
+
+const IGNORE_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'out',
+  'build',
+  '.next',
+  '.vite',
+  'coverage'
+])
+
+const BLOCKED_SEGMENTS = new Set(['.ssh', '.gnupg', '.aws'])
+const BLOCKED_FILENAMES = new Set(['.npmrc', '.netrc', 'id_rsa', 'id_ed25519'])
+
+const DANGEROUS_COMMAND_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
+  { pattern: /\b(?:format|diskpart|bcdedit|cipher\s+\/w)\b/i, reason: 'disk/boot modification' },
+  { pattern: /\breg\s+(?:add|delete|import|save)\b/i, reason: 'Windows registry modification' },
+  { pattern: /\b(?:schtasks|sc\s+create|sc\s+config|net\s+user|net\s+localgroup)\b/i, reason: 'system service/account modification' },
+  { pattern: /\b(?:mshta|rundll32|regsvr32|certutil|bitsadmin|wmic)\b/i, reason: 'restricted Windows system binary' },
+  { pattern: /(?:powershell|pwsh).*?(?:-enc\b|-encodedcommand\b|\biex\b|invoke-expression|downloadstring|downloadfile)/i, reason: 'obfuscated or remote PowerShell execution' },
+  { pattern: /(?:curl|wget|iwr|invoke-webrequest|invoke-restmethod)[^|\n]*\|[^|\n]*(?:sh|bash|zsh|pwsh|powershell|cmd|node|python)/i, reason: 'remote script pipe execution' },
+  { pattern: /\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+(?:\/|~|\$HOME|C:\\)/i, reason: 'catastrophic recursive delete' },
+  { pattern: /\b(?:del|erase)\s+.*\/[sq].*[a-z]:\\/i, reason: 'destructive root delete' },
+  { pattern: /\b(?:rmdir|rd)\s+\/s.*[a-z]:\\/i, reason: 'destructive root directory delete' },
+  { pattern: /\b(?:ssh|scp|sftp|nc|ncat)\b/i, reason: 'remote shell/network transfer binary' },
+  { pattern: /(?:^|\s)(?:~\/\.ssh|\/etc\/shadow|\/etc\/passwd|%APPDATA%|%LOCALAPPDATA%)/i, reason: 'sensitive system or credential path' }
+]
+
+const SAFE_SIMPLE_CMD_RE =
+  /^(?:node|npm(?:\.cmd)?|npx(?:\.cmd)?|vitest|eslint|tsc|python|python3|pytest|git\s+(?:status|diff|log|branch|show)|dir|ls|pwd|whoami|echo)\b/i
+
+export interface WorkspaceToolContext {
+  projectId?: string
+  workspaceRoot?: string
+  bypassApproval?: boolean
+}
+
+export interface WorkspaceToolSpec {
+  name: string
+  description: string
+  parameters: Record<string, unknown>
+  run: (args: Record<string, unknown>, ctx: WorkspaceToolContext) => Promise<string> | string
+}
+
+export function getToolPermissionMode(): ToolPermissionMode {
+  try {
+    const raw = getSetting<string>(TOOL_PERMISSION_MODE_KEY, 'auto')
+    if (raw === 'always-ask' || raw === 'bypass' || raw === 'auto') return raw
+  } catch {
+    // DB may not be initialized in unit tests
+  }
+  return 'auto'
+}
+
+export function checkCommandSecurity(command: string): { allowed: boolean; reason?: string } {
+  const trimmed = command.trim()
+  if (!trimmed) return { allowed: false, reason: 'Command cannot be empty.' }
+  for (const rule of DANGEROUS_COMMAND_PATTERNS) {
+    if (rule.pattern.test(trimmed)) {
+      return { allowed: false, reason: `Blocked dangerous command (${rule.reason}).` }
+    }
+  }
+  return { allowed: true }
+}
+
+async function auditCommandWithLlm(
+  command: string,
+  cwd: string
+): Promise<{ safe: boolean; reason?: string }> {
+  const hasShellMeta = /[|;&><`$]|\r|\n/.test(command)
+  if (!hasShellMeta && SAFE_SIMPLE_CMD_RE.test(command.trim())) {
+    return { safe: true }
+  }
+  if (!llm.hasTextModel()) {
+    return {
+      safe: false,
+      reason:
+        'Load a local model so Auto mode can audit this command, or switch Tool Permission Mode to Bypass Permissions.'
+    }
+  }
+  try {
+    const verdict = await llm.chatMessages(
+      [
+        {
+          role: 'system',
+          content:
+            'You are a strict local security auditor. Decide if a shell command is safe to run in a developer workspace without harming the OS, stealing credentials, or exfiltrating data. Reply ONLY with "SAFE" or "UNSAFE: <short reason>".'
+        },
+        {
+          role: 'user',
+          content: `Working directory: ${cwd}\nCommand: ${command}`
+        }
+      ],
+      15_000,
+      64,
+      { temperature: 0 }
+    )
+    const normalized = verdict.trim()
+    if (/^SAFE\b/i.test(normalized)) {
+      return { safe: true }
+    }
+    const reason = normalized.replace(/^UNSAFE:?\s*/i, '').trim() || 'Flagged by Auto security audit.'
+    return { safe: false, reason }
+  } catch {
+    return {
+      safe: false,
+      reason: 'Auto security audit could not verify this command.'
+    }
+  }
+}
+
+function getSafeAppPath(name: 'documents' | 'desktop' | 'downloads'): string {
+  try {
+    return app.getPath(name)
+  } catch {
+    const folder = name.charAt(0).toUpperCase() + name.slice(1)
+    return path.join(os.homedir(), folder)
+  }
+}
+
+export function defaultWorkspaceRoot(): string {
+  return path.join(getSafeAppPath('documents'), 'EnHydro Workspace')
+}
+
+function sanitizeSegment(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'project'
+}
+
+function readCodingWorkspaceFromDb(): string | null {
+  try {
+    const row = getDB()
+      .prepare('SELECT value FROM pro_kv WHERE key = ?')
+      .get('coding:workspace_root') as { value?: string } | undefined
+    if (!row?.value) return null
+    const parsed = JSON.parse(row.value) as unknown
+    return typeof parsed === 'string' && parsed.trim() ? parsed.trim() : null
+  } catch {
+    return null
+  }
+}
+
+function commonParentDir(paths: string[]): string | null {
+  if (paths.length === 0) return null
+  const dirs = paths.map((p) => path.resolve(path.dirname(p)))
+  let prefix = dirs[0]!
+  for (const dir of dirs.slice(1)) {
+    while (prefix && dir !== prefix && !dir.startsWith(`${prefix}${path.sep}`)) {
+      const next = path.dirname(prefix)
+      if (next === prefix) return null
+      prefix = next
+    }
+  }
+  return prefix && fs.existsSync(prefix) ? prefix : null
+}
+
+export function resolveWorkspaceRoot(ctx?: WorkspaceToolContext): string {
+  if (ctx?.workspaceRoot?.trim()) {
+    return path.resolve(ctx.workspaceRoot.trim())
+  }
+  try {
+    const settingRoot = getSetting<string | null>('workspaceRoot', null)
+    if (typeof settingRoot === 'string' && settingRoot.trim()) {
+      return path.resolve(settingRoot.trim())
+    }
+  } catch {
+    // DB may not be initialized in unit tests
+  }
+  const codingRoot = readCodingWorkspaceFromDb()
+  if (codingRoot && fs.existsSync(codingRoot)) {
+    return path.resolve(codingRoot)
+  }
+  if (ctx?.projectId) {
+    try {
+      const docs = listRagDocuments(ctx.projectId)
+        .map((d) => d.path)
+        .filter((p) => path.isAbsolute(p) && fs.existsSync(p))
+      const parent = commonParentDir(docs)
+      if (parent) return parent
+    } catch {
+      // Ignore if DB not initialized
+    }
+    return path.join(defaultWorkspaceRoot(), 'projects', sanitizeSegment(ctx.projectId))
+  }
+  return defaultWorkspaceRoot()
+}
+
+function isWithinBase(target: string, base: string): boolean {
+  const resolvedTarget = path.resolve(target)
+  const resolvedBase = path.resolve(base)
+  if (process.platform === 'win32') {
+    const t = resolvedTarget.toLowerCase()
+    const b = resolvedBase.toLowerCase()
+    return t === b || t.startsWith(`${b}${path.sep}`)
+  }
+  return resolvedTarget === resolvedBase || resolvedTarget.startsWith(`${resolvedBase}${path.sep}`)
+}
+
+function hasBlockedSegment(resolved: string): boolean {
+  const parts = resolved.split(path.sep).map((p) => p.toLowerCase())
+  if (parts.some((p) => BLOCKED_SEGMENTS.has(p))) return true
+  const baseName = path.basename(resolved).toLowerCase()
+  if (BLOCKED_FILENAMES.has(baseName)) return true
+  const normalizedSlash = resolved.replace(/\\/g, '/').toLowerCase()
+  if (
+    normalizedSlash.includes('/.git/hooks') ||
+    normalizedSlash.endsWith('/.vscode/tasks.json')
+  ) {
+    return true
+  }
+  if (process.platform === 'win32') {
+    const lower = resolved.toLowerCase()
+    const appData = process.env.APPDATA?.toLowerCase()
+    const localAppData = process.env.LOCALAPPDATA?.toLowerCase()
+    if (
+      lower.startsWith('c:\\windows') ||
+      lower.startsWith('c:\\program files') ||
+      (appData && lower.startsWith(appData)) ||
+      (localAppData &&
+        lower.startsWith(localAppData) &&
+        !lower.startsWith(os.tmpdir().toLowerCase()))
+    ) {
+      return true
+    }
+  } else if (
+    resolved.startsWith('/etc/') ||
+    resolved.startsWith('/usr/') ||
+    resolved.startsWith('/bin/') ||
+    resolved.startsWith('/sbin/') ||
+    resolved.startsWith('/System/')
+  ) {
+    return true
+  }
+  return false
+}
+
+export function safeWorkspacePath(root: string, targetPath: string): string {
+  const trimmed = targetPath.trim()
+  if (!trimmed) throw new Error('Path cannot be empty.')
+  if (trimmed.startsWith('\\\\') || trimmed.startsWith('//')) {
+    throw new Error('UNC and device paths are not allowed.')
+  }
+  if (process.platform === 'win32' && trimmed.indexOf(':', 2) !== -1) {
+    throw new Error('Alternate data streams are not allowed.')
+  }
+
+  const resolvedRoot = path.resolve(root)
+  const resolved = path.isAbsolute(trimmed)
+    ? path.resolve(trimmed)
+    : path.resolve(resolvedRoot, trimmed)
+
+  if (hasBlockedSegment(resolved)) {
+    throw new Error('Access to system, git hook, or credential directories is not allowed.')
+  }
+
+  const allowedBases = [
+    resolvedRoot,
+    defaultWorkspaceRoot(),
+    getSafeAppPath('documents'),
+    getSafeAppPath('desktop'),
+    getSafeAppPath('downloads'),
+    os.tmpdir()
+  ]
+
+  const matchedBase = allowedBases.find((base) => isWithinBase(resolved, base))
+  if (!matchedBase) {
+    throw new Error(`Path "${trimmed}" is outside the workspace and user document folders.`)
+  }
+
+  let ancestor = resolved
+  while (!fs.existsSync(ancestor)) {
+    const parent = path.dirname(ancestor)
+    if (parent === ancestor) break
+    ancestor = parent
+  }
+  if (fs.existsSync(ancestor)) {
+    const realAncestor = fs.realpathSync(ancestor)
+    if (
+      !allowedBases.some(
+        (base) => fs.existsSync(base) && isWithinBase(realAncestor, fs.realpathSync(base))
+      )
+    ) {
+      throw new Error('Path escapes allowed workspace via symlink.')
+    }
+  }
+
+  return resolved
+}
+
+function ensureWorkspaceDir(dirPath: string): void {
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true })
+  }
+}
+
+function formatLineRange(content: string, startLine?: number, endLine?: number): string {
+  const lines = content.split(/\r?\n/)
+  const start = Math.max(1, Math.floor(startLine ?? 1))
+  const end = Math.min(lines.length, Math.floor(endLine ?? start + MAX_READ_LINES - 1))
+  if (start > lines.length) {
+    return `(File has ${lines.length} lines; requested start_line ${start} is past EOF.)`
+  }
+  const slice = lines.slice(start - 1, end)
+  let out = slice.map((line, i) => `${start + i}: ${line}`).join('\n')
+  if (out.length > MAX_READ_BYTES) {
+    out = `${out.slice(0, MAX_READ_BYTES)}\n... (truncated at ${MAX_READ_BYTES} chars)`
+  } else if (end < lines.length) {
+    out += `\n... (showing lines ${start}-${end} of ${lines.length}; pass start_line=${end + 1} for more)`
+  }
+  return out
+}
+
+function walkFiles(dir: string, recursive: boolean, maxEntries: number): string[] {
+  const out: string[] = []
+  const stack: Array<{ current: string; depth: number }> = [{ current: dir, depth: 0 }]
+  while (stack.length > 0 && out.length < maxEntries) {
+    const item = stack.pop()!
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(item.current, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      if (out.length >= maxEntries) break
+      if (entry.isDirectory() && IGNORE_DIRS.has(entry.name)) continue
+      const full = path.join(item.current, entry.name)
+      const rel = path.relative(dir, full).split(path.sep).join('/')
+      if (entry.isDirectory()) {
+        out.push(`${rel}/`)
+        if (recursive && item.depth < 6) {
+          stack.push({ current: full, depth: item.depth + 1 })
+        }
+      } else if (entry.isFile()) {
+        try {
+          const stat = fs.statSync(full)
+          out.push(`${rel} (${stat.size} B)`)
+        } catch {
+          out.push(rel)
+        }
+      }
+    }
+  }
+  return out
+}
+
+function globToRegex(pattern: string): RegExp {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.')
+  return new RegExp(escaped, 'i')
+}
+
+function assertWritePermission(ctx: WorkspaceToolContext, actionLabel: string): string | null {
+  if (ctx.bypassApproval) return null
+  if (getToolPermissionMode() === 'always-ask') {
+    return `Approval required (Always Ask mode) before ${actionLabel}. Ask the user to confirm or switch Tool Permission Mode to Auto or Bypass Permissions in Settings > Tools.`
+  }
+  return null
+}
+
+export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
+  {
+    name: 'get_workspace',
+    description:
+      'Return the active workspace directory path where relative file operations and shell commands run.',
+    parameters: { type: 'object', properties: {} },
+    run: (_args, ctx) => {
+      const root = resolveWorkspaceRoot(ctx)
+      ensureWorkspaceDir(root)
+      return `Active workspace: ${root} (permission mode: ${getToolPermissionMode()})`
+    }
+  },
+  {
+    name: 'read_file',
+    description:
+      'Read the contents of a text or code file from the workspace or user documents, returning numbered lines. Use this to inspect existing files or read back files you created.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative path in workspace or absolute path' },
+        start_line: { type: 'number', description: 'Optional 1-based start line' },
+        end_line: { type: 'number', description: 'Optional 1-based inclusive end line' }
+      },
+      required: ['path']
+    },
+    run: (args, ctx) => {
+      const root = resolveWorkspaceRoot(ctx)
+      const fullPath = safeWorkspacePath(root, String(args.path ?? ''))
+      if (!fs.existsSync(fullPath)) return `Error: File not found: ${fullPath}`
+      const stat = fs.statSync(fullPath)
+      if (stat.isDirectory()) return `Error: "${fullPath}" is a directory. Use list_dir instead.`
+      if (stat.size > 2_000_000) {
+        return `Error: File "${fullPath}" is too large (${stat.size} bytes).`
+      }
+      const raw = fs.readFileSync(fullPath, 'utf8')
+      const startLine = typeof args.start_line === 'number' ? args.start_line : undefined
+      const endLine = typeof args.end_line === 'number' ? args.end_line : undefined
+      return `File: ${fullPath}\n${formatLineRange(raw, startLine, endLine)}`
+    }
+  },
+  {
+    name: 'write_file',
+    description:
+      'Create a new file or overwrite/append to a file on disk inside the workspace or user documents. Automatically creates parent directories. Always use this when the user asks to create or save a file.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative path in workspace or absolute path' },
+        content: { type: 'string', description: 'Full text content to write' },
+        append: {
+          type: 'boolean',
+          description: 'If true, append content to the end of the file instead of overwriting'
+        }
+      },
+      required: ['path', 'content']
+    },
+    run: (args, ctx) => {
+      const denied = assertWritePermission(ctx, 'writing files')
+      if (denied) return denied
+      const root = resolveWorkspaceRoot(ctx)
+      ensureWorkspaceDir(root)
+      const fullPath = safeWorkspacePath(root, String(args.path ?? ''))
+      const content = String(args.content ?? '')
+      const append = args.append === true
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+      if (append) {
+        fs.appendFileSync(fullPath, content, 'utf8')
+      } else {
+        fs.writeFileSync(fullPath, content, 'utf8')
+      }
+      const stat = fs.statSync(fullPath)
+      const lineCount = content.split(/\r?\n/).length
+      return `${append ? 'Appended to' : 'Wrote'} ${fullPath} (${stat.size} bytes, ${lineCount} lines).`
+    }
+  },
+  {
+    name: 'edit_file',
+    description:
+      'Make a targeted search-and-replace edit in an existing file. Fails cleanly if the target snippet is not found or matches more than once.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative path in workspace or absolute path' },
+        target: { type: 'string', description: 'Exact existing text to replace' },
+        replacement: { type: 'string', description: 'Replacement text' }
+      },
+      required: ['path', 'target', 'replacement']
+    },
+    run: (args, ctx) => {
+      const denied = assertWritePermission(ctx, 'editing files')
+      if (denied) return denied
+      const root = resolveWorkspaceRoot(ctx)
+      const fullPath = safeWorkspacePath(root, String(args.path ?? ''))
+      if (!fs.existsSync(fullPath)) return `Error: File not found: ${fullPath}`
+      const target = String(args.target ?? '')
+      const replacement = String(args.replacement ?? '')
+      if (!target) return 'Error: target cannot be empty.'
+      const current = fs.readFileSync(fullPath, 'utf8')
+      const firstIdx = current.indexOf(target)
+      if (firstIdx === -1) {
+        return `Error: Target snippet not found in ${fullPath}. Read the file first to match exact text.`
+      }
+      const secondIdx = current.indexOf(target, firstIdx + target.length)
+      if (secondIdx !== -1) {
+        return `Error: Target snippet appears multiple times in ${fullPath}. Include more surrounding context.`
+      }
+      const updated =
+        current.slice(0, firstIdx) + replacement + current.slice(firstIdx + target.length)
+      fs.writeFileSync(fullPath, updated, 'utf8')
+      return `Edited ${fullPath} successfully.`
+    }
+  },
+  {
+    name: 'list_dir',
+    description:
+      'List files and subdirectories in the workspace or a specified directory. Useful for exploring project structure and verifying created files.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Optional directory path (defaults to the active workspace root)'
+        },
+        recursive: { type: 'boolean', description: 'If true, list subdirectories recursively' }
+      }
+    },
+    run: (args, ctx) => {
+      const root = resolveWorkspaceRoot(ctx)
+      ensureWorkspaceDir(root)
+      const target = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : '.'
+      const fullDir = safeWorkspacePath(root, target)
+      if (!fs.existsSync(fullDir)) return `Error: Directory not found: ${fullDir}`
+      if (!fs.statSync(fullDir).isDirectory()) return `Error: "${fullDir}" is a file, not a directory.`
+      const recursive = args.recursive === true
+      const entries = walkFiles(fullDir, recursive, MAX_DIR_ENTRIES)
+      if (entries.length === 0) return `Directory is empty: ${fullDir}`
+      return `Directory: ${fullDir}\n${entries.join('\n')}`
+    }
+  },
+  {
+    name: 'search_files',
+    description:
+      'Search file names and file contents inside the workspace for a text query or regex pattern.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Text or regex pattern to search for' },
+        path: { type: 'string', description: 'Optional subdirectory to search in' },
+        is_regex: { type: 'boolean', description: 'Treat query as a regular expression' },
+        file_pattern: {
+          type: 'string',
+          description: 'Optional filename filter like *.ts or *.md'
+        }
+      },
+      required: ['query']
+    },
+    run: (args, ctx) => {
+      const root = resolveWorkspaceRoot(ctx)
+      ensureWorkspaceDir(root)
+      const query = String(args.query ?? '').trim()
+      if (!query) return 'Error: query cannot be empty.'
+      const targetDir =
+        typeof args.path === 'string' && args.path.trim()
+          ? safeWorkspacePath(root, args.path.trim())
+          : root
+      if (!fs.existsSync(targetDir)) return `Error: Directory not found: ${targetDir}`
+
+      let regex: RegExp
+      try {
+        regex =
+          args.is_regex === true
+            ? new RegExp(query, 'i')
+            : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      } catch (err) {
+        return `Error: Invalid regex: ${err instanceof Error ? err.message : String(err)}`
+      }
+      const fileFilter =
+        typeof args.file_pattern === 'string' && args.file_pattern.trim()
+          ? globToRegex(args.file_pattern.trim())
+          : null
+
+      const matches: string[] = []
+      const stack: string[] = [targetDir]
+      while (stack.length > 0 && matches.length < MAX_SEARCH_RESULTS) {
+        const current = stack.pop()!
+        let entries: fs.Dirent[]
+        try {
+          entries = fs.readdirSync(current, { withFileTypes: true })
+        } catch {
+          continue
+        }
+        for (const entry of entries) {
+          if (matches.length >= MAX_SEARCH_RESULTS) break
+          if (entry.isDirectory() && IGNORE_DIRS.has(entry.name)) continue
+          const full = path.join(current, entry.name)
+          if (entry.isDirectory()) {
+            stack.push(full)
+            continue
+          }
+          if (!entry.isFile()) continue
+          const rel = path.relative(root, full).split(path.sep).join('/')
+          if (fileFilter && !fileFilter.test(entry.name) && !fileFilter.test(rel)) continue
+          if (regex.test(rel)) {
+            matches.push(`[file] ${rel}`)
+          }
+          try {
+            const stat = fs.statSync(full)
+            if (stat.size > 512_000) continue
+            const content = fs.readFileSync(full, 'utf8')
+            if (content.includes('\0')) continue
+            const lines = content.split(/\r?\n/)
+            for (let i = 0; i < lines.length; i++) {
+              if (regex.test(lines[i]!)) {
+                matches.push(`${rel}:${i + 1}: ${lines[i]!.trim().slice(0, 160)}`)
+                if (matches.length >= MAX_SEARCH_RESULTS) break
+              }
+            }
+          } catch {
+            // Skip unreadable files
+          }
+        }
+      }
+      if (matches.length === 0) return `No matches found for "${query}" in ${targetDir}.`
+      return matches.join('\n')
+    }
+  },
+  {
+    name: 'run_command',
+    description:
+      'Run a shell command (e.g. node, python, npm, git, tests, linters) inside the active workspace directory and return its exit code, stdout, and stderr.',
+    parameters: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'Shell command to execute' },
+        cwd: { type: 'string', description: 'Optional working directory inside workspace' },
+        timeout_ms: {
+          type: 'number',
+          description: 'Timeout in milliseconds (default 30000, max 120000)'
+        }
+      },
+      required: ['command']
+    },
+    run: async (args, ctx) => {
+      const root = resolveWorkspaceRoot(ctx)
+      ensureWorkspaceDir(root)
+      const command = String(args.command ?? '').trim()
+      const security = checkCommandSecurity(command)
+      if (!security.allowed) {
+        return `Error: ${security.reason}`
+      }
+      const cwd =
+        typeof args.cwd === 'string' && args.cwd.trim()
+          ? safeWorkspacePath(root, args.cwd.trim())
+          : root
+      const mode = getToolPermissionMode()
+      if (!ctx.bypassApproval) {
+        if (mode === 'always-ask') {
+          return `Approval required (Always Ask mode) before running command: "${command}". Ask the user to confirm or switch Tool Permission Mode to Auto or Bypass Permissions in Settings > Tools.`
+        }
+        if (mode === 'auto') {
+          const audit = await auditCommandWithLlm(command, cwd)
+          if (!audit.safe) {
+            return `Blocked by Auto security audit: ${audit.reason}`
+          }
+        }
+      }
+      const timeoutMs =
+        typeof args.timeout_ms === 'number' && Number.isFinite(args.timeout_ms)
+          ? Math.max(1_000, Math.min(MAX_CMD_TIMEOUT_MS, Math.round(args.timeout_ms)))
+          : DEFAULT_CMD_TIMEOUT_MS
+      try {
+        const { stdout, stderr } = await execAsync(command, {
+          cwd,
+          timeout: timeoutMs,
+          maxBuffer: 1024 * 1024
+        })
+        const combined = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n')
+        const clipped =
+          combined.length > MAX_CMD_OUTPUT_CHARS
+            ? `...${combined.slice(combined.length - MAX_CMD_OUTPUT_CHARS)}`
+            : combined
+        return `Exit code: 0\n${clipped || '(no output)'}`
+      } catch (error) {
+        const err = error as {
+          code?: number | string
+          stdout?: string | Buffer
+          stderr?: string | Buffer
+          message?: string
+        }
+        const out = String(err.stdout ?? '').trim()
+        const errOut = String(err.stderr ?? err.message ?? '').trim()
+        const combined = [out, errOut].filter(Boolean).join('\n')
+        const clipped =
+          combined.length > MAX_CMD_OUTPUT_CHARS
+            ? `...${combined.slice(combined.length - MAX_CMD_OUTPUT_CHARS)}`
+            : combined
+        return `Exit code: ${typeof err.code === 'number' ? err.code : 1}\n${clipped || '(failed with no output)'}`
+      }
+    }
+  }
+]

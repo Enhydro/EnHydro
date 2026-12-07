@@ -224,7 +224,7 @@ export function parseNote(text: string): ParsedNote {
     // alone on its line names the block above it.
     const lineStart = text.lastIndexOf('\n', at - 1) + 1
     let blockEnd = at
-    let blockStart = lineStart
+    let blockStart: number
     if (text.slice(lineStart, at).trim() === '') {
       // Back over the blank lines between the block and its marker.
       blockEnd = lineStart

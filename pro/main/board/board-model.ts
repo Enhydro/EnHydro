@@ -230,7 +230,22 @@ function pinnedSection(
  * Said last, where a small model attends most. It stays one plain request: small models post back a
  * restated job or a list of rules, and open their reply by repeating a question.
  */
-function turnRequest(agent: BoardAgent, skill: PickedSkill | null, retry: boolean): string {
+function turnRequest(
+  agent: BoardAgent,
+  skill: PickedSkill | null,
+  retry: boolean,
+  hasRecentToolResult: boolean
+): string {
+  if (hasRecentToolResult) {
+    return [
+      'A tool result is already shown above.',
+      'Do not ask for information it already provided or repeat the tool call; briefly report the outcome.',
+      skill ? `Follow the skill "${skill.name}".` : '',
+      retry ? 'Say something that has not been said yet.' : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
   return [
     agent.tools.length > 0 ? `If the goal needs ${agent.tools.join(' or ')}, call it first.` : '',
     'Reply with something new and useful. Be brief.',
@@ -269,10 +284,14 @@ function boardChat(run: BoardRun, context: TurnContext): ChatTurn[] {
   ]
     .filter(Boolean)
     .join('\n\n')
+  const latestUser = posts.findLastIndex((message) => message.authorKind === 'user')
+  const hasRecentToolResult = posts
+    .slice(latestUser + 1)
+    .some((message) => message.authorKind === 'tool')
   return alternating([
     { role: 'user', content: opening },
     ...kept,
-    { role: 'user', content: turnRequest(agent, skill, retry) }
+    { role: 'user', content: turnRequest(agent, skill, retry, hasRecentToolResult) }
   ])
 }
 

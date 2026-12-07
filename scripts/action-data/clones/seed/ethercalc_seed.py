@@ -3,7 +3,7 @@ Writes each room via the REST API (PUT csv + POST formula commands), then saves 
 room to /workspace/clone-farm/snap/ethercalc/<room>.sc for reset.sh.   python3 ethercalc_seed.py"""
 import csv, io, os, random, sys, requests
 sys.path.insert(0, os.path.dirname(__file__))
-from data_common import people, PRODUCTS, REGIONS, FIRST, LAST
+from data_common import people, PRODUCTS
 
 API = 'http://127.0.0.1:7130'
 SNAP = '/workspace/clone-farm/snap/ethercalc'
@@ -85,5 +85,6 @@ for room, rows, formulas in sheets:
         r = requests.post(f'{API}/_/{room}', json={'command': formulas}); r.raise_for_status()
 for room, _, _ in sheets:
     sc = requests.get(f'{API}/_/{room}').text
-    open(f'{SNAP}/{room}.sc', 'w').write(sc)
+    with open(f'{SNAP}/{room}.sc', 'w') as output_file:
+        output_file.write(sc)
 print('sheets', len(sheets), 'rows', sum(len(r) - 1 for _, r, _ in sheets))

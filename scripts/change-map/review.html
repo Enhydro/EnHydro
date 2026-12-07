@@ -1485,12 +1485,7 @@ async function boot() {
   } catch (_) { screens = []; }
   try { change = await (await fetch("change.json")).json(); } catch (_) { change = {}; }
   if (change.title) document.title = change.title;
-  // The phone switch shows only when some screen has an Android shot.
-  if (false) {
-    $("plats").hidden = false;
-    $("plat-ios").setAttribute("aria-pressed", String(platform === "ios"));
-    $("plat-android").setAttribute("aria-pressed", String(platform === "android"));
-  } else platform = "ios";
+  platform = "ios";
   try { const v = localStorage.getItem("goc-review-view-2"); view = v === "before" || v === "after" ? v : "both"; } catch (_) {}
   try { const v = localStorage.getItem("review-sort"); if (["needs", "newest", "journey", "open"].includes(v)) sortBy = v; } catch (_) {}
   try { if (localStorage.getItem("review-platform") === "android") platform = "android"; } catch (_) {}

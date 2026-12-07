@@ -152,7 +152,8 @@ class Oracle(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/health"):
-            return self._json({"status": "ok"})
+            self._json({"status": "ok"})
+            return
         self._json({"data": [{"id": r, "object": "model"} for r in ("planner", "actor", "evaluator")]})
 
     def do_POST(self):

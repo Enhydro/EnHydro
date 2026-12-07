@@ -1690,6 +1690,53 @@ export function setupIPC(): void {
       })
     }
   )
+  ipcMain.handle('llm:list-text-loras', async () => {
+    const { listTextLoras } = await import('./llm/text-loras')
+    return listTextLoras()
+  })
+  ipcMain.handle('llm:import-text-lora', async (_e, filePath?: string) => {
+    const { importTextLoraFile } = await import('./llm/text-loras')
+    let chosen = filePath?.trim()
+    if (!chosen) {
+      const { dialog } = await import('electron')
+      const res = await dialog.showOpenDialog({
+        title: 'Import GGUF Text LoRA Adapter',
+        properties: ['openFile'],
+        filters: [{ name: 'GGUF LoRA Adapter', extensions: ['gguf'] }]
+      })
+      if (res.canceled || !res.filePaths[0]) return null
+      chosen = res.filePaths[0]
+    }
+    return importTextLoraFile(chosen)
+  })
+  ipcMain.handle(
+    'llm:download-text-lora',
+    async (_e, urlOrRepo: string, filename?: string) => {
+      const { downloadTextLoraFromUrl } = await import('./llm/text-loras')
+      return downloadTextLoraFromUrl(urlOrRepo, filename, (progress) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) {
+            win.webContents.send('llm:text-lora-progress', progress)
+          }
+        }
+      })
+    }
+  )
+  ipcMain.handle('llm:delete-text-lora', async (_e, filename: string) => {
+    const { deleteTextLora } = await import('./llm/text-loras')
+    const { llm } = await import('./llm')
+    const removed = deleteTextLora(filename)
+    if (removed) {
+      const current = llm.getSettings().textLoras ?? []
+      const clean = current.filter(
+        (l) => l.path !== filename && !l.path.endsWith(`/${filename}`) && !l.path.endsWith(`\\${filename}`)
+      )
+      if (clean.length !== current.length) {
+        await llm.setSettings({ textLoras: clean })
+      }
+    }
+    return removed
+  })
   ipcMain.handle('vision:remote-server:get', async () => {
     const { getRemoteVisionServerSettings } = await import('./vision/remote-vision-server')
     return getRemoteVisionServerSettings()

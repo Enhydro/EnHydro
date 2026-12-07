@@ -132,11 +132,22 @@ describe('approving a row with nothing waiting behind it', () => {
     expect(sent).toEqual([])
   })
 
-  it('is refused by approve-for-chat when the action engine owns it', () => {
-    const service = startService()
+  it('is refused by approve-for-chat when the action engine owns it, even with a parked gate', async () => {
+    const service = startService(null)
+    let resolved = false
+    const decision = gateHost({ action: action() }).then((value) => {
+      resolved = true
+      return value
+    })
     expect(service.invoke('approvals:approve-for-chat', 1)).toBe(false)
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+    expect(isActionGateParked('act_row')).toBe(true)
     expect(service.row()?.status).toBe('pending')
-    expect(service.writes).toEqual([])
+    expect(service.audited()).toEqual(['proposed'])
+
+    expect(service.invoke('approvals:approve', 1)).toBe(true)
+    await expect(decision).resolves.toEqual({ kind: 'approve' })
   })
 
   it('is still handed to Chat by approve-for-chat for an intent-bridge row', () => {
@@ -148,16 +159,14 @@ describe('approving a row with nothing waiting behind it', () => {
 })
 
 describe('approving a parked action', () => {
-  it.each([
-    ['approvals:approve', 'approved'],
-    ['approvals:approve-for-chat', 'approved_for_chat']
-  ])('%s runs it and records it', async (channel, event) => {
+  it('approvals:approve runs it once and records it', async () => {
     const service = startService(null)
     const decision = gateHost({ action: action() })
-    expect(service.invoke(channel, 1)).toBe(true)
+    expect(service.invoke('approvals:approve', 1)).toBe(true)
     await expect(decision).resolves.toEqual({ kind: 'approve' })
     expect(service.row()?.status).toBe('approved')
-    expect(service.audited()).toEqual(['proposed', event])
+    expect(service.audited()).toEqual(['proposed', 'approved'])
+    expect(service.invoke('approvals:approve', 1)).toBe(false)
   })
 })
 

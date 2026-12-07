@@ -5,9 +5,11 @@ If the pad store is empty (pod restart), re-run the seed script instead."""
 import json, subprocess, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-KEY = open('/workspace/clone-farm/etherpad/APIKEY.txt').read().strip()
+with open('/workspace/clone-farm/etherpad/APIKEY.txt') as input_file:
+    KEY = input_file.read().strip()
 API = 'http://127.0.0.1:7132/api/1.3.0'
-FACTS = json.load(open('/workspace/clone-farm/snap/etherpad/facts.json'))
+with open('/workspace/clone-farm/snap/etherpad/facts.json') as input_file:
+    FACTS = json.load(input_file)
 
 
 def call(fn, **p):

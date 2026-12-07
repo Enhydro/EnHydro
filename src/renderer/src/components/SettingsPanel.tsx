@@ -121,6 +121,7 @@ type LlmSettings = {
   supportsMtp?: boolean
   compatibleDraftModels?: string[]
   compatibleDflashModels?: string[]
+  textLoras?: Array<{ path: string; scale?: number }>
   effectiveCtxSize?: number // reported by the backend (RAM-clamped); read-only
   modelMaxCtx?: number | null // the model's TRAINED window (GGUF); read-only, bounds the picker
   gpuAccelerator?: EngineAccelerator | null // the engine the backend actually spawned; read-only
@@ -172,6 +173,19 @@ const TOOL_GROUPS = [
   {
     label: 'Media',
     matches: (name: string): boolean => name === 'generate_image' || name === 'generate_video'
+  },
+  {
+    label: 'Workspace & Files',
+    matches: (name: string): boolean =>
+      [
+        'get_workspace',
+        'read_file',
+        'write_file',
+        'edit_file',
+        'list_dir',
+        'search_files',
+        'run_command'
+      ].includes(name)
   },
   {
     label: 'Utilities',
@@ -418,6 +432,9 @@ export function SettingsPanel({
   const [transcriptionInfo, setTranscriptionInfo] = useState<TranscriptionInfo | null>(null)
   const [tools, setTools] = useState<ToolSetting[]>([])
   const [toolsEnabled, setToolsEnabled] = useState(true)
+  const [toolPermissionMode, setToolPermissionMode] = useState<'auto' | 'always-ask' | 'bypass'>(
+    'auto'
+  )
   const [toolsAutonomous, setToolsAutonomous] = useState(false)
   const [toolsAutonomousError, setToolsAutonomousError] = useState<string | null>(null)
   const [connectorsEnabled, setConnectorsEnabled] = useState(true)
@@ -441,6 +458,36 @@ export function SettingsPanel({
   }
   const [draftModels, setDraftModels] = useState<DraftModelOption[]>([])
   const [dflashModels, setDflashModels] = useState<DraftModelOption[]>([])
+  const [textLorasList, setTextLorasList] = useState<
+    Array<{ id: string; name: string; filename: string; path: string; sizeBytes: number }>
+  >([])
+  const [loraInput, setLoraInput] = useState('')
+  const [loraBusy, setLoraBusy] = useState(false)
+  const [loraProgress, setLoraProgress] = useState<{
+    filename: string
+    progress: number
+    error?: string
+  } | null>(null)
+  useEffect(() => {
+    const api = window.api as Partial<typeof window.api>
+    void api.listTextLoras?.().then((list) => {
+      if (Array.isArray(list)) setTextLorasList(list)
+    })
+    const off = api.onTextLoraProgress?.((p) => {
+      if (p.done) {
+        setLoraProgress(p.error ? { filename: p.filename, progress: 0, error: p.error } : null)
+        void api.listTextLoras?.().then((list) => {
+          if (Array.isArray(list)) setTextLorasList(list)
+        })
+      } else {
+        setLoraProgress({ filename: p.filename, progress: p.progress })
+      }
+    })
+    return () => {
+      if (typeof off === 'function') off()
+    }
+  }, [])
+
   // Default hidden, like mobile: the numbers are for when you go looking, not a permanent fixture.
   const [showGenerationDetails, setShowGenerationDetails] = useState(false)
   const [chatSuggestions, setChatSuggestions] = useState(true)
@@ -535,6 +582,11 @@ export function SettingsPanel({
         setShowGenerationDetails(settings.showGenerationDetails === true)
         setChatSuggestions(settings.chatSuggestions !== false)
         setToolsEnabled(settings.toolsEnabled !== false)
+        setToolPermissionMode(
+          settings.toolPermissionMode === 'always-ask' || settings.toolPermissionMode === 'bypass'
+            ? settings.toolPermissionMode
+            : 'auto'
+        )
         setToolsAutonomous(isSwitchedOnTime(settings[TOOLS_AUTONOMOUS_SINCE_KEY]))
         setConnectorsEnabled(settings.connectorsEnabled !== false)
         setKnowledgeRetrieval(
@@ -1342,6 +1394,164 @@ export function SettingsPanel({
               </Row>
             </SettingsSection>
 
+            <SettingsSection id="text-loras" title="Text LoRA Adapters (GGUF)">
+              <div className="space-y-3">
+                <p className="text-xs text-neutral-400">
+                  Stack GGUF LoRA adapters over your active local text model (e.g.
+                  AtomicChat/Ternary-Bonsai-2.5-27B-Uncensored-LoRA-GGUF).
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Hugging Face repo or .gguf URL (e.g. AtomicChat/Ternary-Bonsai-2.5-27B-Uncensored-LoRA-GGUF)"
+                    value={loraInput}
+                    onChange={(e) => setLoraInput(e.target.value)}
+                    className="min-w-0 flex-1 rounded-md border border-neutral-800 bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-100 placeholder:text-neutral-500"
+                  />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={loraBusy || !loraInput.trim()}
+                    onClick={async () => {
+                      const api = window.api as Partial<typeof window.api>
+                      setLoraBusy(true)
+                      setLoraProgress(null)
+                      try {
+                        await api.downloadTextLora?.(loraInput.trim())
+                        setLoraInput('')
+                        const list = await api.listTextLoras?.()
+                        if (Array.isArray(list)) setTextLorasList(list)
+                      } catch (err) {
+                        setLoraProgress({
+                          filename: loraInput.trim(),
+                          progress: 0,
+                          error: err instanceof Error ? err.message : String(err)
+                        })
+                      } finally {
+                        setLoraBusy(false)
+                      }
+                    }}
+                  >
+                    {loraBusy ? 'Downloading…' : 'Download'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={loraBusy}
+                    onClick={async () => {
+                      const api = window.api as Partial<typeof window.api>
+                      const imported = await api.importTextLora?.()
+                      if (imported) {
+                        const list = await api.listTextLoras?.()
+                        if (Array.isArray(list)) setTextLorasList(list)
+                      }
+                    }}
+                  >
+                    Import .gguf
+                  </Button>
+                </div>
+
+                {loraProgress ? (
+                  <div className="text-[11px] text-neutral-400">
+                    {loraProgress.error ? (
+                      <span className="text-red-400">{loraProgress.error}</span>
+                    ) : (
+                      <span>
+                        Downloading {loraProgress.filename} ({loraProgress.progress}%)…
+                      </span>
+                    )}
+                  </div>
+                ) : null}
+
+                {textLorasList.length === 0 ? (
+                  <p className="text-xs text-neutral-500">
+                    No GGUF text LoRAs installed yet. Import a local .gguf or download one from Hugging Face.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {textLorasList.map((lora) => {
+                      const activeList = s.textLoras ?? []
+                      const activeEntry = activeList.find(
+                        (a) => a.path === lora.filename || a.path === lora.path
+                      )
+                      const isActive = Boolean(activeEntry)
+                      const scale = activeEntry?.scale ?? 1
+                      return (
+                        <div
+                          key={lora.filename}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-800/80 bg-neutral-950/60 px-3 py-2 text-xs"
+                        >
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={isActive}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...activeList, { path: lora.filename, scale: 1 }]
+                                  : activeList.filter(
+                                      (a) => a.path !== lora.filename && a.path !== lora.path
+                                    )
+                                set({ textLoras: next })
+                              }}
+                              className="accent-emerald-400"
+                            />
+                            <span className="truncate font-mono text-neutral-200">
+                              {lora.filename}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-neutral-500">
+                              {(lora.sizeBytes / 1024 ** 2).toFixed(0)} MB
+                            </span>
+                          </label>
+                          <div className="flex items-center gap-2">
+                            {isActive ? (
+                              <label className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+                                Scale
+                                <input
+                                  type="number"
+                                  min={0.1}
+                                  max={2}
+                                  step={0.05}
+                                  value={scale}
+                                  onChange={(e) => {
+                                    const val = Math.max(0.1, Math.min(2, Number(e.target.value) || 1))
+                                    const next = activeList.map((a) =>
+                                      a.path === lora.filename || a.path === lora.path
+                                        ? { ...a, scale: val }
+                                        : a
+                                    )
+                                    set({ textLoras: next })
+                                  }}
+                                  className="w-16 rounded border border-neutral-800 bg-neutral-900 px-1.5 py-0.5 text-right font-mono text-neutral-200"
+                                />
+                              </label>
+                            ) : null}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={async () => {
+                                const api = window.api as Partial<typeof window.api>
+                                await api.deleteTextLora?.(lora.filename)
+                                const list = await api.listTextLoras?.()
+                                if (Array.isArray(list)) setTextLorasList(list)
+                                const next = activeList.filter(
+                                  (a) => a.path !== lora.filename && a.path !== lora.path
+                                )
+                                if (next.length !== activeList.length) {
+                                  set({ textLoras: next })
+                                }
+                              }}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </SettingsSection>
+
             <div className="mt-2 flex justify-end">
               <IconTip label="Reset to defaults">
                 <Button
@@ -1458,6 +1668,64 @@ export function SettingsPanel({
                 {toolsAutonomousError}
               </p>
             ) : null}
+            <div className="mb-3 rounded-md border border-neutral-800 bg-neutral-900/40 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium text-neutral-100">Tool Permission Mode</div>
+                  <p className="text-xs text-neutral-400">
+                    Controls how file writes, edits, and shell commands are authorized across Chats,
+                    Projects, and Waggle Board.
+                  </p>
+                </div>
+              </div>
+              <div
+                className="grid grid-cols-3 gap-2"
+                role="radiogroup"
+                aria-label="Tool Permission Mode"
+              >
+                {(
+                  [
+                    {
+                      id: 'auto',
+                      label: 'Auto',
+                      hint: 'Audits commands with local LLM'
+                    },
+                    {
+                      id: 'always-ask',
+                      label: 'Always Ask',
+                      hint: 'Requires approval before writes/commands'
+                    },
+                    {
+                      id: 'bypass',
+                      label: 'Bypass Permissions',
+                      hint: 'Runs writes & safe commands directly'
+                    }
+                  ] as const
+                ).map((opt) => {
+                  const selected = toolPermissionMode === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setToolPermissionMode(opt.id)
+                        void window.api.saveSetting('toolPermissionMode', opt.id)
+                      }}
+                      className={`rounded-md border px-2.5 py-2 text-left transition-colors ${
+                        selected
+                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                          : 'border-neutral-800 bg-neutral-950/60 text-neutral-300 hover:border-neutral-700'
+                      }`}
+                    >
+                      <div className="text-xs font-medium">{opt.label}</div>
+                      <div className="mt-0.5 text-[11px] text-neutral-400">{opt.hint}</div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
             <WebSearchSettings />
             {tools.length === 0 ? (
               <p className="text-xs text-neutral-600">No tools.</p>

@@ -134,4 +134,7 @@ resources/bin/**
 your_memories_logo_1768971715945.png
 
 .agent/
+.gemini/
 docs/*HANDOFF*.md
+*HANDOFF*.md
+dist-release*/

@@ -1,0 +1,164 @@
+import { getProKv, setProKv } from './schema'
+import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+
+type ProDbApi = Pick<ProMainApi, 'getDB'>
+
+export const ICS_CALENDAR_URL_KEY = 'crm:ics_calendar_url'
+const ICS_FETCH_TIMEOUT_MS = 15_000
+const MAX_ICS_BYTES = 5 * 1024 * 1024
+
+export interface ParsedIcsEvent {
+  title: string
+  startTs: number
+  endTs: number
+  location: string | null
+  notes: string | null
+}
+
+export function validateIcsUrl(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) throw new Error('Calendar link cannot be empty.')
+  const normalized = trimmed.startsWith('webcal://')
+    ? `https://${trimmed.slice('webcal://'.length)}`
+    : trimmed
+  let parsed: URL
+  try {
+    parsed = new URL(normalized)
+  } catch {
+    throw new Error('Enter a valid https:// or webcal:// calendar link.')
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Only http://, https://, or webcal:// calendar links are supported.')
+  }
+  return parsed.toString()
+}
+
+function unfoldIcsLines(raw: string): string[] {
+  return raw.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/)
+}
+
+function unescapeIcsText(value: string): string {
+  return value
+    .replace(/\\n/gi, '\n')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\')
+    .trim()
+}
+
+function parseIcsTimestamp(raw: string): { ts: number; allDay: boolean } | null {
+  const value = raw.trim()
+  const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(value)
+  if (dateOnly) {
+    const year = Number(dateOnly[1])
+    const month = Number(dateOnly[2]) - 1
+    const day = Number(dateOnly[3])
+    return { ts: new Date(year, month, day, 0, 0, 0, 0).getTime(), allDay: true }
+  }
+  const dateTime = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/i.exec(value)
+  if (!dateTime) return null
+  const year = Number(dateTime[1])
+  const month = Number(dateTime[2]) - 1
+  const day = Number(dateTime[3])
+  const hour = Number(dateTime[4])
+  const minute = Number(dateTime[5])
+  const second = Number(dateTime[6])
+  const isUtc = dateTime[7]!.toUpperCase() === 'Z'
+  const ts = isUtc
+    ? Date.UTC(year, month, day, hour, minute, second)
+    : new Date(year, month, day, hour, minute, second, 0).getTime()
+  return { ts, allDay: false }
+}
+
+export function parseIcsEvents(icsText: string): ParsedIcsEvent[] {
+  const lines = unfoldIcsLines(icsText)
+  const events: ParsedIcsEvent[] = []
+  let current: Record<string, string> | null = null
+
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') {
+      current = {}
+      continue
+    }
+    if (line === 'END:VEVENT') {
+      if (current && current.STATUS?.toUpperCase() !== 'CANCELLED') {
+        const start = current.DTSTART ? parseIcsTimestamp(current.DTSTART) : null
+        if (start) {
+          const end = current.DTEND ? parseIcsTimestamp(current.DTEND) : null
+          const defaultEnd = start.allDay ? start.ts + 86_400_000 : start.ts + 3_600_000
+          const endMs = end && end.ts >= start.ts ? end.ts : defaultEnd
+          const title = current.SUMMARY ? unescapeIcsText(current.SUMMARY) : 'Untitled event'
+          events.push({
+            title,
+            startTs: Math.floor(start.ts / 1000),
+            endTs: Math.floor(endMs / 1000),
+            location: current.LOCATION ? unescapeIcsText(current.LOCATION) : null,
+            notes: current.DESCRIPTION ? unescapeIcsText(current.DESCRIPTION) : null
+          })
+        }
+      }
+      current = null
+      continue
+    }
+    if (!current) continue
+    const sep = line.indexOf(':')
+    if (sep <= 0) continue
+    const propName = line.slice(0, sep).split(';', 1)[0]!.toUpperCase()
+    const propVal = line.slice(sep + 1)
+    if (propName && !(propName in current)) current[propName] = propVal
+  }
+  return events
+}
+
+export function getIcsCalendarUrl(api: ProDbApi): string | null {
+  const saved = getProKv<string>(api as ProMainApi, ICS_CALENDAR_URL_KEY, '')
+  return saved.trim() ? saved.trim() : null
+}
+
+export function setIcsCalendarUrl(api: ProDbApi, rawUrl: string | null): string | null {
+  if (rawUrl === null || !rawUrl.trim()) {
+    setProKv(api as ProMainApi, ICS_CALENDAR_URL_KEY, '')
+    api.getDB().prepare(`DELETE FROM calendar_events WHERE source = 'ics'`).run()
+    return null
+  }
+  const valid = validateIcsUrl(rawUrl)
+  setProKv(api as ProMainApi, ICS_CALENDAR_URL_KEY, valid)
+  return valid
+}
+
+export async function syncIcsCalendar(
+  api: ProDbApi,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ syncedCount: number }> {
+  const url = getIcsCalendarUrl(api)
+  if (!url) return { syncedCount: 0 }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ICS_FETCH_TIMEOUT_MS)
+  let text: string
+  try {
+    const res = await fetchImpl(url, { signal: controller.signal })
+    if (!res.ok) throw new Error(`Calendar fetch failed with HTTP ${res.status}.`)
+    text = await res.text()
+  } finally {
+    clearTimeout(timer)
+  }
+  if (Buffer.byteLength(text, 'utf8') > MAX_ICS_BYTES) {
+    throw new Error('Calendar feed exceeds the 5 MB size limit.')
+  }
+  if (!text.includes('BEGIN:VCALENDAR')) {
+    throw new Error('The link did not return a valid ICS calendar.')
+  }
+  const events = parseIcsEvents(text)
+  const db = api.getDB()
+  db.transaction(() => {
+    db.prepare(`DELETE FROM calendar_events WHERE source = 'ics'`).run()
+    const insert = db.prepare(
+      `INSERT INTO calendar_events (title, start_ts, end_ts, source, location, notes)
+       VALUES (?, ?, ?, 'ics', ?, ?)`
+    )
+    for (const event of events) {
+      insert.run(event.title, event.startTs, event.endTs, event.location, event.notes)
+    }
+  })()
+  return { syncedCount: events.length }
+}

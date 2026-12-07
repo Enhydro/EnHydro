@@ -51,18 +51,39 @@ const clip = (text: string, limit: number): string =>
 
 const calculatorArgs = (expression: string): { expression: string } => ({ expression })
 
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item ?? null)).join(',')}]`
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entryValue]) => entryValue !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalJson(entryValue)}`).join(',')}}`
+  }
+  if (value === undefined || typeof value === 'function' || typeof value === 'symbol') {
+    return 'null'
+  }
+  return JSON.stringify(value)
+}
+
 /** A call as the board shows it. Cut-short arguments carry a mark of the whole of them. */
 function shownToolCall(title: string, args: Record<string, unknown>): string {
-  const whole = JSON.stringify(args)
+  const whole = canonicalJson(args)
   if (whole.length <= MAX_SHOWN_ARGS_CHARS) return `${title} ${whole}`
   const mark = createHash('sha256').update(whole).digest('hex').slice(0, 8)
   return `${title} ${clip(whole, MAX_SHOWN_ARGS_CHARS)} [${mark}]`
 }
 
 /** Notes a change as put forward, unless it already was since the user last wrote. */
-function claimChange(turn: ToolTurn, shownCall: string): boolean {
+function claimChange(
+  turn: ToolTurn,
+  toolName: string,
+  args: Record<string, unknown>,
+  shownCall: string
+): boolean {
   const latestUser = turn.history.findLastIndex((message) => message.authorKind === 'user')
-  const key = `${turn.history[latestUser]?.id ?? ''}\n${shownCall}`
+  const key = `${turn.history[latestUser]?.id ?? ''}\n${toolName}\n${canonicalJson(args)}`
   const onBoard = turn.history
     .slice(latestUser + 1)
     .some((post) => post.authorKind === 'tool' && post.text.split('\n', 1)[0] === shownCall)
@@ -195,7 +216,7 @@ export async function runToolTurn(turn: ToolTurn): Promise<AgentReply> {
         continue
       }
       const shownCall = shownToolCall(tool.title, args)
-      if (tool.needsApproval && !claimChange(turn, shownCall)) {
+      if (tool.needsApproval && !claimChange(turn, tool.name, args, shownCall)) {
         answer(ALREADY_MADE)
         continue
       }

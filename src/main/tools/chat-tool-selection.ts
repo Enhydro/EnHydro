@@ -131,11 +131,26 @@ export async function selectChatToolSchemas(
     : options.allMemory
       ? 'search_memory'
       : null
+  const workspaceIntent =
+    /\b(?:file|files|folder|directory|code|script|create|write|edit|read|save|run|command|test|build|project|workspace)\b/i.test(
+      query
+    )
+  const workspaceToolSet = new Set([
+    'read_file',
+    'write_file',
+    'edit_file',
+    'list_dir',
+    'search_files',
+    'run_command',
+    'get_workspace'
+  ])
   const explicitlyNamedTools = rawTools.filter((schema) => {
     const name = (schema as { function?: { name?: unknown } }).function?.name
     return (
       typeof name === 'string' &&
-      (name === scopeToolName || query.toLowerCase().includes(name.toLowerCase()))
+      (name === scopeToolName ||
+        (workspaceIntent && workspaceToolSet.has(name)) ||
+        query.toLowerCase().includes(name.toLowerCase()))
     )
   })
   if (explicitlyNamedTools.length) {

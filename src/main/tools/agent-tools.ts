@@ -52,9 +52,17 @@ export interface AgentTools {
 
 /** Built-in tools an agent may be given. Screen reading and image generation are left out. */
 const BUILTINS: Readonly<Record<string, { title: string; leavesDevice: boolean }>> = {
+  get_workspace: { title: 'Active workspace', leavesDevice: false },
+  read_file: { title: 'Read file', leavesDevice: false },
+  write_file: { title: 'Write file', leavesDevice: false },
+  edit_file: { title: 'Edit file', leavesDevice: false },
+  list_dir: { title: 'List directory', leavesDevice: false },
+  search_files: { title: 'Search files', leavesDevice: false },
+  run_command: { title: 'Run command', leavesDevice: false },
   calculator: { title: 'Calculator', leavesDevice: false },
   get_datetime: { title: 'Date and time', leavesDevice: false },
   search_memory: { title: 'Memory search', leavesDevice: false },
+  search_knowledge_base: { title: 'Project knowledge search', leavesDevice: false },
   web_search: { title: 'Web search', leavesDevice: true },
   read_url: { title: 'Read a web page', leavesDevice: true }
 }
@@ -84,7 +92,10 @@ export interface AgentToolsBoundary {
 }
 
 const production: AgentToolsBoundary = {
-  builtinSchemas: async () => (await enabledToolSchemas([])).map((entry) => entry.schema),
+  builtinSchemas: async () =>
+    (await enabledToolSchemas([], { projectActive: true, allMemory: true })).map(
+      (entry) => entry.schema
+    ),
   runBuiltin: (name, args, projectId) =>
     runTool(name, args, { projectId: projectId ?? undefined }, [], Object.keys(BUILTINS)),
   connectors: listConnectors,

@@ -243,11 +243,9 @@ async function verifyDmgArtifactWithTrust(dmgPath, referenceBundle, releaseTeamI
   const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-dmg-integrity-'))
   const mountPoint = path.join(workRoot, 'mount')
   fs.mkdirSync(mountPoint)
-  let attachAttempted = false
   let operationError
 
   try {
-    attachAttempted = true
     await execFileAsync('/usr/bin/hdiutil', [
       'attach',
       dmgPath,
@@ -272,12 +270,10 @@ async function verifyDmgArtifactWithTrust(dmgPath, referenceBundle, releaseTeamI
   }
 
   let cleanupError
-  if (attachAttempted) {
-    try {
-      await execFileAsync('/usr/bin/hdiutil', ['detach', mountPoint, '-force'])
-    } catch (error) {
-      cleanupError = error
-    }
+  try {
+    await execFileAsync('/usr/bin/hdiutil', ['detach', mountPoint, '-force'])
+  } catch (error) {
+    cleanupError = error
   }
   if (!cleanupError) {
     fs.rmSync(workRoot, { recursive: true, force: true })

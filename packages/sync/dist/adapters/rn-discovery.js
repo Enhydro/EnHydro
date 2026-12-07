@@ -113,8 +113,6 @@ var RnDiscovery = class {
     this.zeroconf = zeroconf;
     this.options = options;
   }
-  zeroconf;
-  options;
   foundCb;
   lostCb;
   publishedName;

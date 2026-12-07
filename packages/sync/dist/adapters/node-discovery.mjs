@@ -103,14 +103,8 @@ var NodeDiscovery = class {
       }
     };
     this.browser.on("up", (service) => sighting(service));
-    this.browser.on(
-      "srv-update",
-      (service, previous) => sighting(service, previous)
-    );
-    this.browser.on(
-      "txt-update",
-      (service, previous) => sighting(service, previous)
-    );
+    this.browser.on("srv-update", (service, previous) => sighting(service, previous));
+    this.browser.on("txt-update", (service, previous) => sighting(service, previous));
     this.browser.on("down", (service) => {
       if (generation !== this.browserGeneration) return;
       const txt = service.txt ?? {};

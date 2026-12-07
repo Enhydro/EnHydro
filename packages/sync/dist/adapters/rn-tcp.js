@@ -45,8 +45,6 @@ var RnTcpTransport = class {
     this.tcp = tcp;
     this.codec = codec;
   }
-  tcp;
-  codec;
   server;
   listenerHealth = { state: "idle" };
   onConnection;

@@ -230,7 +230,11 @@ declare const actionMachine: xstate.StateMachine<ActionMachineContext, {
     type: "VERIFY_OK";
 } | {
     type: "VERIFY_FAIL";
-}, {}, never, {
+}, Record<string, xstate.AnyActorRef>, {
+    src: string;
+    logic: xstate.AnyActorLogic;
+    id: string | undefined;
+}, {
     type: "countAttempt";
     params: xstate.NonReducibleUnknown;
 }, {
@@ -239,21 +243,38 @@ declare const actionMachine: xstate.StateMachine<ActionMachineContext, {
 } | {
     type: "canRetry";
     params: unknown;
-}, never, "proposed" | "rejected" | "scheduled" | "resolving" | "awaiting_approval" | "ready" | "executing" | "verifying" | "done" | "needs_help", string, ActionMachineInput, xstate.NonReducibleUnknown, xstate.EventObject, xstate.MetaObject, {
-    id: "action";
-    states: {
-        readonly proposed: {};
-        readonly scheduled: {};
-        readonly resolving: {};
-        readonly awaiting_approval: {};
-        readonly ready: {};
-        readonly executing: {};
-        readonly verifying: {};
-        readonly done: {};
-        readonly rejected: {};
-        readonly needs_help: {};
-    };
-}>;
+}, string, "proposed" | "rejected" | "scheduled" | "resolving" | "awaiting_approval" | "ready" | "executing" | "verifying" | "done" | "needs_help", string, ActionMachineInput, xstate.NonReducibleUnknown, xstate.ResolveTypegenMeta<xstate.TypegenDisabled, {
+    type: "REJECT";
+} | {
+    type: "SCHEDULE";
+} | {
+    type: "RESOLVE";
+} | {
+    type: "RESOLVED";
+} | {
+    type: "APPROVE";
+} | {
+    type: "EXECUTE";
+} | {
+    type: "EXECUTED";
+} | {
+    type: "VERIFY_OK";
+} | {
+    type: "VERIFY_FAIL";
+}, {
+    src: string;
+    logic: xstate.AnyActorLogic;
+    id: string | undefined;
+}, {
+    type: "countAttempt";
+    params: xstate.NonReducibleUnknown;
+}, {
+    type: "needsGate";
+    params: unknown;
+} | {
+    type: "canRetry";
+    params: unknown;
+}, string, string>>;
 type ActionMachineSnapshot = SnapshotFrom<typeof actionMachine>;
 /**
  * Start (or resume) an action actor. Pass the persisted snapshot to resume

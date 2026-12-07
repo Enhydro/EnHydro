@@ -62,8 +62,16 @@ type FetchLike = (
   json: () => Promise<unknown>
 }>
 
-const defaultFetch: FetchLike = (url, init) =>
-  fetch(url, init) as unknown as ReturnType<FetchLike>
+const defaultFetch: FetchLike = (url, init) => {
+  const parsed = new URL(url)
+  if (
+    parsed.protocol !== 'https:' ||
+    (parsed.hostname !== 'huggingface.co' && !parsed.hostname.endsWith('.huggingface.co'))
+  ) {
+    throw new Error(`Disallowed Hugging Face URL: ${parsed.origin}`)
+  }
+  return fetch(parsed.toString(), init) as unknown as ReturnType<FetchLike>
+}
 
 export interface HFSearchResult {
   id: string

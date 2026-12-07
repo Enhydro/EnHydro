@@ -804,12 +804,11 @@ export const CHAT_PREVIEW_MAX_CHARS = 140;
 export function chatPreviewPlainText(content: string): string {
   // Decode before stripping tags. Synced image messages can carry escaped HTML; decoding
   // after the tag pass would expose a literal `<img ...>` in the conversation list.
-  const decoded = content
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'");
+  const decoded = content.replace(
+    /&(amp|lt|gt|quot|#39);/gi,
+    (match, key: string) =>
+      ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[key.toLowerCase()] ?? match,
+  );
   const hasHtmlImage = /<img\b/i.test(decoded);
   let text = decoded
     // A reply that is a whole page keeps its words, not its CSS and code: "Liquid Chrome Orb

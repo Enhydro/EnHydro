@@ -184,7 +184,6 @@ var DurableQueue = class {
     this.visibilityMs = options.visibilityMs ?? 3e4;
     this.now = options.now ?? Date.now;
   }
-  db;
   visibilityMs;
   now;
   /** Idempotent; hosts call it once at startup. */
@@ -449,7 +448,6 @@ var UseEngine = class {
       now: this.now
     });
   }
-  host;
   queue;
   now;
   newId;
@@ -553,8 +551,15 @@ var UseEngine = class {
     const rail = record.rail ?? handler.rail;
     let lastExecOk;
     const checkpoint = async () => {
-      record = { ...record, state: actor.getSnapshot().value, updatedAt: this.now() };
-      await this.queue.update(message.id, JSON.stringify({ record, snapshot: actor.getPersistedSnapshot() }));
+      record = {
+        ...record,
+        state: actor.getSnapshot().value,
+        updatedAt: this.now()
+      };
+      await this.queue.update(
+        message.id,
+        JSON.stringify({ record, snapshot: actor.getPersistedSnapshot() })
+      );
     };
     const finish = async (outcome) => {
       record = { ...record, state: outcome, updatedAt: this.now() };
@@ -603,7 +608,10 @@ var UseEngine = class {
         }
         record = {
           ...record,
-          attemptLog: [...record.attemptLog, { rail, at: this.now(), outcome: "started" }]
+          attemptLog: [
+            ...record.attemptLog,
+            { rail, at: this.now(), outcome: "started" }
+          ]
         };
         await checkpoint();
         const attemptTimeoutMs = handler.attemptTimeoutMs ?? this.attemptTimeoutMs;
@@ -624,7 +632,10 @@ var UseEngine = class {
             attempt.kind === "error" ? String(attempt.error) : `no result within ${attemptTimeoutMs}ms`
           );
         }
-        record = { ...record, attempts: record.attemptLog.filter((e) => e.outcome !== "started").length };
+        record = {
+          ...record,
+          attempts: record.attemptLog.filter((e) => e.outcome !== "started").length
+        };
         send("EXECUTED");
         await checkpoint();
       } else if (state === "verifying") {
@@ -709,7 +720,9 @@ var WRAPPER = /^\s*- generic(?: \[active\])? \[ref=[^\]]+\]:?\s*$/;
 var LINK_URL = /^\s*- \/url:/;
 var ACTIONABLE = /^\s*- '?(textbox|searchbox|combobox|checkbox|radio|button|link|option|tab|menuitem|switch|slider|spinbutton|row|cell|listitem|img)\b.*\[ref=/;
 function compactSnapshot(snapshot) {
-  return labelRepeats(snapshot.split("\n").filter((line) => !WRAPPER.test(line) && !LINK_URL.test(line))).join("\n");
+  return labelRepeats(
+    snapshot.split("\n").filter((line) => !WRAPPER.test(line) && !LINK_URL.test(line))
+  ).join("\n");
 }
 var REPEAT_ROLE = /^(\s*)- (link|button) "([^"]+)"/;
 var HOLDER = /^(\s*)- (row|listitem|article|group|region) "([^"]+)"/;
@@ -717,7 +730,8 @@ function labelRepeats(lines) {
   const count = /* @__PURE__ */ new Map();
   for (const line of lines) {
     const m = REPEAT_ROLE.exec(line);
-    if (m && line.includes("[ref=")) count.set(`${m[2]}|${m[3]}`, (count.get(`${m[2]}|${m[3]}`) ?? 0) + 1);
+    if (m && line.includes("[ref="))
+      count.set(`${m[2]}|${m[3]}`, (count.get(`${m[2]}|${m[3]}`) ?? 0) + 1);
   }
   return lines.map((line, i) => {
     const m = REPEAT_ROLE.exec(line);
@@ -739,7 +753,10 @@ function labelRepeats(lines) {
       }
       if (other) return line;
       const own = (m[3] ?? "").toLowerCase();
-      const context = (h[3] ?? "").replace(new RegExp(`\\s*\\b${own.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b\\s*`, "i"), " ").replace(/\s+/g, " ").trim().slice(0, 70);
+      const context = (h[3] ?? "").replace(
+        new RegExp(`\\s*\\b${own.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b\\s*`, "i"),
+        " "
+      ).replace(/\s+/g, " ").trim().slice(0, 70);
       return context ? line.replace(`"${m[3]}"`, `"${m[3]} \xB7 ${context}"`) : line;
     }
     return line;
@@ -785,12 +802,20 @@ function parseCheck(check) {
   if (!check) return null;
   let m = check.match(/^(textbox|combobox|searchbox|spinbutton) "(.+?)"(?: in (.+?))? = (.+)$/);
   if (m) {
-    return { kind: "field", role: m[1] ?? "", name: m[2] ?? "", section: m[3] ?? null, value: m[4] ?? "" };
+    return {
+      kind: "field",
+      role: m[1] ?? "",
+      name: m[2] ?? "",
+      section: m[3] ?? null,
+      value: m[4] ?? ""
+    };
   }
   m = check.match(/^checkbox "(.+?)"(?: in (.+?))? (checked|not checked)$/);
-  if (m) return { kind: "checked", name: m[1] ?? "", section: m[2] ?? null, checked: m[3] === "checked" };
+  if (m)
+    return { kind: "checked", name: m[1] ?? "", section: m[2] ?? null, checked: m[3] === "checked" };
   m = check.match(/^(?:textbox "(.+?)"(?: in (.+?))? is empty)$/);
-  if (m) return { kind: "field", role: "textbox", name: m[1] ?? "", section: m[2] ?? null, value: "" };
+  if (m)
+    return { kind: "field", role: "textbox", name: m[1] ?? "", section: m[2] ?? null, value: "" };
   m = check.match(/^text "(.+)"$/);
   if (m) return { kind: "text", text: m[1] ?? "" };
   m = check.match(/^url contains (.+)$/);
@@ -839,8 +864,21 @@ function fieldValue(line) {
 function groundCheck(check, snapshot) {
   if (!check || parseCheck(check)) return null;
   const text = check.toLowerCase();
-  const NUMBER_WORDS2 = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-  const has = (word) => /^\d$/.test(word) && new RegExp(`\\b${NUMBER_WORDS2[Number(word)]}\\b`).test(text) || (word.length >= 2 || /^\d$/.test(word)) && new RegExp(`(^|[^a-z0-9])${word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(text);
+  const NUMBER_WORDS2 = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine"
+  ];
+  const has = (word) => /^\d$/.test(word) && new RegExp(`\\b${NUMBER_WORDS2[Number(word)]}\\b`).test(text) || (word.length >= 2 || /^\d$/.test(word)) && new RegExp(
+    `(^|[^a-z0-9])${word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`
+  ).test(text);
   const lines = parsedLines(snapshot);
   const facts = [];
   {
@@ -851,7 +889,8 @@ function groundCheck(check, snapshot) {
         const m = /^([A-Z][A-Za-z ]{1,30}):\s*([^"]{1,40}?)\s*$/.exec(part.trim());
         if (!m?.[1] || !m[2]) continue;
         const labelWords = (m[1].match(/[A-Za-z]{3,}/g) ?? []).map(stem);
-        if (labelWords.length && labelWords.every((w) => words.has(w)) && has(m[2])) facts.push(`text "${m[1]}: ${m[2]}"`);
+        if (labelWords.length && labelWords.every((w) => words.has(w)) && has(m[2]))
+          facts.push(`text "${m[1]}: ${m[2]}"`);
       }
     }
   }
@@ -952,7 +991,8 @@ function obviousAction(step, snapshot) {
   return null;
 }
 function mailSiteLink(step, snapshot, url = "") {
-  if (!step || !(/@/.test(step.title) && /^(send|email|e-mail|mail|tell|notify|forward|reply|respond)\b/i.test(step.title) || /^(email|e-mail|mail)\s+[A-Z]/i.test(step.title) || /^(tell|notify|let)\s+[A-Z]/.test(step.title.replace(/^./, (c) => c.toLowerCase())) || /^(?:reply|respond|write back)\s+to\s+[A-Z]/i.test(step.title))) return null;
+  if (!step || !(/@/.test(step.title) && /^(send|email|e-mail|mail|tell|notify|forward|reply|respond)\b/i.test(step.title) || /^(email|e-mail|mail)\s+[A-Z]/i.test(step.title) || /^(tell|notify|let)\s+[A-Z]/.test(step.title.replace(/^./, (c) => c.toLowerCase())) || /^(?:reply|respond|write back)\s+to\s+[A-Z]/i.test(step.title)))
+    return null;
   const lines = snapshot.split("\n");
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l));
   if (bar < 0) return null;
@@ -1026,7 +1066,8 @@ function subjectMessageLink(words, snapshot) {
     const row = /^(\s*)- row\b/.exec(lines[i]);
     if (!row) continue;
     const block = [lines[i]];
-    for (let j = i + 1; j < lines.length && indent(lines[j]) > row[1].length; j += 1) block.push(lines[j]);
+    for (let j = i + 1; j < lines.length && indent(lines[j]) > row[1].length; j += 1)
+      block.push(lines[j]);
     const text = block.join(" ").toLowerCase();
     const ref = block.map((l) => /- link "[^"]*"[^\n]*\[ref=([\w-]+)\]/.exec(l)?.[1]).find(Boolean);
     if (!ref) continue;
@@ -1062,9 +1103,11 @@ function composeFill(title, snapshot) {
     const inner = all.slice(at + 1).filter((_, i, rest) => rest.slice(0, i + 1).every((l) => l.indent > to[0].indent)).filter((l) => l.ref && /^(textbox|combobox)$/.test(l.role ?? "") && !l.name);
     return `type(${(inner.at(-1) ?? to[0]).ref},${q(address)})`;
   }
-  if (!boxValue(subject[0])) return `type(${subject[0].ref},${q((found.split(";")[0] || core).slice(0, 80))})`;
+  if (!boxValue(subject[0]))
+    return `type(${subject[0].ref},${q((found.split(";")[0] || core).slice(0, 80))})`;
   const body = box(/\b(body|message)\b/i).filter((l) => l !== subject[0] && l.role === "textbox");
-  if (body.length === 1 && !boxValue(body[0])) return `type(${body[0].ref},${q(found ? `${found}
+  if (body.length === 1 && !boxValue(body[0]))
+    return `type(${body[0].ref},${q(found ? `${found}
 
 ${core}` : core)})`;
   const send = lines.filter((l) => l.role === "button" && /^send$/i.test(plainName(l.name)));
@@ -1072,10 +1115,14 @@ ${core}` : core)})`;
 }
 function composeControl(snapshot) {
   const lines = parsedLines(snapshot);
-  const writing = lines.some((l) => /^(textbox|combobox)$/.test(l.role ?? "") && /^(to|subject)\b/i.test(l.name ?? ""));
+  const writing = lines.some(
+    (l) => /^(textbox|combobox)$/.test(l.role ?? "") && /^(to|subject)\b/i.test(l.name ?? "")
+  );
   if (writing) return null;
   for (const name of [/^compose mail to\b/i, /^compose$/i]) {
-    const hits = lines.filter((l) => l.ref && /^(link|button|menuitem)$/.test(l.role ?? "") && name.test(plainName(l.name)));
+    const hits = lines.filter(
+      (l) => l.ref && /^(link|button|menuitem)$/.test(l.role ?? "") && name.test(plainName(l.name))
+    );
     if (hits.length === 1) return `click(${hits[0].ref})`;
   }
   return null;
@@ -1114,7 +1161,15 @@ function plannerRequest({ goal, snapshot, done, reason }) {
 function plannerResponse(plan, firstNumber = 1) {
   return plan.map((step, index) => `${firstNumber + index} ${step.title} | check: ${step.check}`).join("\n");
 }
-function actorRequest({ goal, plan, current, past, snapshot, ax, history }) {
+function actorRequest({
+  goal,
+  plan,
+  current,
+  past,
+  snapshot,
+  ax,
+  history
+}) {
   return [
     `GOAL: ${goal}`,
     "PLAN:",
@@ -1189,7 +1244,9 @@ function answerRequest({ goal, snapshot }) {
 }
 function stateLines(snapshot) {
   return new Set(
-    snapshot.split("\n").map((line) => line.replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, "").replace(/\d/g, "#").trim()).filter(Boolean)
+    snapshot.split("\n").map(
+      (line) => line.replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, "").replace(/\d/g, "#").trim()
+    ).filter(Boolean)
   );
 }
 var OVERLAY_LINE = /^-? ?'?(dialog|alertdialog|alert|status|menu|menubar|listbox|tooltip)\b/;
@@ -1202,7 +1259,8 @@ function pageChanged(before, after) {
 }
 function pageStateKey(snapshot, url = "", scrollY = 0) {
   let hash = 0;
-  for (const char of [...stateLines(snapshot)].sort().join("\n")) hash = hash * 31 + char.charCodeAt(0) | 0;
+  for (const char of [...stateLines(snapshot)].sort().join("\n"))
+    hash = hash * 31 + char.charCodeAt(0) | 0;
   return `${url}#${Math.round(scrollY / 200)}#${hash}`;
 }
 var ASKS = /\b(tell me|what|which|who|how (many|much)|find|name|list|price|when|where|report)\b/i;
@@ -1214,7 +1272,9 @@ function answerNotBacked(goal, answer, snapshot) {
   if (text.length < 2) return "empty answer";
   if (SELF_REPORT.test(text)) return "describes an action, not an answer";
   const raw = String(snapshot).replace(/(\d),(?=\d)/g, "$1");
-  const missing = (text.replace(/(\d),(?=\d)/g, "$1").match(/\d+(\.\d+)?/g) ?? []).filter((n) => !raw.includes(n));
+  const missing = (text.replace(/(\d),(?=\d)/g, "$1").match(/\d+(\.\d+)?/g) ?? []).filter(
+    (n) => !raw.includes(n)
+  );
   if (missing.length) return `numbers not on the page: ${missing.slice(0, 3).join(", ")}`;
   const page = answerWords(snapshot);
   const words = answerWords(text).split(" ").filter((word) => word.length > 2);
@@ -1230,28 +1290,41 @@ function splitAtImage(request) {
 }
 function mailPerson(title) {
   if (/@/.test(title)) return null;
-  const rest = /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+(.*)$/i.exec(title.trim())?.[1] ?? "";
+  const rest = /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+(.*)$/i.exec(
+    title.trim()
+  )?.[1] ?? "";
   return /^([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\b/.exec(rest)?.[1] ?? null;
 }
 function messageFrom(title) {
   const t = title.trim();
   if (!/^(?:open|read|find|check|view|look at)\b/i.test(t)) return null;
   const name = "([A-Z][a-z]+(?:\\s[A-Z][a-z]+)?)";
-  const own = new RegExp(`\\b${name}'s\\s+(?:latest\\s+|last\\s+|new\\s+)?(?:e-?mail|message|mail|reply|quote)\\b`).exec(t)?.[1];
+  const own = new RegExp(
+    `\\b${name}'s\\s+(?:latest\\s+|last\\s+|new\\s+)?(?:e-?mail|message|mail|reply|quote)\\b`
+  ).exec(t)?.[1];
   const from = new RegExp(`\\b(?:e-?mail|message|mail|reply)\\s+from\\s+${name}`).exec(t)?.[1];
   return own ?? from ?? null;
 }
 function addressFor(name, text) {
   const first = name.split(/\s+/)[0];
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const link = new RegExp(`- link "${esc(first)}[^"]*"[^\\n]*\\n\\s*- /url: mailto:([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)`).exec(text)?.[1];
+  const link = new RegExp(
+    `- link "${esc(first)}[^"]*"[^\\n]*\\n\\s*- /url: mailto:([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)`
+  ).exec(text)?.[1];
   if (link) return link;
-  const angle = new RegExp(`\\b${esc(first)}[^<\\n]{0,30}<([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)>`).exec(text)?.[1];
+  const angle = new RegExp(
+    `\\b${esc(first)}[^<\\n]{0,30}<([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)>`
+  ).exec(text)?.[1];
   if (angle) return angle;
-  return new RegExp(`\\b(${esc(first.toLowerCase())}(?:[._-][a-z]+)?@[\\w-]+(?:\\.[\\w-]+)+)`).exec(text)?.[1] ?? null;
+  return new RegExp(`\\b(${esc(first.toLowerCase())}(?:[._-][a-z]+)?@[\\w-]+(?:\\.[\\w-]+)+)`).exec(
+    text
+  )?.[1] ?? null;
 }
 function unquoteLines(snapshot) {
-  return snapshot.replace(/^(\s*- )'(.*)'(:?)\s*$/gm, (_m, lead, body, colon) => `${lead}${body.replace(/''/g, "'")}${colon}`);
+  return snapshot.replace(
+    /^(\s*- )'(.*)'(:?)\s*$/gm,
+    (_m, lead, body, colon) => `${lead}${body.replace(/''/g, "'")}${colon}`
+  );
 }
 function personMessageLink(name, snapshot) {
   const lines = unquoteLines(snapshot).split("\n");
@@ -1261,7 +1334,8 @@ function personMessageLink(name, snapshot) {
     const row = /^(\s*)- row\b(?: "([^"]*)")?/.exec(lines[i]);
     if (!row) continue;
     const block = [];
-    for (let j = i + 1; j < lines.length && indent(lines[j]) > row[1].length; j += 1) block.push(lines[j]);
+    for (let j = i + 1; j < lines.length && indent(lines[j]) > row[1].length; j += 1)
+      block.push(lines[j]);
     const first_ = row[2] ?? /- (?:cell|text|generic)\b(?: "([^"]*)"|[^:]*:\s*(.+))/.exec(block.join("\n"))?.slice(1).find(Boolean) ?? "";
     if (!first_.toLowerCase().startsWith(first)) continue;
     const ref = block.map((l) => /- link "[^"]*"[^\n]*\[ref=([\w-]+)\]/.exec(l)?.[1]).find(Boolean);
@@ -1279,8 +1353,12 @@ function partThing(part) {
   if (/^\s*(?:add|create|new|write|compose|post|draft)\b/i.test(clause)) return null;
   const m = /\bthe\s+([a-z][a-z' -]*)/i.exec(clause);
   if (!m) return null;
-  const words = (m[1].split(/\s+(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? "").match(/[a-z]{3,}/gi) ?? [];
-  const stems = [...new Set(words.map(recordWord))].filter((w) => w.length >= 3 && w !== "the" && !RECORD_VERBS.has(w));
+  const words = (m[1].split(/\s+(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? "").match(
+    /[a-z]{3,}/gi
+  ) ?? [];
+  const stems = [...new Set(words.map(recordWord))].filter(
+    (w) => w.length >= 3 && w !== "the" && !RECORD_VERBS.has(w)
+  );
   return stems.length ? stems : null;
 }
 function thingScore(stems, text) {
@@ -1340,7 +1418,10 @@ function saveAfter(ref, snapshot) {
   return null;
 }
 function askedUnset(part, snapshot) {
-  const own = (part.split(/ \(done when:|\. Part of: /)[0] ?? part).replace(/\bthe\s+[a-z][a-z' -]*?(?=\s+(?:urgent|and|to|as|with|for|from|on|in|by|so|then)\b|$)/i, " ");
+  const own = (part.split(/ \(done when:|\. Part of: /)[0] ?? part).replace(
+    /\bthe\s+[a-z][a-z' -]*?(?=\s+(?:urgent|and|to|as|with|for|from|on|in|by|so|then)\b|$)/i,
+    " "
+  );
   const asked = new Set((own.match(/[a-z]{3,}/gi) ?? []).map(recordWord));
   const lines = snapshot.split("\n");
   if (/\b(?:mine|me|myself)\b/i.test(own)) {
@@ -1358,12 +1439,17 @@ function askedUnset(part, snapshot) {
       const o = /- option "([^"]*)"(.*)$/.exec(lines[j] ?? "");
       if (o) options.push({ name: o[1], selected: /\[selected\]/.test(o[2] ?? "") });
     }
-    let wanted = options.filter((o) => (o.name.split(/\s+/).length === 1 || /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(o.name)) && asked.has(recordWord(o.name.split(/\s+/)[0])));
+    let wanted = options.filter(
+      (o) => (o.name.split(/\s+/).length === 1 || /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(o.name)) && asked.has(recordWord(o.name.split(/\s+/)[0]))
+    );
     if (!wanted.length && /\b(?:answer|reply|respond)\b/i.test(own) && options.some((o) => o.selected && /^(?:open|new|unanswered|unread|to do)$/i.test(o.name))) {
-      const waiting = options.filter((o) => /^(?:pending|waiting(?: on [a-z]+)?|awaiting(?: [a-z]+)?|replied|answered)$/i.test(o.name));
+      const waiting = options.filter(
+        (o) => /^(?:pending|waiting(?: on [a-z]+)?|awaiting(?: [a-z]+)?|replied|answered)$/i.test(o.name)
+      );
       if (waiting.length) wanted = [waiting[0]];
     }
-    if (wanted.length === 1 && !wanted[0].selected) out.push({ name: wanted[0].name, ref: /\[ref=(\w+)\]/.exec(lines[i] ?? "")?.[1] ?? "" });
+    if (wanted.length === 1 && !wanted[0].selected)
+      out.push({ name: wanted[0].name, ref: /\[ref=(\w+)\]/.exec(lines[i] ?? "")?.[1] ?? "" });
   }
   return out;
 }
@@ -1388,7 +1474,10 @@ function listRows(snapshot) {
   return out.filter((t) => t.trim().length > 0);
 }
 function mixedSelectAll(control, thing, snapshot) {
-  if (!thing?.length || !/^(?:select all|all|check all|select all (?:rows|items|messages|conversations))$/i.test(control.trim())) return null;
+  if (!thing?.length || !/^(?:select all|all|check all|select all (?:rows|items|messages|conversations))$/i.test(
+    control.trim()
+  ))
+    return null;
   const rows = listRows(snapshot);
   if (rows.length < 2) return null;
   const fits = rows.filter((r) => thingScore(thing, r) > 0).length;
@@ -1436,7 +1525,9 @@ function rowStates(snapshot) {
   return out;
 }
 function bulkMove(texts, snapshot) {
-  const said = texts.find((t) => /\b(?:archive|move)\b[^.]*\b(?:all|every|each)\b/i.test(t) || /\b(?:all|every|each)\b[^.]*\b(?:archive|move)\b/i.test(t));
+  const said = texts.find(
+    (t) => /\b(?:archive|move)\b[^.]*\b(?:all|every|each)\b/i.test(t) || /\b(?:all|every|each)\b[^.]*\b(?:archive|move)\b/i.test(t)
+  );
   if (!said) return null;
   const word = /\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|my\s+)?([a-z]{3,})/i.exec(said)?.[1];
   const thing = word ? partThing(`the ${word}`) : null;
@@ -1444,7 +1535,10 @@ function bulkMove(texts, snapshot) {
   if (!thing?.length || !folder) return null;
   const rows = rowStates(snapshot);
   if (!rows.length || !rows.every((r) => thingScore(thing, r.text) > 0)) return null;
-  if (unquoteLines(snapshot).split("\n").some((l) => /^\s*- (?:treeitem|tab|link|option)\b.*\[(?:selected|current[^\]]*)\]/.test(l) && bare(/"([^"]*)"/.exec(l)?.[1]).toLowerCase().split(" ")[0] === folder)) return null;
+  if (unquoteLines(snapshot).split("\n").some(
+    (l) => /^\s*- (?:treeitem|tab|link|option)\b.*\[(?:selected|current[^\]]*)\]/.test(l) && bare(/"([^"]*)"/.exec(l)?.[1]).toLowerCase().split(" ")[0] === folder
+  ))
+    return null;
   const lines = parsedLines(snapshot);
   const usable = (l) => Boolean(l.ref) && !/\[disabled\]/.test(l.flags ?? "");
   const above = (i, test) => {
@@ -1457,20 +1551,33 @@ function bulkMove(texts, snapshot) {
     }
     return false;
   };
-  const find = (re, roles, where) => lines.find((l, i) => usable(l) && roles.includes(l.role ?? "") && re.test(bare(l.name)) && (!where || where(i)));
+  const find = (re, roles, where) => lines.find(
+    (l, i) => usable(l) && roles.includes(l.role ?? "") && re.test(bare(l.name)) && (!where || where(i))
+  );
   const click = (l, last = false) => l ? { action: `click(${l.ref})`, last, thing } : null;
   if (!rows.every((r) => r.selected)) {
-    return click(find(/^select all$/i, ["checkbox", "button", "menuitem", "link"])) ?? click(find(/^all$/i, ["button", "menuitem", "link"], (i) => above(i, (role) => role === "menu"))) ?? click(find(/^select$/i, ["link", "button", "menuitem"]));
+    return click(find(/^select all$/i, ["checkbox", "button", "menuitem", "link"])) ?? click(
+      find(/^all$/i, ["button", "menuitem", "link"], (i) => above(i, (role) => role === "menu"))
+    ) ?? click(find(/^select$/i, ["link", "button", "menuitem"]));
   }
   const named = new RegExp(`^${folder}$`, "i");
-  return click(find(named, ["button"]), true) ?? click(find(named, ["link", "menuitem", "option", "button"], (i) => above(i, (_, name) => /^move to\b/i.test(name))), true) ?? click(find(/^move to\b/i, ["button", "menuitem"])) ?? click(find(/^more$/i, ["button"]));
+  return click(find(named, ["button"]), true) ?? click(
+    find(
+      named,
+      ["link", "menuitem", "option", "button"],
+      (i) => above(i, (_, name) => /^move to\b/i.test(name))
+    ),
+    true
+  ) ?? click(find(/^move to\b/i, ["button", "menuitem"])) ?? click(find(/^more$/i, ["button"]));
 }
 function cannedPick(part, snapshot) {
   if (!/\b(?:answer|reply|respond|write back)\b/i.test(part)) return null;
   const lines = unquoteLines(snapshot).split("\n");
   const indentOf = (l) => l.match(/^\s*/)?.[0].length ?? 0;
   const CANNED = /\b(?:canned|template|saved repl|quick repl|macro)/i;
-  const at = lines.findIndex((l, i) => /^\s*- combobox\b/.test(l) && /\[ref=/.test(l) && (CANNED.test(l) || CANNED.test(lines[i - 1] ?? "")));
+  const at = lines.findIndex(
+    (l, i) => /^\s*- combobox\b/.test(l) && /\[ref=/.test(l) && (CANNED.test(l) || CANNED.test(lines[i - 1] ?? ""))
+  );
   if (at < 0) return null;
   const ref = /\[ref=([^\]]+)\]/.exec(lines[at])[1];
   const options = [];
@@ -1479,7 +1586,8 @@ function cannedPick(part, snapshot) {
     if (o && /[a-z]{3}/i.test(o[1]) && !/^choose|^select|^none/i.test(o[1])) options.push(o[1]);
   }
   if (!options.length) return null;
-  if (lines.some((l) => /^\s*- textbox "[^"]*(?:repl|answer|response)[^"]*"[^:]*: \S/i.test(l))) return null;
+  if (lines.some((l) => /^\s*- textbox "[^"]*(?:repl|answer|response)[^"]*"[^:]*: \S/i.test(l)))
+    return null;
   const stems = (t) => (t.toLowerCase().match(/[a-z]{4,}/g) ?? []).map((w) => w.slice(0, 5));
   const best = (text) => {
     const want = new Set(stems(text));
@@ -1488,35 +1596,62 @@ function cannedPick(part, snapshot) {
     const hits = scored.filter((s) => s.n === top);
     return top > 0 && hits.length === 1 ? hits[0].o : null;
   };
-  const asks = lines.map((l) => /^\s*- (?:paragraph|text|generic|listitem)(?: "[^"]*")?(?: \[[^\]]*\])*: (.+)$/.exec(l)?.[1] ?? "").flatMap((t) => t.split(/(?<=[.?!])\s+/)).filter((s) => /\bplease\b|\?\s*$/i.test(s)).join(" ");
+  const asks = lines.map(
+    (l) => /^\s*- (?:paragraph|text|generic|listitem)(?: "[^"]*")?(?: \[[^\]]*\])*: (.+)$/.exec(
+      l
+    )?.[1] ?? ""
+  ).flatMap((t) => t.split(/(?<=[.?!])\s+/)).filter((s) => /\bplease\b|\?\s*$/i.test(s)).join(" ");
   const pick = best(part.replace(/\b(?:answer|reply|respond|write back|to|the|that)\b/gi, " ")) ?? (asks ? best(asks) : null);
   return pick ? `select(${ref}, ${JSON.stringify(pick)})` : null;
 }
 function subjectThing(task) {
-  const m = /\b(?:my|the|our)\s+((?:[a-z]+\s+){0,3}?[a-z]+)\s+(?:was|were|is|are|has been|have been|got)\s+([a-z]+ed)\b/i.exec(task);
+  const m = /\b(?:my|the|our)\s+((?:[a-z]+\s+){0,3}?[a-z]+)\s+(?:was|were|is|are|has been|have been|got)\s+([a-z]+ed)\b/i.exec(
+    task
+  );
   if (!m) return null;
   const words = `${m[1]} ${m[2]}`.match(/[a-z]{3,}/gi) ?? [];
-  const stems = [...new Set(words.map(recordWord))].filter((w) => w.length >= 3 && !RECORD_VERBS.has(w));
+  const stems = [...new Set(words.map(recordWord))].filter(
+    (w) => w.length >= 3 && !RECORD_VERBS.has(w)
+  );
   return stems.length >= 2 ? stems : null;
 }
-var NUMBER_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10, fourteen: 14, thirty: 30 };
+var NUMBER_WORDS = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  ten: 10,
+  fourteen: 14,
+  thirty: 30
+};
 function dueRows(part, snapshot, url) {
   if (!/\b(?:every|each|all|any)\b/i.test(part)) return null;
-  const m = /\b(more than|over|older than|at least|beyond|past)\s+(\d+|a|an|one|two|three|four|five|six|seven|ten|fourteen|thirty)\s+(day|week|month)s?\b/i.exec(part);
+  const m = /\b(more than|over|older than|at least|beyond|past)\s+(\d+|a|an|one|two|three|four|five|six|seven|ten|fourteen|thirty)\s+(day|week|month)s?\b/i.exec(
+    part
+  );
   if (!m) return null;
   const n = /^\d+$/.test(m[2]) ? Number(m[2]) : NUMBER_WORDS[m[2].toLowerCase()] ?? 0;
   const unit = /^week/i.test(m[3]) ? 7 : /^month/i.test(m[3]) ? 30 : 1;
   const limit = n * unit;
   const inclusive = /^at least$/i.test(m[1]);
   return recordRows(snapshot, url).map((r) => {
-    const hit = /\b(?:overdue|late|past due)\s+(?:by\s+)?(\d+)\s+(day|week)s?\b|\b(\d+)\s+(day|week)s?\s+(?:overdue|late|past due|old|ago)\b/i.exec(r.text);
+    const hit = /\b(?:overdue|late|past due)\s+(?:by\s+)?(\d+)\s+(day|week)s?\b|\b(\d+)\s+(day|week)s?\s+(?:overdue|late|past due|old|ago)\b/i.exec(
+      r.text
+    );
     const v = hit ? Number(hit[1] ?? hit[3]) * (/^week/i.test(hit[2] ?? hit[4] ?? "") ? 7 : 1) : -1;
     return { ...r, days: v };
   }).filter((r) => r.days >= 0 && (inclusive ? r.days >= limit : r.days > limit));
 }
 function partButton(part, snapshot) {
   const stems = (part.toLowerCase().match(/[a-z]{5,}/g) ?? []).map((w) => w.slice(0, 6)).filter((w) => !/^(?:every|which|whose|their|invoi|client|custom|overd|month|weeks?)$/.test(w));
-  const hits = parsedLines(snapshot).filter((l) => l.ref && l.role === "button" && !/\[disabled\]/.test(l.flags ?? "") && (bare(l.name).toLowerCase().match(/[a-z]{5,}/g) ?? []).some((w) => stems.includes(w.slice(0, 6))));
+  const hits = parsedLines(snapshot).filter(
+    (l) => l.ref && l.role === "button" && !/\[disabled\]/.test(l.flags ?? "") && (bare(l.name).toLowerCase().match(/[a-z]{5,}/g) ?? []).some((w) => stems.includes(w.slice(0, 6)))
+  );
   return hits.length === 1 ? `click(${hits[0].ref})` : null;
 }
 function moneyTotal(texts) {
@@ -1533,22 +1668,34 @@ function moneyTotal(texts) {
 function checkoutMove(snapshot) {
   const lines = parsedLines(snapshot).filter((l) => l.ref && !/\[disabled\]/.test(l.flags ?? ""));
   const find = (re, roles) => lines.find((l) => roles.includes(l.role ?? "") && re.test(bare(l.name)));
-  const hit = find(/^(?:place (?:my )?order|complete (?:my )?(?:order|purchase)|confirm (?:order|purchase)|buy now|pay now|submit order)$/i, ["button"]) ?? find(/^(?:proceed to checkout|go to checkout|checkout|check out)$/i, ["link", "button"]) ?? find(/^(?:cart|basket|bag|view cart|your cart|view basket)(?:\s*\(\d+\))?$/i, ["link", "button"]);
+  const hit = find(
+    /^(?:place (?:my )?order|complete (?:my )?(?:order|purchase)|confirm (?:order|purchase)|buy now|pay now|submit order)$/i,
+    ["button"]
+  ) ?? find(/^(?:proceed to checkout|go to checkout|checkout|check out)$/i, ["link", "button"]) ?? find(/^(?:cart|basket|bag|view cart|your cart|view basket)(?:\s*\(\d+\))?$/i, [
+    "link",
+    "button"
+  ]);
   return hit ? `click(${hit.ref})` : null;
 }
 function requirements(text) {
   const r = {};
   const inch = /\b(\d{2})(?:\s?-?\s?inch(?:es)?\b|\s?")/i.exec(text);
   if (inch) r.inch = Number(inch[1]);
-  const stars = /\b(?:at least|minimum(?: of)?|min\.?)\s*(\d(?:\.\d)?)\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*\+\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*(?:stars?|★)\s*(?:or (?:more|better|higher|above)|and up)/i.exec(text);
+  const stars = /\b(?:at least|minimum(?: of)?|min\.?)\s*(\d(?:\.\d)?)\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*\+\s*(?:stars?|★)|\b(\d(?:\.\d)?)\s*(?:stars?|★)\s*(?:or (?:more|better|higher|above)|and up)/i.exec(
+    text
+  );
   if (stars) r.minRating = Number(stars[1] ?? stars[2] ?? stars[3]);
-  const price = /\b(under|below|less than|cheaper than|up to|no more than|max(?:imum)?|at most)\s*[$€£]\s?(\d[\d,]*(?:\.\d{2})?)/i.exec(text);
+  const price = /\b(under|below|less than|cheaper than|up to|no more than|max(?:imum)?|at most)\s*[$€£]\s?(\d[\d,]*(?:\.\d{2})?)/i.exec(
+    text
+  );
   if (price) {
     r.maxPrice = Number(price[2].replace(/,/g, ""));
     r.below = /^(?:under|below|less than|cheaper than)$/i.test(price[1]);
   }
-  if (/\b(?:best value|cheapest|lowest price|least expensive|best price)\b/i.test(text)) r.choose = "price";
-  else if (/\b(?:best rated|highest rated|top rated|best reviews?)\b/i.test(text)) r.choose = "rating";
+  if (/\b(?:best value|cheapest|lowest price|least expensive|best price)\b/i.test(text))
+    r.choose = "price";
+  else if (/\b(?:best rated|highest rated|top rated|best reviews?)\b/i.test(text))
+    r.choose = "rating";
   const n = [r.inch, r.minRating, r.maxPrice].filter((v) => v !== void 0).length;
   return n >= 2 ? r : null;
 }
@@ -1564,7 +1711,12 @@ function requirementPick(text, snapshot) {
     const price = /[$€£]\s?(\d[\d,]*(?:\.\d{2})?)/.exec(near);
     const rating = /★\s*(\d(?:\.\d)?)|\b(\d\.\d)\s*(?:stars?|★|\/\s*5)/.exec(near);
     if (!price) continue;
-    items.push({ ref: link[3], name: link[2], price: Number(price[1].replace(/,/g, "")), rating: rating ? Number(rating[1] ?? rating[2]) : NaN });
+    items.push({
+      ref: link[3],
+      name: link[2],
+      price: Number(price[1].replace(/,/g, "")),
+      rating: rating ? Number(rating[1] ?? rating[2]) : NaN
+    });
   }
   if (items.length < 2) return null;
   const fits = items.filter(
@@ -1592,11 +1744,14 @@ function siteBarLink(title, snapshot) {
 }
 function bodyEmpty(snapshot) {
   const lines = unquoteLines(snapshot).split("\n");
-  const at = lines.findIndex((l) => /^\s*- textbox\b[^:]*(?:body|message|compose|reply|content)/i.test(l) || /^\s*- textbox\b/.test(l) && /\[multiline\]/.test(l));
+  const at = lines.findIndex(
+    (l) => /^\s*- textbox\b[^:]*(?:body|message|compose|reply|content)/i.test(l) || /^\s*- textbox\b/.test(l) && /\[multiline\]/.test(l)
+  );
   if (at < 0) return false;
   const indent = lines[at].match(/^\s*/)?.[0].length ?? 0;
   const own = [/: (.*)$/.exec(lines[at])?.[1] ?? ""];
-  for (let j = at + 1; j < lines.length && (lines[j].match(/^\s*/)?.[0].length ?? 0) > indent; j += 1) own.push(lines[j].replace(/^\s*- (?:text|paragraph|generic)(?: \[[^\]]*\])*:?\s*/, ""));
+  for (let j = at + 1; j < lines.length && (lines[j].match(/^\s*/)?.[0].length ?? 0) > indent; j += 1)
+    own.push(lines[j].replace(/^\s*- (?:text|paragraph|generic)(?: \[[^\]]*\])*:?\s*/, ""));
   const words = own.join("\n").replace(/\\n/g, "\n").split("\n").map((l) => l.replace(/^\s*["']|["']\s*$/g, "")).filter((l) => !/^\s*>/.test(l) && !/^\s*On .{4,80} wrote:\s*$/.test(l)).join(" ").match(/[A-Za-z]{2,}/g) ?? [];
   return words.length < 3;
 }
@@ -1614,7 +1769,8 @@ function hubLinks(snapshot) {
     if (inLink >= 0 && indent <= inLink) inLink = -1;
     const url = /^\s*- \/url: (\S+)\s*$/.exec(line);
     if (url) {
-      if (/^\/(?!\/)/.test(url[1]) && !/log ?out|sign ?out/i.test(url[1]) && !paths.includes(url[1]) && url[1] !== "/") paths.push(url[1]);
+      if (/^\/(?!\/)/.test(url[1]) && !/log ?out|sign ?out/i.test(url[1]) && !paths.includes(url[1]) && url[1] !== "/")
+        paths.push(url[1]);
       continue;
     }
     if (inLink >= 0) continue;
@@ -1623,13 +1779,18 @@ function hubLinks(snapshot) {
       continue;
     }
     if (/^\s*- '?heading "/.test(line)) continue;
-    if (/^\s*- '?(?:generic|list|listitem|navigation|img|group)\b(?: "[^"]*")?(?: \[[^\]]*\])*:?\s*$/.test(line)) continue;
+    if (/^\s*- '?(?:generic|list|listitem|navigation|img|group)\b(?: "[^"]*")?(?: \[[^\]]*\])*:?\s*$/.test(
+      line
+    ))
+      continue;
     return [];
   }
   return paths.length >= 3 ? paths : [];
 }
 function siteStepLink(step, snapshot, url = "") {
-  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(step);
+  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
+    step
+  );
   if (!m) return null;
   const named = m[1].toLowerCase().replace(/[.,;:!]+$/, "").trim();
   const lines = snapshot.split("\n");
@@ -1661,10 +1822,14 @@ function siteStepLink(step, snapshot, url = "") {
   return hits.length === 1 ? hits[0] : null;
 }
 function siteStepTitle(step, titles) {
-  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(step);
+  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
+    step
+  );
   if (!m) return null;
   const named = m[1].toLowerCase().replace(/[.,;:!]+$/, "").trim();
-  const hits = titles.filter((t) => named === t.toLowerCase().trim() || named === (t.toLowerCase().trim().split(/\s+/).at(-1) ?? ""));
+  const hits = titles.filter(
+    (t) => named === t.toLowerCase().trim() || named === (t.toLowerCase().trim().split(/\s+/).at(-1) ?? "")
+  );
   return hits.length === 1 ? hits[0] : null;
 }
 function partSiteLink(part, snapshot, url = "") {
@@ -1698,7 +1863,9 @@ function partSiteLink(part, snapshot, url = "") {
 }
 function listBuyAsk(task) {
   const text = task.split(/ Known: /)[0] ?? task;
-  const m = /\b(?:order|buy|get|purchase)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?([a-z]+)\s+(?:for|of|in)\s+(?:the\s+|my\s+)?(?:[a-z]+'s\s+)?(.+?)\s+that\s+(?:are|is)(?:\s+not|n['’]t)\s+(?:already\s+)?(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(text);
+  const m = /\b(?:order|buy|get|purchase)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?([a-z]+)\s+(?:for|of|in)\s+(?:the\s+|my\s+)?(?:[a-z]+'s\s+)?(.+?)\s+that\s+(?:are|is)(?:\s+not|n['’]t)\s+(?:already\s+)?(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(
+    text
+  );
   if (!m) return null;
   return { noun: m[1].toLowerCase(), thing: m[2].trim(), exclude: m[3] };
 }
@@ -1711,7 +1878,8 @@ function listAfter(snapshot, word) {
   const w = word.toLowerCase();
   let list = -1;
   for (let at = 0; at < lines.length && list < 0; at += 1) {
-    if (!lines[at].toLowerCase().includes(w) || /^\s*- (?:link|button|checkbox|textbox|option|\/url)\b/.test(lines[at])) continue;
+    if (!lines[at].toLowerCase().includes(w) || /^\s*- (?:link|button|checkbox|textbox|option|\/url)\b/.test(lines[at]))
+      continue;
     const next = lines.findIndex((l, i) => i > at && /^\s*- list\b/.test(l));
     if (next > at && next - at <= 6 && /^\s*- listitem\b/.test(lines[next + 1] ?? "")) list = next;
   }
@@ -1739,7 +1907,8 @@ function searchField(snapshot) {
     const ref = /\[ref=([\w-]+)\]/.exec(lines[i])?.[1];
     if (!ref || /\[disabled\]/.test(lines[i])) continue;
     if (/^\s*- searchbox\b/.test(lines[i])) return ref;
-    if (/^\s*- textbox\b/.test(lines[i]) && (/^\s*- textbox "[^"]*search/i.test(lines[i]) || /^\s*- (?:generic|text)[^\n]*:\s*search\s*$/i.test(lines[i - 1] ?? ""))) return ref;
+    if (/^\s*- textbox\b/.test(lines[i]) && (/^\s*- textbox "[^"]*search/i.test(lines[i]) || /^\s*- (?:generic|text)[^\n]*:\s*search\s*$/i.test(lines[i - 1] ?? "")))
+      return ref;
   }
   return null;
 }
@@ -1764,7 +1933,9 @@ function fileOpen(name, snapshot) {
     const open = block.map((l) => /^\s*- (?:button|link) "(?:View|Open)" \[ref=([\w-]+)\]/.exec(l)).find(Boolean);
     if (open) return `click(${open[1]})`;
   }
-  const own = [...snapshot.matchAll(/^\s*- (?:link|button) "([^"]+)" \[ref=([\w-]+)\]/gm)].find((m) => m[1].toLowerCase().startsWith(n) && !/toggle|select/i.test(m[1]));
+  const own = [...snapshot.matchAll(/^\s*- (?:link|button) "([^"]+)" \[ref=([\w-]+)\]/gm)].find(
+    (m) => m[1].toLowerCase().startsWith(n) && !/toggle|select/i.test(m[1])
+  );
   return own ? `click(${own[2]})` : null;
 }
 
@@ -2294,7 +2465,7 @@ function selectOption(line, snapshot) {
     return full.replace(/\s*\(.*\)\s*$/, "").trim() === want || full.includes(want);
   });
   if (named.length !== 1) return null;
-  const option = named[0].replace(/"/g, '\\"');
+  const option = named[0].replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return `${head}"${option}"${line.slice(m[0].length)}`;
 }
 function inGoal(goal, option) {
@@ -2728,7 +2899,7 @@ function timedPicks(task, snapshot) {
 }
 function timedPick(task, snapshot) {
   const pick = timedPicks(task, snapshot)[0];
-  return pick ? `select(${pick.ref},"${pick.best.replace(/"/g, '\\"')}")` : null;
+  return pick ? `select(${pick.ref},"${pick.best.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")` : null;
 }
 function timedBreaks(task, snapshot, ref) {
   const lines = snapshot.split("\n");
@@ -3045,13 +3216,20 @@ async function runAgentLoop(input, ports) {
 }
 var SENDS = /\bbutton "[^"]*\b(send|reply|post|share|forward)\b/i;
 var SEND_BUTTON = /\bbutton "([^"]*\bsend\b[^"]*)"/i;
-var PART_STOP = new Set("the and that this with from your their about what then also into onto have will them they there".split(" "));
+var PART_STOP = new Set(
+  "the and that this with from your their about what then also into onto have will them they there".split(
+    " "
+  )
+);
 var PART_VERB = "pick|choose|select|add|book|rebook|reserve|buy|order|set|include|request|attach|upload|pay|cancel|change|update|remove|invite|claim|move|push|shift|reschedule|postpone|tell|email|notify|send|reply|ask|let|file|submit|report|sign|register|archive|create|make|turn|pause|close|answer|chase|remind|follow|renew|fill|delete|forward|share|unsubscribe|put|limit|block|fix|assign|note|log|record|enter|edit|copy|rename";
 var ASKS2 = new RegExp(
   `^(?:${PART_VERB}|go|check|find|look|get|help|handle|take|process|review|clean|sort|give|do|put|use|keep|stop|follow|buy|order|mark|apply|accept|decline|approve|draft|write|reply|respond|confirm|arrange|plan|schedule|block|moderate|tighten|fix|save|open|read|print|download|compare|call|join|leave|transfer|return|refund|track|resolve|assign|collect|prepare|organise|organize|tidy|subscribe|volunteer|reorder|restock|log|triage|deal|note|clear)\\b`,
   "i"
 );
-var PART_SPLIT = new RegExp(`,?\\s*\\b(?:including|and then|then|and also|also)\\b\\s*|(?:,|\\band)\\s+(?=(?:${PART_VERB})\\b)`, "i");
+var PART_SPLIT = new RegExp(
+  `,?\\s*\\b(?:including|and then|then|and also|also)\\b\\s*|(?:,|\\band)\\s+(?=(?:${PART_VERB})\\b)`,
+  "i"
+);
 function taskParts(goal) {
   const text = (goal.split(/ Known: /)[0] ?? goal).replace(/\s*\([^()]*\)\s*\.?\s*$/, "").trim();
   const parts = [];
@@ -3069,14 +3247,28 @@ function taskParts(goal) {
       const part = clause.replace(/^(?:please|also|then|and)\s+/i, "").replace(/[.,;:!?)\]]+\s*$/, "").trim();
       if (!part) continue;
       const sep = cut[i - 1] ?? "";
-      if (pieces.length && !sep.includes(",") && /\band\b/i.test(sep) && part.split(/\s+/).length <= 2 && !/\s[A-Z]/.test(part)) pieces[pieces.length - 1] += ` and ${part}`;
+      if (pieces.length && !sep.includes(",") && /\band\b/i.test(sep) && part.split(/\s+/).length <= 2 && !/\s[A-Z]/.test(part))
+        pieces[pieces.length - 1] += ` and ${part}`;
       else pieces.push(part);
     }
     for (const part of pieces) if (!parts.includes(part)) parts.push(part);
   }
-  const names = [...new Set([...text.matchAll(/(?<![.!?]\s|^)\b([A-Z][a-z]{2,})(?:\s+[A-Z][a-z]+)*\b/g)].map((m) => m[1]).filter((n) => !/^(?:I|The|This|That|Sandbox|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(n)))];
+  const names = [
+    ...new Set(
+      [...text.matchAll(/(?<![.!?]\s|^)\b([A-Z][a-z]{2,})(?:\s+[A-Z][a-z]+)*\b/g)].map((m) => m[1]).filter(
+        (n) => !/^(?:I|The|This|That|Sandbox|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(
+          n
+        )
+      )
+    )
+  ];
   if (names.length !== 1) return parts;
-  return parts.map((part) => part.replace(/^(tell|email|e-mail|mail|notify|let|remind|reply to|write to|message)\s+(?:her|him|them)\b/i, (_m, verb) => `${verb} ${names[0]}`));
+  return parts.map(
+    (part) => part.replace(
+      /^(tell|email|e-mail|mail|notify|let|remind|reply to|write to|message)\s+(?:her|him|them)\b/i,
+      (_m, verb) => `${verb} ${names[0]}`
+    )
+  );
 }
 function covers(titles, part) {
   const words = (part.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !PART_STOP.has(w));
@@ -3084,12 +3276,19 @@ function covers(titles, part) {
 }
 function accountSites(goal) {
   const list = /your accounts: ([^]*?)(?:\.\s*$|\.\s+[A-Z]|$)/.exec(goal.split(/ Known: /)[1] ?? "")?.[1] ?? "";
-  return [...list.matchAll(/\s*([^;()]+?)\s*\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map((m) => ({ title: m[1].trim(), host: m[2].toLowerCase() }));
+  return [...list.matchAll(/\s*([^;()]+?)\s*\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map((m) => ({
+    title: m[1].trim(),
+    host: m[2].toLowerCase()
+  }));
 }
 var siteWord = (w) => w.length > 2 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
 function taskStems(goal) {
   const text = (goal.split(/ Known: /)[0] ?? goal).toLowerCase();
-  return [...new Set((text.match(/[a-z]{2,}/g) ?? []).filter((w) => !PART_STOP.has(w) && !SITE_STOP.has(w)).map(siteWord))];
+  return [
+    ...new Set(
+      (text.match(/[a-z]{2,}/g) ?? []).filter((w) => !PART_STOP.has(w) && !SITE_STOP.has(w)).map(siteWord)
+    )
+  ];
 }
 function siteScore(stems, snapshot) {
   const own = snapshot.replace(/^(\s*)- navigation "Your sites":[^\n]*\n(?:\1\s+[^\n]*\n?)*/m, "");
@@ -3107,23 +3306,31 @@ function rowNamedControls(snapshot) {
     const at = [];
     let first = "";
     for (let j = i + 1; j < lines.length && indent(lines[j]) > row[1].length; j += 1) {
-      if (!first) first = /- '?cell "([^"]*)"/.exec(lines[j])?.[1] ?? /- '?cell:\s*(.+)$/.exec(lines[j])?.[1] ?? "";
+      if (!first)
+        first = /- '?cell "([^"]*)"/.exec(lines[j])?.[1] ?? /- '?cell:\s*(.+)$/.exec(lines[j])?.[1] ?? "";
       if (CONTROL.test(lines[j])) at.push(j);
     }
     const label2 = (first || row[2] || "").replace(/["']/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
     if (at.length && label2) rows.push({ at, label: label2 });
   }
   const seen = /* @__PURE__ */ new Map();
-  for (const r of rows) for (const n of new Set(r.at.map((j) => CONTROL.exec(lines[j])[3]))) seen.set(n, (seen.get(n) ?? 0) + 1);
+  for (const r of rows)
+    for (const n of new Set(r.at.map((j) => CONTROL.exec(lines[j])[3])))
+      seen.set(n, (seen.get(n) ?? 0) + 1);
   for (const r of rows)
     for (const j of r.at) {
       const m = CONTROL.exec(lines[j]);
-      if ((seen.get(m[3]) ?? 0) >= 2) lines[j] = lines[j].replace(m[0], `${m[1]}${m[2]} "${m[3]} \u2014 ${r.label}"`);
+      if ((seen.get(m[3]) ?? 0) >= 2)
+        lines[j] = lines[j].replace(m[0], `${m[1]}${m[2]} "${m[3]} \u2014 ${r.label}"`);
     }
   return lines.join("\n");
 }
 var TRANSACTION = /^\s*(?:please\s+)?(?:book|rebook|reserve|buy|order|pay|purchase|check out|checkout|claim|file|register|cancel|submit)\b/i;
-var SEEK_STOP = new Set("form online your this that with from number details renew renewal apply application request".split(" "));
+var SEEK_STOP = new Set(
+  "form online your this that with from number details renew renewal apply application request".split(
+    " "
+  )
+);
 var LOSS_VERBS = "merge|delete|remove|erase|discard|destroy|deactivate|close account|unsubscribe|cancel|archive|clear|junk|spam|trash|block";
 function withoutControls(snapshot, refused, asked) {
   const lines = snapshot.split("\n");
@@ -3167,7 +3374,9 @@ var QTY_SAVED = /* @__PURE__ */ new WeakSet();
 var PICKED = /* @__PURE__ */ new WeakMap();
 var ORDERED = /* @__PURE__ */ new WeakSet();
 function noteOrder(memory, snapshot) {
-  if (/\b(?:order\b[^\n]{0,40}\b(?:is placed|placed|confirmed|received)|payment of [^\n]{0,20} accepted)\b/i.test(snapshot)) {
+  if (/\b(?:order\b[^\n]{0,40}\b(?:is placed|placed|confirmed|received)|payment of [^\n]{0,20} accepted)\b/i.test(
+    snapshot
+  )) {
     CARTED.delete(memory);
     ORDERED.add(memory);
   }
@@ -3185,16 +3394,27 @@ function thingHomes(part) {
   return THING_HOME.filter(([re]) => re.test(part)).map(([, home]) => home);
 }
 function linksTo(home, snapshot) {
-  return new RegExp(`^\\s*- '?(?:link|button|menuitem|tab) "[^"]*\\b${home}\\b[^"]*"`, "im").test(snapshot);
+  return new RegExp(`^\\s*- '?(?:link|button|menuitem|tab) "[^"]*\\b${home}\\b[^"]*"`, "im").test(
+    snapshot
+  );
 }
 function jobWords(part) {
-  return part.replace(/\s+(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i, "").trim() || part;
+  return part.replace(
+    /\s+(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i,
+    ""
+  ).trim() || part;
 }
 function taskPlaces(goal) {
   const text = goal.split(/ Known: /)[0] ?? goal;
-  return [...new Set([...text.matchAll(/\b(?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]{1,})\b/g)].map((m) => m[1]))].filter(
-    (w) => !SITE_STOP.has(w.toLowerCase())
-  );
+  return [
+    ...new Set(
+      [
+        ...text.matchAll(
+          /\b(?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]{1,})\b/g
+        )
+      ].map((m) => m[1])
+    )
+  ].filter((w) => !SITE_STOP.has(w.toLowerCase()));
 }
 function siteShows(word, snapshot) {
   const own = snapshot.replace(/^(\s*)- navigation "Your sites":[^\n]*\n(?:\1\s+[^\n]*\n?)*/m, "");
@@ -3206,11 +3426,18 @@ var SITE_STOP = new Set(
 function menuPick(step, snapshot, url, siteWords = []) {
   const own = step.split(/ \(done when:|\. Part of: /)[0] ?? step;
   const verbs = new Set(
-    [/^\s*(?:please\s+)?([a-z]+)/i.exec(own)?.[1], /^\s*(?:click|press|tap|hit)\s+(?:the\s+)?"?([a-z]+)/i.exec(own)?.[1], ...[...own.matchAll(/\bto\s+([a-z]+)\b/gi)].map((m) => m[1])].filter((v) => Boolean(v)).filter((v) => new RegExp(`^(?:${LOSS_VERBS})`, "i").test(v)).map((v) => siteWord(v.toLowerCase()))
+    [
+      /^\s*(?:please\s+)?([a-z]+)/i.exec(own)?.[1],
+      /^\s*(?:click|press|tap|hit)\s+(?:the\s+)?"?([a-z]+)/i.exec(own)?.[1],
+      ...[...own.matchAll(/\bto\s+([a-z]+)\b/gi)].map((m) => m[1])
+    ].filter((v) => Boolean(v)).filter((v) => new RegExp(`^(?:${LOSS_VERBS})`, "i").test(v)).map((v) => siteWord(v.toLowerCase()))
   );
   const stems = taskStems(step).filter((w) => !siteWords.includes(w) && !verbs.has(w));
   if (!stems.length) return null;
-  if (/^\s*- button "(?:confirm(?: and pay| booking| order| purchase| payment)?|pay(?: now)?|book(?: now)?|place (?:my |your )?order|complete (?:order|purchase|booking)|buy now|purchase|reserve(?: now)?|submit(?: order| payment)?)"(?![^\n]*\[disabled\])/im.test(snapshot)) return null;
+  if (/^\s*- button "(?:confirm(?: and pay| booking| order| purchase| payment)?|pay(?: now)?|book(?: now)?|place (?:my |your )?order|complete (?:order|purchase|booking)|buy now|purchase|reserve(?: now)?|submit(?: order| payment)?)"(?![^\n]*\[disabled\])/im.test(
+    snapshot
+  ))
+    return null;
   const lines = snapshot.split("\n");
   const links = [];
   for (let i = 0; i < lines.length; i += 1) {
@@ -3241,7 +3468,9 @@ var TABLES_SEEN = /* @__PURE__ */ new WeakMap();
 function seeTables(memory, snapshot) {
   const now = snapshotTables(snapshot);
   if (!now.length) return;
-  const keep = (TABLES_SEEN.get(memory) ?? []).filter((t) => !now.some((n) => n.headers.join("|") === t.headers.join("|")));
+  const keep = (TABLES_SEEN.get(memory) ?? []).filter(
+    (t) => !now.some((n) => n.headers.join("|") === t.headers.join("|"))
+  );
   TABLES_SEEN.set(memory, [...keep, ...now].slice(-6));
 }
 var DONE_VERBS = /* @__PURE__ */ new WeakMap();
@@ -3249,25 +3478,33 @@ var COLUMN_PICKED = /* @__PURE__ */ new WeakSet();
 function perSiteParts(part, sites) {
   const m = /^(\S+)\s+(.+)$/.exec(part.trim());
   if (!m || sites.length < 2) return [part];
-  const titleWords = sites.map(({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord));
+  const titleWords = sites.map(
+    ({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
+  );
   const shared = new Set(titleWords[0].filter((w) => titleWords.every((t) => t.includes(w))));
   const objects = m[2].split(/\s*,\s*(?:and\s+)?|\s+and\s+/);
   const named = objects.map((o) => {
     const words = (o.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord);
     return titleWords.findIndex((t) => t.some((w) => !shared.has(w) && words.includes(w)));
   });
-  if (objects.length < 2 || named.some((i) => i < 0) || new Set(named).size !== named.length) return [part];
+  if (objects.length < 2 || named.some((i) => i < 0) || new Set(named).size !== named.length)
+    return [part];
   return objects.map((o) => `${m[1]} ${o}`);
 }
 function taskStatements(goal) {
   const text = (goal.split(/ Known: /)[0] ?? goal).trim();
-  return text.split(/(?<=[.!?])\s+(?=[A-Z])/).map((x) => x.trim()).filter((x) => x.length > 8 && !/^(hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?\s*$/i.test(x) && taskParts(x).length === 0);
+  return text.split(/(?<=[.!?])\s+(?=[A-Z])/).map((x) => x.trim()).filter(
+    (x) => x.length > 8 && !/^(hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?\s*$/i.test(x) && taskParts(x).length === 0
+  );
 }
 var OWN_DETAILS = /\b(moved|move house|new address|my address|address|phone number|contact details|my details|email address|surname|name change)\b/i;
 var ACCOUNT_LINK = /^(my account|account|your account|profile|your profile|your details|my details|personal details|settings|account settings)$/i;
 function accountLink(task, snapshot, url) {
   if (!OWN_DETAILS.test(task.split(/ Known: /)[0] ?? task)) return null;
-  const hits = snapshot.split("\n").map((l, i, all) => ({ m: /^\s*- link "([^"]+)"[^\n]*\[ref=([\w-]+)\]/.exec(l), href: /^\s*- \/url: (\S+)/.exec(all[i + 1] ?? "")?.[1] ?? "" })).filter((x) => x.m && !/^e99\d{3}$/.test(x.m[2]) && ACCOUNT_LINK.test(x.m[1].trim()));
+  const hits = snapshot.split("\n").map((l, i, all) => ({
+    m: /^\s*- link "([^"]+)"[^\n]*\[ref=([\w-]+)\]/.exec(l),
+    href: /^\s*- \/url: (\S+)/.exec(all[i + 1] ?? "")?.[1] ?? ""
+  })).filter((x) => x.m && !/^e99\d{3}$/.test(x.m[2]) && ACCOUNT_LINK.test(x.m[1].trim()));
   const hrefs = new Set(hits.map((h) => h.href));
   if (!hits.length || hrefs.size !== 1) return null;
   const path = (() => {
@@ -3290,7 +3527,13 @@ function fieldNamed(task, snapshot) {
   });
 }
 function siteTitleWords(goal) {
-  return [...new Set(accountSites(goal).flatMap(({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)))];
+  return [
+    ...new Set(
+      accountSites(goal).flatMap(
+        ({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
+      )
+    )
+  ];
 }
 function onceEach(done, action, snapshot) {
   if (!action) return null;
@@ -3306,11 +3549,18 @@ var SIGN_IN = /textbox "[^"]*password[^"]*"/i;
 function namesSite(goal, sites) {
   const text = (goal.split(/ Known: /)[0] ?? goal).toLowerCase();
   const words = new Set((text.match(/[a-z]{2,}/g) ?? []).map(siteWord));
-  const titleWords = sites.map(({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord));
+  const titleWords = sites.map(
+    ({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
+  );
   const shared = new Set(titleWords[0]?.filter((w) => titleWords.every((t) => t.includes(w))) ?? []);
-  return sites.some(({ host }, i) => text.includes(host) || titleWords[i].some((w) => !shared.has(w) && words.has(w)));
+  return sites.some(
+    ({ host }, i) => text.includes(host) || titleWords[i].some((w) => !shared.has(w) && words.has(w))
+  );
 }
-var asStep = (part) => ({ title: part.charAt(0).toUpperCase() + part.slice(1), check: "" });
+var asStep = (part) => ({
+  title: part.charAt(0).toUpperCase() + part.slice(1),
+  check: ""
+});
 function missingParts(goal, plan) {
   const titles = plan.map((step) => step.title.toLowerCase()).join(" ");
   return taskParts(goal).filter((part) => !covers(titles, part)).map(asStep);
@@ -3339,14 +3589,19 @@ var RECORD = "(?:flight|booking|order|reservation|trip|ticket|subscription|appoi
 function ownRecord(goal) {
   const thing = `my\\s+(?:[\\w-]+\\s+){0,2}?${RECORD}s?`;
   const was = new RegExp(`\\b(${thing})\\s+(?:was|is|has been|got|were|are)\\b`, "i").exec(goal);
-  const acted = new RegExp(`\\b(?:rebook|change|cancel|return|refund|reschedule|upgrade|track|amend|modify)\\s+(${thing})\\b`, "i").exec(goal);
+  const acted = new RegExp(
+    `\\b(?:rebook|change|cancel|return|refund|reschedule|upgrade|track|amend|modify)\\s+(${thing})\\b`,
+    "i"
+  ).exec(goal);
   return (was ?? acted)?.[1] ?? null;
 }
 function onMailSite(snapshot, url) {
   const host = hostOf(url);
   if (!host) return false;
   const lines = snapshot.split("\n");
-  return lines.some((l, i) => /- link "[^"]*\bmail\b[^"]*"/i.test(l) && hostOf(/\/url:\s*(\S+)/.exec(lines[i + 1] ?? "")?.[1]) === host);
+  return lines.some(
+    (l, i) => /- link "[^"]*\bmail\b[^"]*"/i.test(l) && hostOf(/\/url:\s*(\S+)/.exec(lines[i + 1] ?? "")?.[1]) === host
+  );
 }
 function changesRecord(action, snapshot) {
   if (/^(select|check|uncheck)$/.test(action.name)) return true;
@@ -3358,7 +3613,9 @@ function changesRecord(action, snapshot) {
 function senderSite(snapshot, url) {
   if (!onMailSite(snapshot, url)) return null;
   const here = hostOf(url);
-  const domains = new Set([...snapshot.matchAll(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map((m) => m[1].toLowerCase()));
+  const domains = new Set(
+    [...snapshot.matchAll(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map((m) => m[1].toLowerCase())
+  );
   const lines = snapshot.split("\n");
   const sites = /* @__PURE__ */ new Set();
   for (let i = 0; i < lines.length; i++) {
@@ -3368,10 +3625,37 @@ function senderSite(snapshot, url) {
   }
   return sites.size === 1 ? [...sites][0] : null;
 }
-var PLAIN = /* @__PURE__ */ new Set(["after", "before", "about", "their", "there", "which", "where", "while", "would", "should", "could", "other", "these", "those", "first", "every", "thing", "things", "there", "until", "since", "within"]);
+var PLAIN = /* @__PURE__ */ new Set([
+  "after",
+  "before",
+  "about",
+  "their",
+  "there",
+  "which",
+  "where",
+  "while",
+  "would",
+  "should",
+  "could",
+  "other",
+  "these",
+  "those",
+  "first",
+  "every",
+  "thing",
+  "things",
+  "there",
+  "until",
+  "since",
+  "within"
+]);
 function planningView(goal, snapshot) {
   const own = (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).toLowerCase();
-  const stems = [...new Set((own.match(/[a-z]{5,}/g) ?? []).filter((w) => !PLAIN.has(w)).map((w) => w.slice(0, 5)))];
+  const stems = [
+    ...new Set(
+      (own.match(/[a-z]{5,}/g) ?? []).filter((w) => !PLAIN.has(w)).map((w) => w.slice(0, 5))
+    )
+  ];
   const lines = snapshot.split("\n");
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l));
   if (!stems.length || bar < 0) return snapshot;
@@ -3408,7 +3692,9 @@ async function runLevel(input, given, level) {
     const at = boundFor.get(key);
     return at && (obs.url ?? "").replace(/[?#].*$/, "") === at.replace(/[?#].*$/, "") ? askedValuesUnset(title, obs.snapshot) : [];
   };
-  const recordId = (href) => href ? decodeURIComponent(href.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() ?? "") : "";
+  const recordId = (href) => href ? decodeURIComponent(
+    href.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() ?? ""
+  ) : "";
   const unsaved = /* @__PURE__ */ new Map();
   const askedOn = /* @__PURE__ */ new Set();
   const wrote = /* @__PURE__ */ new Set();
@@ -3435,7 +3721,10 @@ async function runLevel(input, given, level) {
   let obs = await ports.observe();
   level.memory.add(pageFacts("", obs.snapshot));
   if (level.depth > 0) {
-    const on = siteStepIsOn((goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).trim(), level.task ?? goal);
+    const on = siteStepIsOn(
+      (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).trim(),
+      level.task ?? goal
+    );
     const go = on && hostOf(obs.url) !== on.host ? parseAgentAction(`goto("https://${on.host}/")`) : null;
     if (on && go?.ok) {
       progress(`Opening ${on.title}`);
@@ -3490,12 +3779,23 @@ async function runLevel(input, given, level) {
       scored.push({ ...site, score });
       pages.set(site.title, home);
     }
-    const best = scored.reduce((a, b) => !a || b.score > a.score ? b : a, null);
+    const best = scored.reduce(
+      (a, b) => !a || b.score > a.score ? b : a,
+      null
+    );
     const doer = scored.filter((x) => x.score > 0 && !onMailSite(pages.get(x.title) ?? "", `https://${x.host}/`)).sort((x, y) => y.score - x.score)[0];
     if (doer) ACT_SITE.set(level.memory, doer.title);
-    if (best && best.score > here) SWEEP.set(level.memory, { start: best.title, host: best.host, scores: new Map(scored.map((x) => [x.title, x.score])) });
+    if (best && best.score > here)
+      SWEEP.set(level.memory, {
+        start: best.title,
+        host: best.host,
+        scores: new Map(scored.map((x) => [x.title, x.score]))
+      });
     const moveTo = best && best.score > here ? best : null;
-    ports.onEvent?.({ type: "guard", text: `sites read: ${scored.map((x) => `${x.title} ${x.score}`).join(", ")}; here ${here}; ${moveTo ? `start on ${moveTo.title}` : "stay"}` });
+    ports.onEvent?.({
+      type: "guard",
+      text: `sites read: ${scored.map((x) => `${x.title} ${x.score}`).join(", ")}; here ${here}; ${moveTo ? `start on ${moveTo.title}` : "stay"}`
+    });
     const target = moveTo ? startPage.get(moveTo.title) ?? `https://${moveTo.host}/` : startedAt && /^https?:/.test(startedAt) ? startedAt : null;
     const go = target ? parseAgentAction(`goto(${JSON.stringify(target)})`) : null;
     if (go?.ok) {
@@ -3511,15 +3811,23 @@ async function runLevel(input, given, level) {
       }
     }
     for (const part of taskParts(goal).flatMap((x) => perSiteParts(x, sites))) {
-      if (part === firstJob || SEND_STEP.test(asStep(part).title) || /\(on [^()]+\)\s*$/.test(part) || namesSite(part, sites)) continue;
+      if (part === firstJob || SEND_STEP.test(asStep(part).title) || /\(on [^()]+\)\s*$/.test(part) || namesSite(part, sites))
+        continue;
       const partStems = taskStems(jobWords(part));
       const homes = thingHomes(jobWords(part));
-      const each = [...pages].map(([title, page]) => ({ title, score: siteScore(partStems, page) + 2 * homes.filter((h) => linksTo(h, page)).length }));
+      const each = [...pages].map(([title, page]) => ({
+        title,
+        score: siteScore(partStems, page) + 2 * homes.filter((h) => linksTo(h, page)).length
+      }));
       const top = Math.max(0, ...each.map((x) => x.score));
       const winners = each.filter((x) => x.score === top);
       if (top >= 1 && winners.length === 1) partSites.set(part, winners[0].title);
     }
-    if (partSites.size) ports.onEvent?.({ type: "guard", text: `parts placed: ${[...partSites].map(([p, t]) => `${compact(p, 40)} on ${t}`).join("; ")}` });
+    if (partSites.size)
+      ports.onEvent?.({
+        type: "guard",
+        text: `parts placed: ${[...partSites].map(([p, t]) => `${compact(p, 40)} on ${t}`).join("; ")}`
+      });
     hostsSeen.clear();
     if (hostOf(obs.url)) hostsSeen.add(hostOf(obs.url));
     if (moveTo) {
@@ -3541,7 +3849,11 @@ async function runLevel(input, given, level) {
       const before = obs.snapshot;
       await ports.execute(act.value, obs.snapshot);
       obs = await ports.observe();
-      const textOf = (snap) => pageFacts(before, snap).filter((f) => !/^Page Title\b/i.test(f)).filter((f) => !/^(?:button|menuitem|link|generic|row|cell|img|checkbox|region)\b[^:]*:?\s*$/i.test(f)).filter((f) => /[A-Za-z0-9]{2}/.test(f.replace(/^[^:]*:/, "")) || !/:/.test(f));
+      const textOf = (snap) => pageFacts(before, snap).filter((f) => !/^Page Title\b/i.test(f)).filter(
+        (f) => !/^(?:button|menuitem|link|generic|row|cell|img|checkbox|region)\b[^:]*:?\s*$/i.test(
+          f
+        )
+      ).filter((f) => /[A-Za-z0-9]{2}/.test(f.replace(/^[^:]*:/, "")) || !/:/.test(f));
       let said = textOf(obs.snapshot);
       for (let i = 0; i < 3 && wait.ok; i++) {
         await ports.execute(wait.value, obs.snapshot);
@@ -3551,10 +3863,16 @@ async function runLevel(input, given, level) {
         said = more;
       }
       level.memory.add(said);
-      if (said.length) level.notes.push(`${sender}'s message: ${compact(said.join(" "), 300)}`.slice(0, MAX_NOTE_CHARS * 2));
+      if (said.length)
+        level.notes.push(
+          `${sender}'s message: ${compact(said.join(" "), 300)}`.slice(0, MAX_NOTE_CHARS * 2)
+        );
       ports.onEvent?.({ type: "guard", text: `harness: ${open} (${sender}'s message, read first)` });
     } else {
-      ports.onEvent?.({ type: "guard", text: `no message from ${sender} on this page (${(obs.snapshot.match(/- row\b/g) ?? []).length} rows)` });
+      ports.onEvent?.({
+        type: "guard",
+        text: `no message from ${sender} on this page (${(obs.snapshot.match(/- row\b/g) ?? []).length} rows)`
+      });
     }
   }
   const record = level.depth === 0 && nestable ? ownRecord(goal) : null;
@@ -3562,12 +3880,16 @@ async function runLevel(input, given, level) {
     progress(`Finding ${record.replace(/^my\s+/i, "your ")} first`);
     const lookGoal = `Open ${record} on the site that manages it, not an email about it (done when: the site's own page for it is shown, with what can be done to it). Part of: ${goal}`;
     ports.onEvent?.({ type: "subgoal", depth: 1, goal: lookGoal });
-    const result = await runLevel({ goal: lookGoal, maxActions: input.maxActions ?? AGENT_MAX_ACTIONS }, ports, {
-      ...level,
-      depth: 1,
-      within: [goal],
-      look: true
-    });
+    const result = await runLevel(
+      { goal: lookGoal, maxActions: input.maxActions ?? AGENT_MAX_ACTIONS },
+      ports,
+      {
+        ...level,
+        depth: 1,
+        within: [goal],
+        look: true
+      }
+    );
     ports.onEvent?.({ type: "subgoal", depth: 1, goal: lookGoal, result });
     actions += result.actions;
     handoffs += result.handoffs;
@@ -3576,22 +3898,49 @@ async function runLevel(input, given, level) {
     if (result.outcome === "success") {
       const key = recordKeyOf(obs.snapshot, obs.url);
       if (key) level.facts.key = key;
-      level.notes.push(`opened ${record}${key ? ` (${key})` : ""}: ${compact(result.summary, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS));
+      level.notes.push(
+        `opened ${record}${key ? ` (${key})` : ""}: ${compact(result.summary, MAX_NOTE_CHARS)}`.slice(
+          0,
+          MAX_NOTE_CHARS
+        )
+      );
       past.push(`Open ${record} -> done`);
     }
   }
-  const placeSites = new Map(level.notes.map((n) => /^site for the (\S+): (.+?) \(/.exec(n)).filter((m) => Boolean(m)).map((m) => [m[1], m[2]]));
-  const placed = (part) => partSites.has(part) && !taskPlaces(part).some((w) => placeSites.has(w)) ? `${part} (on ${partSites.get(part)})` : part.replace(/\b((?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]+))\b/, (all, _p, word) => placeSites.has(word) ? `${all} (on ${placeSites.get(word)})` : all);
+  const placeSites = new Map(
+    level.notes.map((n) => /^site for the (\S+): (.+?) \(/.exec(n)).filter((m) => Boolean(m)).map((m) => [m[1], m[2]])
+  );
+  const placed = (part) => partSites.has(part) && !taskPlaces(part).some((w) => placeSites.has(w)) ? `${part} (on ${partSites.get(part)})` : part.replace(
+    /\b((?:in|on|at|into|onto|to|from)\s+(?:the|my|our|your)\s+([A-Za-z][A-Za-z-]+))\b/,
+    (all, _p, word) => placeSites.has(word) ? `${all} (on ${placeSites.get(word)})` : all
+  );
   const fixed = level.depth === 0 && !level.look ? taskParts(goal).flatMap((part) => perSiteParts(part, accountSites(goal))).map(placed) : [];
   let planned = fixed.length >= 2 ? fixed.map((part, i) => `${i + 1} ${asStep(part).title}`).join("\n") : null;
   const sub = level.depth > 0 && !level.look;
-  const finished = sub ? level.notes.filter((n) => !/: last try: /.test(n)).filter((n) => !/^site for the |^[A-Z][a-z]+'s message: /.test(n)).map((n) => ({ title: compact((n.split(/ \(done when:|\. Part of: |: /)[0] ?? n).replace(/^opened /, "Open "), 80), check: "" })) : [];
+  const finished = sub ? level.notes.filter((n) => !/: last try: /.test(n)).filter((n) => !/^site for the |^[A-Z][a-z]+'s message: /.test(n)).map((n) => ({
+    title: compact(
+      (n.split(/ \(done when:|\. Part of: |: /)[0] ?? n).replace(/^opened /, "Open "),
+      80
+    ),
+    check: ""
+  })) : [];
   const own = (goal.split(/ \(done when:|\. Part of: /)[0] ?? goal).trim();
-  progress(level.depth === 0 ? planned ? `The task has ${fixed.length} parts` : "Planning the task" : `Planning: ${compact(own, 80)}`);
+  progress(
+    level.depth === 0 ? planned ? `The task has ${fixed.length} parts` : "Planning the task" : `Planning: ${compact(own, 80)}`
+  );
   while (planned === null) {
     const view = sub ? planningView(goal, obs.snapshot) : obs.snapshot;
     planned = await reply(
-      ports.planner(plannerRequest(finished.length ? { goal, snapshot: view, done: finished, reason: `only this part is left now: ${compact(own, 120)}` } : { goal, snapshot: view }))
+      ports.planner(
+        plannerRequest(
+          finished.length ? {
+            goal,
+            snapshot: view,
+            done: finished,
+            reason: `only this part is left now: ${compact(own, 120)}`
+          } : { goal, snapshot: view }
+        )
+      )
     );
     if (planned === null) {
       const said = await ports.userTookOver();
@@ -3606,16 +3955,24 @@ async function runLevel(input, given, level) {
   const kept = read.ok ? read.value.filter((step) => !finished.some((f) => sameTitle(f.title, step.title))) : [];
   const first = read.ok && kept.length ? { ok: true, value: kept } : read;
   if (!first.ok) return stop(`The plan could not be read: ${first.error}.`, 0, handoffs);
-  let plan = first.value.filter((step, i, all) => i === 0 || !sameTitle(step.title, all[i - 1]?.title ?? ""));
+  let plan = first.value.filter(
+    (step, i, all) => i === 0 || !sameTitle(step.title, all[i - 1]?.title ?? "")
+  );
   if (level.depth === 0) plan = topChecklist(goal, plan);
   plan = taskDates(plan, level.task);
   if (level.depth === 0) {
     level.facts.value = taskFacts(goal, plan, level.memory.text);
     const { checks, send, sendAsk: ask } = level.facts.value;
-    if (ask && !plan.some((step) => SEND_STEP.test(step.title))) plan = [...plan, { title: ask, check: "" }];
-    if (checks.length || send) ports.onEvent?.({ type: "guard", text: `requires: ${[...checks, ...send ? ["a real send"] : []].join("; ")}` });
+    if (ask && !plan.some((step) => SEND_STEP.test(step.title)))
+      plan = [...plan, { title: ask, check: "" }];
+    if (checks.length || send)
+      ports.onEvent?.({
+        type: "guard",
+        text: `requires: ${[...checks, ...send ? ["a real send"] : []].join("; ")}`
+      });
   }
-  if (level.depth > 0 && level.facts.value.send) plan = plan.filter((step) => !SEND_STEP.test(step.title));
+  if (level.depth > 0 && level.facts.value.send)
+    plan = plan.filter((step) => !SEND_STEP.test(step.title));
   if (level.later?.length) plan = ownSteps(plan, level.later);
   if (level.depth > 0 && plan.length <= 1 && !level.look) {
     return {
@@ -3631,8 +3988,12 @@ async function runLevel(input, given, level) {
   if (sweep && !level.look && hostOf(obs.url) === sweep.host) {
     while (plan.length > 1) {
       const to = siteStepTitle(plan[0].title, [...sweep.scores.keys()]);
-      if (!to || to === sweep.start || (sweep.scores.get(to) ?? 0) >= (sweep.scores.get(sweep.start) ?? 0)) break;
-      ports.onEvent?.({ type: "guard", text: `dropped "${plan[0].title}": ${sweep.start} shows more of the task` });
+      if (!to || to === sweep.start || (sweep.scores.get(to) ?? 0) >= (sweep.scores.get(sweep.start) ?? 0))
+        break;
+      ports.onEvent?.({
+        type: "guard",
+        text: `dropped "${plan[0].title}": ${sweep.start} shows more of the task`
+      });
       plan = plan.slice(1);
     }
   }
@@ -3675,7 +4036,13 @@ async function runLevel(input, given, level) {
     const row = obs.snapshot.split("\n").find((x) => x.includes(`[ref=${ref}]`)) ?? "";
     const name = /"([^"]+)"/.exec(row)?.[1] ?? "";
     const own2 = (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : (level.task ?? goal).split(/ Known: /)[0]) ?? "";
-    return mixedSelectAll(name, partThing(own2) ?? partThing(`the ${/\b(?:all|every|each)\s+(?:the\s+|my\s+)?([a-z]+)/i.exec(own2)?.[1] ?? ""}`), obs.snapshot);
+    return mixedSelectAll(
+      name,
+      partThing(own2) ?? partThing(
+        `the ${/\b(?:all|every|each)\s+(?:the\s+|my\s+)?([a-z]+)/i.exec(own2)?.[1] ?? ""}`
+      ),
+      obs.snapshot
+    );
   };
   const echoedReply = (l) => {
     const m = /^(?:type|fill)\(\s*(?:f\d+)?e\d+\s*,\s*"([^"]{12,})"/.exec(l);
@@ -3692,12 +4059,19 @@ async function runLevel(input, given, level) {
     if (!boundFor.get(key)) return null;
     const m = /^(?:select|type|fill)\(\s*(?:f\d+)?e\d+\s*,\s*"([^"]*)"/.exec(l);
     if (!m) return null;
-    const words = (t) => new Set((t.match(/[a-z]{3,}/gi) ?? []).map((w) => w.toLowerCase().replace(/(?:ing|ed|es|s|e)$/, "")));
-    const own2 = words((level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? "");
-    const others = words((level.depth > 0 ? level.later ?? [] : plan.filter((_, i) => i !== current - 1).map((p) => p.title)).join(" "));
+    const words = (t) => new Set(
+      (t.match(/[a-z]{3,}/gi) ?? []).map((w) => w.toLowerCase().replace(/(?:ing|ed|es|s|e)$/, ""))
+    );
+    const own2 = words(
+      (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? ""
+    );
+    const others = words(
+      (level.depth > 0 ? level.later ?? [] : plan.filter((_, i) => i !== current - 1).map((p) => p.title)).join(" ")
+    );
     const value = [...words(m[1])];
     if (!value.length || value.some((w) => own2.has(w))) return null;
-    if (value.some((w) => others.has(w))) return `"${m[1]}" belongs to another part of the task, not this one: on this record do only what this part asks`;
+    if (value.some((w) => others.has(w)))
+      return `"${m[1]}" belongs to another part of the task, not this one: on this record do only what this part asks`;
     if (/^select\(/.test(l)) {
       const ref = /^select\(\s*((?:f\d+)?e\d+)/.exec(l)?.[1];
       const lines = obs.snapshot.split("\n");
@@ -3710,7 +4084,8 @@ async function runLevel(input, given, level) {
           if (o) options.push(o[1]);
         }
         const named2 = (set) => options.some((o) => [...words(o)].some((w) => set.has(w)));
-        if (named2(others) && !named2(own2)) return `this part does not ask to change that field (another part does): on this record do only what this part asks`;
+        if (named2(others) && !named2(own2))
+          return `this part does not ask to change that field (another part does): on this record do only what this part asks`;
       }
     }
     return null;
@@ -3723,11 +4098,15 @@ async function runLevel(input, given, level) {
     if (!/textbox/.test(row) || !IDENTIFIER.test(name) || !/\d/.test(m[2])) return null;
     const chars = m[2].replace(/[\s-]+/g, "").split("").map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     const read2 = level.memory.text.split("\n").filter((x) => !/\b(?:type|fill|click|select)\(|not on any page|never guess/.test(x)).join("\n");
-    const seen2 = new RegExp(`(?<![A-Za-z0-9])${chars.join("[\\s-]?")}(?![A-Za-z0-9])`, "i").test(`${goal.split(/ Known: /)[0]} ${read2} ${obs.snapshot}`);
+    const seen2 = new RegExp(`(?<![A-Za-z0-9])${chars.join("[\\s-]?")}(?![A-Za-z0-9])`, "i").test(
+      `${goal.split(/ Known: /)[0]} ${read2} ${obs.snapshot}`
+    );
     if (seen2) return null;
     if (!seeking.now && !sought.has(name)) {
       const heading = /- heading "([^"]+)"/.exec(obs.snapshot)?.[1] ?? "";
-      const words = [...new Set(`${heading} ${name}`.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter((w) => !SEEK_STOP.has(w));
+      const words = [
+        ...new Set(`${heading} ${name}`.toLowerCase().match(/[a-z]{4,}/g) ?? [])
+      ].filter((w) => !SEEK_STOP.has(w));
       if (words.length >= 2 && obs.url) {
         seeking.now = { words, back: obs.url, field: name, stage: "mail" };
         sought.add(name);
@@ -3740,7 +4119,9 @@ async function runLevel(input, given, level) {
     const name = /button "([^"]+)"/.exec(actionKind(l, obs.snapshot))?.[1] ?? "";
     const verb = new RegExp(`^\\W*(${LOSS_VERBS})\\b`, "i").exec(name)?.[1]?.toLowerCase();
     if (!verb) return null;
-    const asked = new RegExp(`\\b${verb.replace(/e$/, "")}(?!l?ed\\b)`, "i").test(`${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ""}`);
+    const asked = new RegExp(`\\b${verb.replace(/e$/, "")}(?!l?ed\\b)`, "i").test(
+      `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ""}`
+    );
     return asked ? null : `"${name}" ${verb === "merge" ? "merges" : "removes"} something the task does not ask to change`;
   };
   let touchedAt = null;
@@ -3779,7 +4160,9 @@ async function runLevel(input, given, level) {
       return { outcome: "success", summary, actions, handoffs, sent: true };
     }
     ledger.add(step);
-    const undone = plan.findIndex((_, i) => i + 1 >= current && i + 1 < step && !ledger.has(i + 1) && !setAside.has(i + 1)) + 1;
+    const undone = plan.findIndex(
+      (_, i) => i + 1 >= current && i + 1 < step && !ledger.has(i + 1) && !setAside.has(i + 1)
+    ) + 1;
     if (undone) {
       guard(`step ${step} sent; step ${undone} is not done yet: back to it`);
       past.push(`${compact(plan[step - 1]?.title ?? "", 80)} -> done: sent`);
@@ -3798,7 +4181,8 @@ async function runLevel(input, given, level) {
     let answer = notesAnswer();
     if (ports.answerer) {
       const written = await reply(ports.answerer(answerRequest({ goal, snapshot: obs.snapshot })));
-      if (written) answer = agentReplyText(written, "planner").replace(/^answer\((.*)\)$/s, "$1").replace(/^"|"$/g, "") || answer;
+      if (written)
+        answer = agentReplyText(written, "planner").replace(/^answer\((.*)\)$/s, "$1").replace(/^"|"$/g, "") || answer;
     }
     if (setAside.size) return { ...stop(leftUndone(), actions, handoffs), sent: true };
     return { outcome: "success", summary: answer, actions, handoffs, sent: true };
@@ -3835,9 +4219,24 @@ ${ranked}`;
     const history = await historyFor(role);
     const view = ports.pageView;
     if (!view?.roles.includes(role)) return build(void 0, history);
-    return rankedPageView(build(fullPageAx(role === "actor" ? rowNamedControls(withoutControls(fitView(obs.snapshot, level.task), refused, `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ""}`)) : obs.snapshot), history), view.score, {
-      budget: view.budget ?? 4e3
-    });
+    return rankedPageView(
+      build(
+        fullPageAx(
+          role === "actor" ? rowNamedControls(
+            withoutControls(
+              fitView(obs.snapshot, level.task),
+              refused,
+              `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ""}`
+            )
+          ) : obs.snapshot
+        ),
+        history
+      ),
+      view.score,
+      {
+        budget: view.budget ?? 4e3
+      }
+    );
   };
   const dropped = /* @__PURE__ */ new Set();
   const stepKey = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -3854,7 +4253,10 @@ ${ranked}`;
       stepTries.set(current, tries);
       if (tries >= 4 && level.depth === 0 && current < plan.length) {
         setAside.add(current);
-        ports.onEvent?.({ type: "guard", text: `step ${current} set aside: every way of doing it failed; on to step ${current + 1}` });
+        ports.onEvent?.({
+          type: "guard",
+          text: `step ${current} set aside: every way of doing it failed; on to step ${current + 1}`
+        });
         past.push(`${compact(stuck, 80)} -> not done, set aside`);
         level.budget.replans = 0;
         current += 1;
@@ -3862,24 +4264,44 @@ ${ranked}`;
         return null;
       }
       if (tries >= 2) {
-        ports.onEvent?.({ type: "guard", text: `step ${current} done directly: its own plans did not work` });
+        ports.onEvent?.({
+          type: "guard",
+          text: `step ${current} done directly: its own plans did not work`
+        });
         return null;
       }
       expanded.delete(current);
-      level.notes.push(`${compact(stuck, 60)}: last try: ${compact(reason, 120)}`.slice(0, MAX_NOTE_CHARS));
+      level.notes.push(
+        `${compact(stuck, 60)}: last try: ${compact(reason, 120)}`.slice(0, MAX_NOTE_CHARS)
+      );
       if (level.notes.length > MAX_NOTES) level.notes.splice(0, level.notes.length - MAX_NOTES);
-      ports.onEvent?.({ type: "guard", text: `step ${current} planned again on its own: ${compact(reason, 120)}` });
+      ports.onEvent?.({
+        type: "guard",
+        text: `step ${current} planned again on its own: ${compact(reason, 120)}`
+      });
       return null;
     }
     if (level.depth > 0 && ++localReplans > MAX_SUB_REPLANS) {
-      return { outcome: "stopped", summary: `stuck after ${MAX_SUB_REPLANS} re-plans: ${compact(reason, 160)}`, actions, handoffs };
+      return {
+        outcome: "stopped",
+        summary: `stuck after ${MAX_SUB_REPLANS} re-plans: ${compact(reason, 160)}`,
+        actions,
+        handoffs
+      };
     }
     const done = plan.slice(0, current - 1);
     const leaving = plan[current - 1]?.title;
     if (leaving) dropped.add(stepKey(leaving));
     const ask = async (why, sample = false) => {
-      const request = plannerRequest({ goal, snapshot: obs.snapshot, done, reason: await recalled(why) });
-      const text = await reply(sample ? ports.planner(request, { sample: true }) : ports.planner(request));
+      const request = plannerRequest({
+        goal,
+        snapshot: obs.snapshot,
+        done,
+        reason: await recalled(why)
+      });
+      const text = await reply(
+        sample ? ports.planner(request, { sample: true }) : ports.planner(request)
+      );
       return text === null ? null : parseAgentPlan(agentReplyText(text, "planner"), done.length + 1);
     };
     let next = await ask(reason);
@@ -3902,8 +4324,10 @@ ${ranked}`;
       (step, i, all) => !done.some((d) => sameTitle(d.title, step.title)) && !all.slice(0, i).some((d) => sameTitle(d.title, step.title)) && evaluateCheck(step.check, obs.snapshot) !== true
     );
     plan = taskDates([...done, ...fresh.length ? fresh : next.value], level.task);
-    if (level.depth > 0 && level.facts.value.send) plan = plan.filter((step) => !SEND_STEP.test(step.title));
-    if (level.later?.length) plan = [...plan.slice(0, done.length), ...ownSteps(plan.slice(done.length), level.later)];
+    if (level.depth > 0 && level.facts.value.send)
+      plan = plan.filter((step) => !SEND_STEP.test(step.title));
+    if (level.later?.length)
+      plan = [...plan.slice(0, done.length), ...ownSteps(plan.slice(done.length), level.later)];
     if (level.depth > 0) plan = plan.slice(0, Math.max(MAX_SUB_STEPS, done.length + 1));
     current = done.length + 1;
     for (const n of [...ledger]) if (n >= current) ledger.delete(n);
@@ -3943,20 +4367,27 @@ ${ranked}`;
       const verdict = firstLine.ok ? firstLine : parseAgentVerdict(judgedText.replace(/<\/?think>/g, "").trim(), plan.length);
       if (!verdict.ok) {
         if (++unreadable >= MAX_INVALID_ACTIONS) {
-          return stop(`The check of the page could not be read: ${verdict.error}.`, actions, handoffs);
+          return stop(
+            `The check of the page could not be read: ${verdict.error}.`,
+            actions,
+            handoffs
+          );
         }
         guard(`unreadable verdict, going on with step ${current}`);
       } else unreadable = 0;
       const judged = verdict.ok ? verdict.value : { kind: "continue", step: current };
       ports.onEvent?.({ type: "verdict", verdict: judged });
-      if (judged.kind === "fail") return { outcome: "fail", summary: judged.text, actions, handoffs };
+      if (judged.kind === "fail")
+        return { outcome: "fail", summary: judged.text, actions, handoffs };
       if (judged.kind === "success") {
         let answer = judged.text;
         const own2 = goal.split(/ \(done when:|\. Part of: /)[0] ?? goal;
         if (level.depth > 0) {
           if (level.look && onMailSite(obs.snapshot, obs.url) && ++rejected < MAX_REJECTED_SUCCESS) {
             guard("success rejected: an email about it is not its own page");
-            past.push(`not done yet: ${compact(own2, 80)}: this is an email about it; open it on the site that manages it`);
+            past.push(
+              `not done yet: ${compact(own2, 80)}: this is an email about it; open it on the site that manages it`
+            );
             continue;
           }
           const left = valuesLeft(0, own2);
@@ -3966,18 +4397,33 @@ ${ranked}`;
             continue;
           }
           if ((TRANSACTION.test(own2) || Boolean(boundFor.get(0))) && !stateOn.size && !sentOn.size && !level.facts.sent) {
-            if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: ${compact(own2, 80)} (the site never confirmed it).`, actions, handoffs);
+            if (++rejected >= MAX_REJECTED_SUCCESS)
+              return stop(
+                `Not done: ${compact(own2, 80)} (the site never confirmed it).`,
+                actions,
+                handoffs
+              );
             guard("success rejected: the site has not confirmed it");
-            past.push(`not done yet: ${compact(own2, 80)}: the site has not confirmed it; finish it on the site (its own button), then check the confirmation`);
+            past.push(
+              `not done yet: ${compact(own2, 80)}: the site has not confirmed it; finish it on the site (its own button), then check the confirmation`
+            );
             continue;
           }
           if (selectionMissing(own2, obs.snapshot) && ++rejected < MAX_REJECTED_SUCCESS) {
             guard("success rejected: no row of the list is selected");
-            past.push(`not done yet: ${compact(own2, 80)}: no row is selected; select them with the list's own select-all or their checkboxes`);
+            past.push(
+              `not done yet: ${compact(own2, 80)}: no row is selected; select them with the list's own select-all or their checkboxes`
+            );
             continue;
           }
-          if (!stepUnset(own2, obs.snapshot)) return { outcome: "success", summary: answer, actions, handoffs };
-          if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: ${compact(own2, 80)} (the page shows it empty).`, actions, handoffs);
+          if (!stepUnset(own2, obs.snapshot))
+            return { outcome: "success", summary: answer, actions, handoffs };
+          if (++rejected >= MAX_REJECTED_SUCCESS)
+            return stop(
+              `Not done: ${compact(own2, 80)} (the page shows it empty).`,
+              actions,
+              handoffs
+            );
           guard(`success rejected: the page shows "${compact(own2, 60)}" not done`);
           past.push(`not done yet: ${compact(own2, 80)}: the page still shows it empty`);
         } else if (current < plan.length) {
@@ -3985,25 +4431,45 @@ ${ranked}`;
           if (moved.current > current) {
             const next = plan[moved.current - 1];
             guard(`success with steps left: on to step ${moved.current}`);
-            past.push(`not done yet: step ${moved.current} ${compact(next?.title ?? "", 80)} is left`);
+            past.push(
+              `not done yet: step ${moved.current} ${compact(next?.title ?? "", 80)} is left`
+            );
             current = moved.current;
             showPlan();
             continue;
           } else if (++rejected >= MAX_REJECTED_SUCCESS) {
-            return stop(`Not done: step ${current} is not done (${moved.note ?? "its check is not met"}).`, actions, handoffs);
+            return stop(
+              `Not done: step ${current} is not done (${moved.note ?? "its check is not met"}).`,
+              actions,
+              handoffs
+            );
           } else {
             guard(`success rejected: ${moved.note ?? `step ${current} is not done`}`);
             past.push(`not done yet: ${compact(plan[current - 1]?.title ?? "", 80)}`);
           }
         } else if (level.depth === 0 && current === advancedTo && actions === stepFrom && !subDone.has(current) && !stateOn.has(current) && !ledger.has(current) && evaluateCheck(plan[current - 1]?.check, obs.snapshot) !== true) {
-          if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: step ${current} (${compact(plan[current - 1]?.title ?? "", 80)}) was never begun.`, actions, handoffs);
+          if (++rejected >= MAX_REJECTED_SUCCESS)
+            return stop(
+              `Not done: step ${current} (${compact(plan[current - 1]?.title ?? "", 80)}) was never begun.`,
+              actions,
+              handoffs
+            );
           guard(`success rejected: step ${current} was never begun`);
           past.push(`not done yet: ${compact(plan[current - 1]?.title ?? "", 80)}`);
         } else if (level.depth === 0 && boundFor.get(current) && (!stateOn.has(current) || valuesLeft(current, plan[current - 1]?.title ?? "").length)) {
           const left = valuesLeft(current, plan[current - 1]?.title ?? "");
-          if (++rejected >= MAX_REJECTED_SUCCESS) return stop(`Not done: ${compact(plan[current - 1]?.title ?? "", 80)} (${left.length ? `the record does not show ${left.join(", ")}` : "the site never confirmed it"}).`, actions, handoffs);
-          guard(`success rejected: ${left.length ? `the record does not show ${left.join(", ")}` : "the site has not confirmed it"}`);
-          past.push(`not done yet: ${compact(plan[current - 1]?.title ?? "", 80)}: ${left.length ? `set ${left.join(", ")} and save` : "finish it with the site's own button"}`);
+          if (++rejected >= MAX_REJECTED_SUCCESS)
+            return stop(
+              `Not done: ${compact(plan[current - 1]?.title ?? "", 80)} (${left.length ? `the record does not show ${left.join(", ")}` : "the site never confirmed it"}).`,
+              actions,
+              handoffs
+            );
+          guard(
+            `success rejected: ${left.length ? `the record does not show ${left.join(", ")}` : "the site has not confirmed it"}`
+          );
+          past.push(
+            `not done yet: ${compact(plan[current - 1]?.title ?? "", 80)}: ${left.length ? `set ${left.join(", ")} and save` : "finish it with the site's own button"}`
+          );
         } else if (SEND_STEP.test(plan[current - 1]?.title ?? "") && !sentOn.has(current) && // The send step added for the task's own ask is done once that send went out in an earlier
         // step's sub-level; asking for it again would send the mail twice.
         !(level.facts.sent && plan[current - 1]?.title === level.facts.value.sendAsk)) {
@@ -4011,16 +4477,24 @@ ${ranked}`;
             return stop(`Not done: step ${current} sent nothing.`, actions, handoffs);
           }
           guard(`success rejected: step ${current} sent nothing`);
-          past.push(`not done yet: ${compact(plan[current - 1]?.title ?? "", 80)}: nothing was sent`);
+          past.push(
+            `not done yet: ${compact(plan[current - 1]?.title ?? "", 80)}: nothing was sent`
+          );
         } else if (level.facts.value.send && !level.facts.sent) {
           if (++rejected >= MAX_REJECTED_SUCCESS) {
-            return stop("Not done: the task asks to send something and nothing was sent.", actions, handoffs);
+            return stop(
+              "Not done: the task asks to send something and nothing was sent.",
+              actions,
+              handoffs
+            );
           }
           guard("success rejected: the task asks for a send, nothing was sent");
           past.push("not done yet: the task asks to send something; nothing was sent");
         } else {
           if (ports.answerer) {
-            const written = await reply(ports.answerer(answerRequest({ goal, snapshot: obs.snapshot })));
+            const written = await reply(
+              ports.answerer(answerRequest({ goal, snapshot: obs.snapshot }))
+            );
             if (written === null) continue;
             answer = agentReplyText(written, "planner").replace(/^answer\((.*)\)$/s, "$1").replace(/^"|"$/g, "") || answer;
           }
@@ -4030,7 +4504,11 @@ ${ranked}`;
           rejected += 1;
           guard(`success rejected: ${why2}`);
           if (rejected >= MAX_REJECTED_SUCCESS) {
-            return stop(`Not done: the answer is not backed by the page (${why2}).`, actions, handoffs);
+            return stop(
+              `Not done: the answer is not backed by the page (${why2}).`,
+              actions,
+              handoffs
+            );
           }
           past.push(`not done yet: ${why2}`);
         }
@@ -4044,7 +4522,8 @@ ${ranked}`;
         heard(said, prev);
         continue;
       } else if (judged.kind === "replan") {
-        if (++level.budget.replans > MAX_REPLANS) return stop("Stopped after too many re-plans.", actions, handoffs);
+        if (++level.budget.replans > MAX_REPLANS)
+          return stop("Stopped after too many re-plans.", actions, handoffs);
         const replanned = await replanWith(judged.text);
         if (replanned === "interrupted") continue;
         if (replanned) return replanned;
@@ -4056,19 +4535,28 @@ ${ranked}`;
         const notThere = plan.slice(current - 1, Math.max(current - 1, moved.current - 1)).findIndex((st) => {
           const site = siteOfStep(st.title, goal);
           const on = siteStepIsOn(st.title, goal);
-          return Boolean(site && here && site.host !== here || on && here && !seen2.has(on.host));
+          return Boolean(
+            site && here && site.host !== here || on && here && !seen2.has(on.host)
+          );
         });
-        const unconfirmed = plan.slice(current - 1, Math.max(current - 1, moved.current - 1)).findIndex((st, i) => selectionMissing(st.title, obs.snapshot) || (TRANSACTION.test(st.title) || level.depth === 0 && (stepTries.get(current + i) ?? 0) >= 2 || Boolean(boundFor.get(current + i)) || level.depth === 0 && plan.length > 1 && !SEND_STEP.test(st.title) && [...boundFor.values()].some(Boolean) && Boolean(partThing(st.title))) && !subDone.has(current + i) && !stateOn.has(current + i) && !sentOn.has(current + i) || valuesLeft(current + i, st.title).length > 0);
+        const unconfirmed = plan.slice(current - 1, Math.max(current - 1, moved.current - 1)).findIndex(
+          (st, i) => selectionMissing(st.title, obs.snapshot) || (TRANSACTION.test(st.title) || level.depth === 0 && (stepTries.get(current + i) ?? 0) >= 2 || Boolean(boundFor.get(current + i)) || level.depth === 0 && plan.length > 1 && !SEND_STEP.test(st.title) && [...boundFor.values()].some(Boolean) && Boolean(partThing(st.title))) && !subDone.has(current + i) && !stateOn.has(current + i) && !sentOn.has(current + i) || valuesLeft(current + i, st.title).length > 0
+        );
         if (notThere >= 0) {
           current = current + notThere;
           for (let n = current; n <= plan.length; n += 1) if (!sentOn.has(n)) ledger.delete(n);
           const t = plan[current - 1].title;
-          guard(`step ${current} not done: the run has not been on ${(siteOfStep(t, goal) ?? siteStepIsOn(t, goal)).title} for it`);
+          guard(
+            `step ${current} not done: the run has not been on ${(siteOfStep(t, goal) ?? siteStepIsOn(t, goal)).title} for it`
+          );
         } else if (unconfirmed >= 0) {
           current = current + unconfirmed;
-          for (let n = current; n <= plan.length; n += 1) if (!sentOn.has(n) && !stateOn.has(n)) ledger.delete(n);
+          for (let n = current; n <= plan.length; n += 1)
+            if (!sentOn.has(n) && !stateOn.has(n)) ledger.delete(n);
           guard(`step ${current} not done: the site has not confirmed it`);
-          past.push(`not done yet: ${compact(plan[current - 1].title, 80)}: the site has not confirmed it; finish it with the site's own button`);
+          past.push(
+            `not done yet: ${compact(plan[current - 1].title, 80)}: the site has not confirmed it; finish it with the site's own button`
+          );
         } else current = moved.current;
         showPlan();
       }
@@ -4081,7 +4569,9 @@ ${ranked}`;
     const listAsk = level.depth === 0 && !level.look && !LIST_BUY.has(level.memory) ? listBuyAsk(level.task ?? goal) : null;
     if (listAsk) {
       LIST_BUY.add(level.memory);
-      const bar = [...obs.snapshot.matchAll(/^\s+- link "([^"]*)" \[ref=(e99\d{3})\]:\n\s+- \/url: (\S+)/gm)].map((m) => ({ title: m[1], url: m[3] }));
+      const bar = [
+        ...obs.snapshot.matchAll(/^\s+- link "([^"]*)" \[ref=(e99\d{3})\]:\n\s+- \/url: (\S+)/gm)
+      ].map((m) => ({ title: m[1], url: m[3] }));
       const run = async (line2, why2) => {
         if (!line2) return false;
         const a = parseAgentAction(line2, obs.snapshot);
@@ -4106,48 +4596,76 @@ ${ranked}`;
       let fileNote = "";
       if (files && shop) {
         await run(`goto(${JSON.stringify(files.url)})`, "list buy: the file");
-        await run(obs.snapshot.match(/^\s*- link "Files?" \[ref=([\w-]+)\]/m) ? `click(${/^\s*- link "Files?" \[ref=([\w-]+)\]/m.exec(obs.snapshot)[1]})` : null, "list buy: files");
+        await run(
+          obs.snapshot.match(/^\s*- link "Files?" \[ref=([\w-]+)\]/m) ? `click(${/^\s*- link "Files?" \[ref=([\w-]+)\]/m.exec(obs.snapshot)[1]})` : null,
+          "list buy: files"
+        );
         await settle(() => Boolean(fileOpen(listAsk.exclude, obs.snapshot)));
         if (await run(fileOpen(listAsk.exclude, obs.snapshot), `list buy: open ${listAsk.exclude}`)) {
           await settle(() => listAfter(obs.snapshot, listAsk.exclude).length > 0);
           have = listAfter(obs.snapshot, listAsk.exclude);
         }
-        if (!have.length) fileNote = `on ${(obs.url ?? "").slice(0, 90)}, ${(obs.snapshot.match(/^\s*- row\b/gm) ?? []).length} rows, its name ${new RegExp(listAsk.exclude, "i").test(obs.snapshot) ? "on" : "not on"} the page`;
+        if (!have.length)
+          fileNote = `on ${(obs.url ?? "").slice(0, 90)}, ${(obs.snapshot.match(/^\s*- row\b/gm) ?? []).length} rows, its name ${new RegExp(listAsk.exclude, "i").test(obs.snapshot) ? "on" : "not on"} the page`;
         await run(`goto(${JSON.stringify(shop.url)})`, "list buy: the shop");
         const named2 = (re) => {
-          const m = new RegExp(`^\\s*- link "(${re.source})" \\[ref=([\\w-]+)\\]`, "im").exec(obs.snapshot);
+          const m = new RegExp(`^\\s*- link "(${re.source})" \\[ref=([\\w-]+)\\]`, "im").exec(
+            obs.snapshot
+          );
           return m ? `click(${m[2]})` : null;
         };
         const thingRe = new RegExp(listAsk.thing.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-        if (!named2(thingRe)) await run(named2(/recipes?|lists?|collections?/), "list buy: where lists are");
-        if (await run(named2(thingRe), `list buy: ${listAsk.thing}`)) want = listAfter(obs.snapshot, listAsk.noun);
+        if (!named2(thingRe))
+          await run(named2(/recipes?|lists?|collections?/), "list buy: where lists are");
+        if (await run(named2(thingRe), `list buy: ${listAsk.thing}`))
+          want = listAfter(obs.snapshot, listAsk.noun);
       }
       if (!want.length || !have.length) {
-        return stop(`Stopped before ordering: ${!have.length ? `the ${listAsk.exclude} file could not be read (${fileNote})` : `the list for ${listAsk.thing} could not be read`}.`, actions, handoffs);
+        return stop(
+          `Stopped before ordering: ${!have.length ? `the ${listAsk.exclude} file could not be read (${fileNote})` : `the list for ${listAsk.thing} could not be read`}.`,
+          actions,
+          handoffs
+        );
       }
       const missing = listMinus(want, have);
-      guard(`list buy: ${listAsk.thing} needs ${want.length ? want.join(", ") : "(not read)"}; ${listAsk.exclude} has ${have.length ? have.join(", ") : "(not read)"}; to buy: ${missing.join(", ") || "nothing"}`);
+      guard(
+        `list buy: ${listAsk.thing} needs ${want.length ? want.join(", ") : "(not read)"}; ${listAsk.exclude} has ${have.length ? have.join(", ") : "(not read)"}; to buy: ${missing.join(", ") || "nothing"}`
+      );
       const added = [];
       if (want.length && have.length && shop) {
         for (const item of missing) {
           await run(`goto(${JSON.stringify(shop.url)})`, "list buy: the shop");
           const box = searchField(obs.snapshot);
-          if (!await run(box ? `type(${box},${JSON.stringify(item)})` : null, `list buy: search ${item}`)) break;
+          if (!await run(
+            box ? `type(${box},${JSON.stringify(item)})` : null,
+            `list buy: search ${item}`
+          ))
+            break;
           await run('press("Enter")', "list buy: search");
           if (!await run(itemLink(item, obs.snapshot), `list buy: open ${item}`)) break;
-          const add = parsedLines(obs.snapshot).find((l) => l.ref && l.role === "button" && /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? "").trim()));
+          const add = parsedLines(obs.snapshot).find(
+            (l) => l.ref && l.role === "button" && /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? "").trim())
+          );
           if (!await run(add ? `click(${add.ref})` : null, `list buy: add ${item}`)) break;
-          if (!/\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(obs.snapshot)) break;
+          if (!/\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(
+            obs.snapshot
+          ))
+            break;
           added.push(item);
         }
       }
       if (added.length) {
         CARTED.add(level.memory);
-        level.notes.push(`added to the cart: ${added.join(", ")} (${listAsk.exclude} already has ${have.join(", ")})`);
+        level.notes.push(
+          `added to the cart: ${added.join(", ")} (${listAsk.exclude} already has ${have.join(", ")})`
+        );
         past.push(`added to the cart: ${added.join(", ")}; now check out`);
       }
       if (added.length && added.length === missing.length) {
-        plan = [{ title: "Check out the order in the cart", check: "" }, ...plan.filter((st) => SEND_STEP.test(st.title))];
+        plan = [
+          { title: "Check out the order in the cart", check: "" },
+          ...plan.filter((st) => SEND_STEP.test(st.title))
+        ];
         current = 1;
         guard(`list buy: all ${added.length} in the cart; on to the checkout`);
         showPlan();
@@ -4159,8 +4677,16 @@ ${ranked}`;
       const depth = level.depth + 1;
       const within = [...level.within, goal];
       const sub2 = stepNow.title;
-      const facts = ports.historyView ? await level.memory.recall(`${goal} ${stepNow.title}`, ports.historyView.score, 3, obs.snapshot) : [];
-      const subGoal = subgoalText(stepNow, within, [...level.notes, ...facts.map((f) => compact(f, MAX_NOTE_CHARS))]);
+      const facts = ports.historyView ? await level.memory.recall(
+        `${goal} ${stepNow.title}`,
+        ports.historyView.score,
+        3,
+        obs.snapshot
+      ) : [];
+      const subGoal = subgoalText(stepNow, within, [
+        ...level.notes,
+        ...facts.map((f) => compact(f, MAX_NOTE_CHARS))
+      ]);
       ports.onEvent?.({ type: "subgoal", depth, goal: subGoal });
       const expandedStep = current;
       const result2 = await runLevel({ goal: subGoal, maxActions: maxActions - actions }, ports, {
@@ -4171,7 +4697,10 @@ ${ranked}`;
         // Every other step above, done or to come: the seat sub-goal re-planned "Open the booking
         // flow" and "Select a nonstop flight", went back to step 1 four times and spent the run's
         // re-plans (26 Nov, run 22).
-        later: [...plan.filter((_, i) => i !== current - 1).map((p) => p.title), ...level.later ?? []],
+        later: [
+          ...plan.filter((_, i) => i !== current - 1).map((p) => p.title),
+          ...level.later ?? []
+        ],
         ...stepNow.check ? { doneWhen: stepNow.check } : {}
       });
       ports.onEvent?.({ type: "subgoal", depth, goal: subGoal, result: result2 });
@@ -4186,7 +4715,9 @@ ${ranked}`;
         }
         if (result2.outcome === "success") {
           subDone.add(current);
-          level.notes.push(`${sub2}: ${compact(result2.summary, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS));
+          level.notes.push(
+            `${sub2}: ${compact(result2.summary, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS)
+          );
           level.memory.add([`done: ${sub2}: ${compact(result2.summary, 240)}`]);
           if (level.notes.length > MAX_NOTES) level.notes.splice(0, level.notes.length - MAX_NOTES);
           last = `${compact(sub2)} -> done: ${compact(result2.summary)}`;
@@ -4201,9 +4732,13 @@ ${ranked}`;
           }
           continue;
         }
-        if (actions >= maxActions) return stop(`Stopped after ${actions} actions without finishing.`, actions, handoffs);
-        if (++level.budget.replans > MAX_REPLANS) return stop("Stopped after too many re-plans.", actions, handoffs);
-        const replanned = await replanWith(`${compact(sub2)} ${result2.outcome === "fail" ? "failed" : "stopped"}: ${compact(result2.summary)}`);
+        if (actions >= maxActions)
+          return stop(`Stopped after ${actions} actions without finishing.`, actions, handoffs);
+        if (++level.budget.replans > MAX_REPLANS)
+          return stop("Stopped after too many re-plans.", actions, handoffs);
+        const replanned = await replanWith(
+          `${compact(sub2)} ${result2.outcome === "fail" ? "failed" : "stopped"}: ${compact(result2.summary)}`
+        );
         if (replanned === "interrupted") continue;
         if (replanned) return replanned;
         last = `${compact(sub2)} -> ${result2.outcome}; plan changed`;
@@ -4213,14 +4748,26 @@ ${ranked}`;
     }
     noteOrder(level.memory, obs.snapshot);
     const sending = plan[current - 1];
-    const unmade = sending && SEND_STEP.test(sending.title) ? plan.slice(0, current - 1).map((_, k) => k + 1).filter((i) => TRANSACTION.test(plan[i - 1]?.title ?? "") && (setAside.has(i) || !stateOn.has(i))) : [];
-    if (unmade.length) return stop(`Stopped before sending: step ${unmade[0]} ("${compact(plan[unmade[0] - 1]?.title ?? "", 80)}") was not done, and the mail would report it.`, actions, handoffs);
+    const unmade = sending && SEND_STEP.test(sending.title) ? plan.slice(0, current - 1).map((_, k) => k + 1).filter(
+      (i) => TRANSACTION.test(plan[i - 1]?.title ?? "") && (setAside.has(i) || !stateOn.has(i))
+    ) : [];
+    if (unmade.length)
+      return stop(
+        `Stopped before sending: step ${unmade[0]} ("${compact(plan[unmade[0] - 1]?.title ?? "", 80)}") was not done, and the mail would report it.`,
+        actions,
+        handoffs
+      );
     if (sending && SEND_STEP.test(sending.title) && !sending.title.includes(" \u2014 found: ")) {
       const found = level.notes.filter((n) => !/: last try: /.test(n)).filter((n) => !/^site for the |^[A-Z][a-z]+'s message: /.test(n)).map((n) => n.replace(/^.{0,120}?:\s+/, "")).filter((t) => !/^done: /.test(t)).slice(-2).join("; ");
       const seen2 = found ? "" : refLines(level.memory.text).slice(-2).join("; ");
       const report = tableReport(sending.title, TABLES_SEEN.get(level.memory) ?? []);
       if (!report && !found && !seen2 && /\bfor (?:each|every|all)\b|\breference\b|\bfigures\b|\btotals?\b/i.test(sending.title)) {
-        if (HELD_SEND.has(level.memory) || current < 2) return stop(`Stopped before sending: nothing found yet for "${compact(sending.title, 80)}".`, actions, handoffs);
+        if (HELD_SEND.has(level.memory) || current < 2)
+          return stop(
+            `Stopped before sending: nothing found yet for "${compact(sending.title, 80)}".`,
+            actions,
+            handoffs
+          );
         HELD_SEND.add(level.memory);
         expanded.delete(current - 1);
         metOnce.delete(current - 1);
@@ -4231,7 +4778,11 @@ ${ranked}`;
       }
       const stated = taskStatements(level.task ?? goal).join(" ");
       const picked = ORDERED.has(level.memory) ? PICKED.get(level.memory) : void 0;
-      const facts = [stated, picked && !(found || seen2).includes(picked) ? `ordered: ${picked}` : "", found || seen2].filter(Boolean).map((x) => compact(x, 200)).join("; ");
+      const facts = [
+        stated,
+        picked && !(found || seen2).includes(picked) ? `ordered: ${picked}` : "",
+        found || seen2
+      ].filter(Boolean).map((x) => compact(x, 200)).join("; ");
       const body = [facts, report ? report.replace(/\n/g, "; ") : ""].filter(Boolean).join("; ");
       if (body) {
         plan[current - 1] = { ...sending, title: `${sending.title} \u2014 found: ${body}` };
@@ -4245,7 +4796,12 @@ ${ranked}`;
         plan.push({ title: ownGoal, check: "" });
         guard(`a fitting result shows; "${compact(ownGoal, 80)}" is still to do`);
       } else if (current >= plan.length && level.depth > 0) {
-        return { outcome: "success", summary: `done: ${compact(plan[current - 1]?.title ?? "", 120)}`, actions, handoffs };
+        return {
+          outcome: "success",
+          summary: `done: ${compact(plan[current - 1]?.title ?? "", 120)}`,
+          actions,
+          handoffs
+        };
       }
       ledger.add(current);
       metOnce.add(current);
@@ -4261,9 +4817,17 @@ ${ranked}`;
       SWEEP_TRIES.set(level.memory, tries);
       const keyOf2 = (r) => r.href.replace(/[?#].*$/, "");
       const found = dueRows(sweepPart, obs.snapshot, obs.url ?? "");
-      const due = found?.filter((r) => !swept.has(keyOf2(r)) && (tries.get(keyOf2(r)) ?? 0) < MAX_SWEEP_TRIES) ?? null;
+      const due = found?.filter(
+        (r) => !swept.has(keyOf2(r)) && (tries.get(keyOf2(r)) ?? 0) < MAX_SWEEP_TRIES
+      ) ?? null;
       if (found?.length && found.every((r) => swept.has(keyOf2(r)))) {
-        if (level.depth > 0) return { outcome: "success", summary: `done: ${compact(sweepPart, 120)} (every row was done before)`, actions, handoffs };
+        if (level.depth > 0)
+          return {
+            outcome: "success",
+            summary: `done: ${compact(sweepPart, 120)} (every row was done before)`,
+            actions,
+            handoffs
+          };
         if (!stateOn.has(current)) {
           stateOn.add(current);
           ledger.add(current);
@@ -4431,7 +4995,9 @@ ${ranked}`;
       }
     }
     const readFrom = level.notes.map((n) => /^([A-Z][a-z]+)'s message: /.exec(n)?.[1]).find(Boolean);
-    const bareReply = plan[current - 1]?.title.match(/^(?:reply|respond)\s+(?:to\s+)?(?![A-Z])(.*)$/i);
+    const bareReply = plan[current - 1]?.title.match(
+      /^(?:reply|respond)\s+(?:to\s+)?(?![A-Z])(.*)$/i
+    );
     if (readFrom && bareReply && !/@/.test(plan[current - 1].title)) {
       plan[current - 1] = { ...plan[current - 1], title: `Reply to ${readFrom}: ${bareReply[1]}` };
       guard(`step ${current} is a reply to ${readFrom}, whose message the run read`);
@@ -4442,7 +5008,10 @@ ${ranked}`;
       const addr = addressFor(who, `${obs.snapshot}
 ${level.memory.text}`);
       if (addr) {
-        plan[current - 1] = { ...plan[current - 1], title: plan[current - 1].title.replace(who, `${who} (${addr})`) };
+        plan[current - 1] = {
+          ...plan[current - 1],
+          title: plan[current - 1].title.replace(who, `${who} (${addr})`)
+        };
         guard(`${who}'s address, from the page: ${addr}`);
         showPlan();
       }
@@ -4463,9 +5032,16 @@ ${level.memory.text}`);
         if (seekMove && seekMove !== "wait(1)") s.stage = "read";
         else if (!seekMove) seeking.now = null;
       } else if (!seekMove && s.stage === "read") {
-        const read2 = pageFacts("", obs.snapshot).filter((f) => /\d/.test(f) && !/^(?:button|link|menuitem|row|cell|Page Title)\b/i.test(f));
+        const read2 = pageFacts("", obs.snapshot).filter(
+          (f) => /\d/.test(f) && !/^(?:button|link|menuitem|row|cell|Page Title)\b/i.test(f)
+        );
         level.memory.add(read2);
-        level.notes.push(`read for ${s.field}: ${compact(read2.slice(-4).join(" "), MAX_NOTE_CHARS - 30)}`.slice(0, MAX_NOTE_CHARS));
+        level.notes.push(
+          `read for ${s.field}: ${compact(read2.slice(-4).join(" "), MAX_NOTE_CHARS - 30)}`.slice(
+            0,
+            MAX_NOTE_CHARS
+          )
+        );
         guard(`looked up ${s.field} in the mail; back to the form`);
         seekMove = `goto(${JSON.stringify(s.back)})`;
         seeking.now = null;
@@ -4481,7 +5057,16 @@ ${level.memory.text}`);
     const picks = {
       // No menu move while the page shows a field the task's words name ("Delivery address"): the menu
       // pick took the shop's "Shop" link off its account page (26 Nov, change_of_address run e).
-      menu: ownMove && !fieldNamed(level.task ?? goal, obs.snapshot) ? onceEach(menuPicked, menuPick(level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] ?? goal : step?.title ?? "", obs.snapshot, obs.url, siteTitleWords(level.task ?? goal)), obs.snapshot) : null,
+      menu: ownMove && !fieldNamed(level.task ?? goal, obs.snapshot) ? onceEach(
+        menuPicked,
+        menuPick(
+          level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] ?? goal : step?.title ?? "",
+          obs.snapshot,
+          obs.url,
+          siteTitleWords(level.task ?? goal)
+        ),
+        obs.snapshot
+      ) : null,
       account: ownMove && !onMailSite(obs.snapshot, obs.url) ? accountLink(level.task ?? goal, obs.snapshot, obs.url) : null
     };
     const byColumn = COLUMN_PICKED.has(level.memory) ? null : columnPick(level.task, obs.snapshot);
@@ -4496,7 +5081,8 @@ ${level.memory.text}`);
       guard(`moved: the list no longer shows the ${bulkMoved.join(" ")}s`);
     }
     if (BULK_DONE.has(level.memory) && BULK_STEP.test(ownPart)) {
-      if (level.depth > 0) return { outcome: "success", summary: `done: ${compact(ownPart, 120)}`, actions, handoffs };
+      if (level.depth > 0)
+        return { outcome: "success", summary: `done: ${compact(ownPart, 120)}`, actions, handoffs };
       ledger.add(current);
       stateOn.add(current);
       if (current < plan.length) {
@@ -4506,19 +5092,37 @@ ${level.memory.text}`);
         continue;
       }
       if (setAside.size) return stop(leftUndone(), actions, handoffs);
-      const open2 = plan.findIndex((_, i) => i + 1 < current && !ledger.has(i + 1) && !sentOn.has(i + 1) && !subDone.has(i + 1)) + 1;
-      if (open2) return stop(`Not done: ${compact(plan[open2 - 1]?.title ?? "", 80)} was never confirmed; the rest is done.`, actions, handoffs);
-      if (!(level.facts.value.send && !level.facts.sent)) return { outcome: "success", summary: `Done: ${compact((level.task ?? goal).split(/ Known: /)[0] ?? goal, 160)}`, actions, handoffs };
+      const open2 = plan.findIndex(
+        (_, i) => i + 1 < current && !ledger.has(i + 1) && !sentOn.has(i + 1) && !subDone.has(i + 1)
+      ) + 1;
+      if (open2)
+        return stop(
+          `Not done: ${compact(plan[open2 - 1]?.title ?? "", 80)} was never confirmed; the rest is done.`,
+          actions,
+          handoffs
+        );
+      if (!(level.facts.value.send && !level.facts.sent))
+        return {
+          outcome: "success",
+          summary: `Done: ${compact((level.task ?? goal).split(/ Known: /)[0] ?? goal, 160)}`,
+          actions,
+          handoffs
+        };
     }
-    if (/\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(obs.snapshot)) CARTED.add(level.memory);
+    if (/\bAdded\b[^\n]{1,120}\bto (?:your |the )?(?:cart|basket|bag|trolley)\b/i.test(obs.snapshot))
+      CARTED.add(level.memory);
     noteOrder(level.memory, obs.snapshot);
     let picking = null;
     if (ORDER_PART.test(ownPart) && !SEND_STEP.test(ownPart) && !CARTED.has(level.memory) && !ORDERED.has(level.memory)) {
-      const asked = [level.task ?? "", ...level.memory.text.split("\n")].find((t) => requirements(t));
+      const asked = [level.task ?? "", ...level.memory.text.split("\n")].find(
+        (t) => requirements(t)
+      );
       const chosen2 = PICKED.get(level.memory);
       const heading = /- heading "([^"]+)"/.exec(obs.snapshot)?.[1] ?? "";
       if (chosen2 && heading && heading.toLowerCase().includes(chosen2.toLowerCase().slice(0, 30))) {
-        const add = parsedLines(obs.snapshot).find((l) => l.ref && l.role === "button" && /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? "").trim()));
+        const add = parsedLines(obs.snapshot).find(
+          (l) => l.ref && l.role === "button" && /^add to (?:cart|basket|bag|trolley)$/i.test((l.name ?? "").trim())
+        );
         if (add) picking = `click(${add.ref})`;
       } else if (asked && onMailSite(obs.snapshot, obs.url) && ACT_SITE.get(level.memory)) {
         picking = siteBarLink(ACT_SITE.get(level.memory), obs.snapshot);
@@ -4548,9 +5152,30 @@ ${level.memory.text}`);
     const quantities = level.look || QTY_SAVED.has(level.memory) ? null : quantityFill(level.task ?? goal, obs.snapshot);
     const siteStep = step ? siteStepLink(step.title, obs.snapshot, obs.url) : null;
     const dropdown = level.look ? null : comboFix(obs.snapshot, (level.task ?? goal).split(/ Known: /)[0] ?? "");
-    const auto = [boundMove, narrow, bulk, picking, checkout, dropdown, fitRow, siteStep, bill, quantities, byColumn?.action ?? null, lookUp, obviousAction(step, obs.snapshot), picks.account, picks.menu, mailSiteLink(step, obs.snapshot, obs.url), legendPick(level.task, obs.snapshot), timedPick(level.task, obs.snapshot), looking ? recordLink(looking, level.task, obs.snapshot) : null, looking ? senderSite(obs.snapshot, obs.url) : null, chosen ? formCommit(chosen, obs.snapshot, level.task, level.facts.value.checks) : null, typed && step && !SEND_STEP.test(step.title) ? fieldCommit(typed, obs.snapshot) : null].find(
-      (o) => Boolean(o) && !autoRan.has(keyOf(o))
-    ) ?? null;
+    const auto = [
+      boundMove,
+      narrow,
+      bulk,
+      picking,
+      checkout,
+      dropdown,
+      fitRow,
+      siteStep,
+      bill,
+      quantities,
+      byColumn?.action ?? null,
+      lookUp,
+      obviousAction(step, obs.snapshot),
+      picks.account,
+      picks.menu,
+      mailSiteLink(step, obs.snapshot, obs.url),
+      legendPick(level.task, obs.snapshot),
+      timedPick(level.task, obs.snapshot),
+      looking ? recordLink(looking, level.task, obs.snapshot) : null,
+      looking ? senderSite(obs.snapshot, obs.url) : null,
+      chosen ? formCommit(chosen, obs.snapshot, level.task, level.facts.value.checks) : null,
+      typed && step && !SEND_STEP.test(step.title) ? fieldCommit(typed, obs.snapshot) : null
+    ].find((o) => Boolean(o) && !autoRan.has(keyOf(o))) ?? null;
     if (auto) {
       if (auto === bulk && bulkPick?.last) bulkMoved = bulkPick.thing;
       if (auto === narrow && /^type\(/.test(auto)) narrowedOn = obs.url ?? null;
@@ -4571,7 +5196,13 @@ ${level.memory.text}`);
             current,
             past,
             // The actor sees only the options that fit the task's conditions.
-            snapshot: rowNamedControls(withoutControls(fitView(obs.snapshot, level.task), refused, `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ""}`)),
+            snapshot: rowNamedControls(
+              withoutControls(
+                fitView(obs.snapshot, level.task),
+                refused,
+                `${goal.split(/ Known: /)[0]} ${plan[current - 1]?.title ?? ""}`
+              )
+            ),
             ax,
             history
           })
@@ -4593,7 +5224,8 @@ ${level.memory.text}`);
       if (raw === null) continue;
       line = agentReplyText(raw, "actor");
       if (blocked(line)) {
-        if (++repeatReplans > MAX_REPEAT_REPLANS) return stop("Stopped: the same failed action kept coming back.", actions, handoffs);
+        if (++repeatReplans > MAX_REPEAT_REPLANS)
+          return stop("Stopped: the same failed action kept coming back.", actions, handoffs);
         const replanned = await replanWith(`${compact(line)} failed; find another way`);
         if (replanned === "interrupted") continue;
         if (replanned) return replanned;
@@ -4647,7 +5279,9 @@ ${level.memory.text}`);
       if (invalid >= MAX_INVALID_ACTIONS) {
         if (level.depth === 0 && current < plan.length) {
           setAside.add(current);
-          guard(`step ${current} set aside: its actions could not be read; on to step ${current + 1}`);
+          guard(
+            `step ${current} set aside: its actions could not be read; on to step ${current + 1}`
+          );
           past.push(`${compact(plan[current - 1]?.title ?? "", 80)} -> not done, set aside`);
           level.budget.replans = 0;
           invalid = 0;
@@ -4672,12 +5306,27 @@ ${level.memory.text}`);
     }
     if (level.look && changesRecord(action.value, obs.snapshot) && !onMailSite(obs.snapshot, obs.url)) {
       guard("look done: the page offers changes to it");
-      return { outcome: "success", summary: `Opened ${looking ?? "it"} on its own page (${obs.url ?? "this page"}); nothing changed yet.`, actions, handoffs };
+      return {
+        outcome: "success",
+        summary: `Opened ${looking ?? "it"} on its own page (${obs.url ?? "this page"}); nothing changed yet.`,
+        actions,
+        handoffs
+      };
     }
     const target = action.value.args[0];
-    const breaks = /^(click|dblclick|check)$/.test(action.value.name) && target?.kind === "ref" ? [...optionBreaks(level.task, obs.snapshot, target.ref), ...timedBreaks(level.task, obs.snapshot, target.ref)] : [];
+    const breaks = /^(click|dblclick|check)$/.test(action.value.name) && target?.kind === "ref" ? [
+      ...optionBreaks(level.task, obs.snapshot, target.ref),
+      ...timedBreaks(level.task, obs.snapshot, target.ref)
+    ] : [];
     const partText = boundFor.get(level.depth > 0 ? 0 : current) ? (level.depth > 0 ? goal.split(/ \(done when:|\. Part of: /)[0] : plan[current - 1]?.title) ?? null : null;
-    const gaps = breaks.length ? breaks : partText ? submitGaps(action.value, obs.snapshot, partText, [], level.memory.text, level.facts.key) : submitGaps(action.value, obs.snapshot, level.task, level.facts.value.checks, level.memory.text, level.facts.key);
+    const gaps = breaks.length ? breaks : partText ? submitGaps(action.value, obs.snapshot, partText, [], level.memory.text, level.facts.key) : submitGaps(
+      action.value,
+      obs.snapshot,
+      level.task,
+      level.facts.value.checks,
+      level.memory.text,
+      level.facts.key
+    );
     if (gaps.length) {
       const key = `${sansFrame(bare2(action.value.line))}|${gaps.join("|")}`;
       const times = (gated.get(key) ?? 0) + 1;
@@ -4705,7 +5354,13 @@ ${level.memory.text}`);
     if (level.doneWhen && evaluateCheck(level.doneWhen, obs.snapshot) === true) {
       const sentNow = !outcome.isError && SENDS.test(actionKind(action.value.line, before.snapshot));
       if (sentNow) sentDuring(current);
-      return { outcome: "success", summary: `done: ${compact(goal, 120)}`, actions, handoffs, ...sentNow ? { sent: true } : {} };
+      return {
+        outcome: "success",
+        summary: `done: ${compact(goal, 120)}`,
+        actions,
+        handoffs,
+        ...sentNow ? { sent: true } : {}
+      };
     }
     const samePage = pageStateKey(before.snapshot, before.url, before.scrollY) === pageStateKey(obs.snapshot, obs.url, obs.scrollY);
     const changed = !samePage && (outcome.changed ?? (obs.url !== before.url || Math.abs((obs.scrollY ?? 0) - (before.scrollY ?? 0)) > 50 || pageChanged(before.snapshot, obs.snapshot)));
@@ -4715,20 +5370,29 @@ ${level.memory.text}`);
       const key = level.depth > 0 ? 0 : current;
       const at = boundFor.get(key);
       const ref = /^(?:select|type|fill)\(\s*((?:f\d+)?e\d+)/.exec(action.value.line)?.[1];
-      if (!outcome.isError && /^(?:select|type|fill)\(/.test(action.value.line)) touchedAt = obs.url ?? null;
+      if (!outcome.isError && /^(?:select|type|fill)\(/.test(action.value.line))
+        touchedAt = obs.url ?? null;
       else if (obs.url !== touchedAt) touchedAt = null;
-      if (obs.url !== before.url || /^(?:click|press|dblclick)\(/.test(action.value.line)) unsaved.delete(key);
-      else if (!outcome.isError && ref && at && (obs.url ?? "").replace(/[?#].*$/, "") === at.replace(/[?#].*$/, "")) unsaved.set(key, ref);
+      if (obs.url !== before.url || /^(?:click|press|dblclick)\(/.test(action.value.line))
+        unsaved.delete(key);
+      else if (!outcome.isError && ref && at && (obs.url ?? "").replace(/[?#].*$/, "") === at.replace(/[?#].*$/, ""))
+        unsaved.set(key, ref);
       if (!outcome.isError && ref && at && obs.url === before.url) {
         const lines = before.snapshot.split("\n");
         const i = lines.findIndex((x) => x.includes(`[ref=${ref}]`));
         const label2 = `${lines[i] ?? ""} ${lines[i - 1] ?? ""}`;
-        if (/^type|^fill/.test(action.value.line) ? /textbox/.test(lines[i] ?? "") : /\b(?:answer|reply|canned|template|response)\b/i.test(label2)) wrote.add(key);
+        if (/^type|^fill/.test(action.value.line) ? /textbox/.test(lines[i] ?? "") : /\b(?:answer|reply|canned|template|response)\b/i.test(label2))
+          wrote.add(key);
       }
     }
     const viaLink = /^(?:click|dblclick)\(\s*((?:f\d+)?e\d+)/.exec(action.value.line)?.[1];
     const openedLink = Boolean(viaLink) && new RegExp(`- '?link\\b[^\\n]*\\[ref=${viaLink}\\]`).test(before.snapshot);
-    if (!outcome.isError && !openedLink && doneNotice(before.snapshot, obs.snapshot, `${plan[current - 1]?.title ?? ""} ${recordId(boundFor.get(level.depth > 0 ? 0 : current))} ${(level.task ?? goal).split(/ Known: /)[0]}`)) stateOn.add(current);
+    if (!outcome.isError && !openedLink && doneNotice(
+      before.snapshot,
+      obs.snapshot,
+      `${plan[current - 1]?.title ?? ""} ${recordId(boundFor.get(level.depth > 0 ? 0 : current))} ${(level.task ?? goal).split(/ Known: /)[0]}`
+    ))
+      stateOn.add(current);
     {
       const key = level.depth > 0 ? 0 : current;
       const at = boundFor.get(key);
@@ -4736,7 +5400,8 @@ ${level.memory.text}`);
       const here = at && (obs.url ?? "").replace(/[?#].*$/, "") === at.replace(/[?#].*$/, "");
       if (here && askedOn.has(key) && stateOn.has(current) && !askedValuesUnset(title, obs.snapshot).length && !unsaved.has(key) && (!ANSWERS.test(title) || wrote.has(key))) {
         guard(`${compact(title, 60)}: done, the record shows what it asks and the site saved it`);
-        if (level.depth > 0) return { outcome: "success", summary: `done: ${compact(title, 120)}`, actions, handoffs };
+        if (level.depth > 0)
+          return { outcome: "success", summary: `done: ${compact(title, 120)}`, actions, handoffs };
         ledger.add(current);
         if (current < plan.length) {
           past.push(`${compact(title, 80)} -> done`);
@@ -4746,14 +5411,31 @@ ${level.memory.text}`);
         }
         if (setAside.size) return stop(leftUndone(), actions, handoffs);
         const open2 = plan.findIndex((_, i) => i + 1 < current && !ledger.has(i + 1) && !sentOn.has(i + 1)) + 1;
-        if (open2) return stop(`Not done: ${compact(plan[open2 - 1]?.title ?? "", 80)} was never confirmed; the rest is done.`, actions, handoffs);
-        if (!(level.facts.value.send && !level.facts.sent)) return { outcome: "success", summary: notesAnswer() === `Done: ${compact(goal, 160)}` ? `done: ${compact(title, 120)}` : notesAnswer(), actions, handoffs };
+        if (open2)
+          return stop(
+            `Not done: ${compact(plan[open2 - 1]?.title ?? "", 80)} was never confirmed; the rest is done.`,
+            actions,
+            handoffs
+          );
+        if (!(level.facts.value.send && !level.facts.sent))
+          return {
+            outcome: "success",
+            summary: notesAnswer() === `Done: ${compact(goal, 160)}` ? `done: ${compact(title, 120)}` : notesAnswer(),
+            actions,
+            handoffs
+          };
       }
     }
     if (!outcome.isError && auto && auto === action.value.line && /^click\(/.test(auto) && quantityFill(level.task ?? goal, before.snapshot) === auto && doneNotice(before.snapshot, obs.snapshot, (level.task ?? goal).split(/ Known: /)[0] ?? goal)) {
       QTY_SAVED.add(level.memory);
       guard("the quantity form is saved, the site confirmed it");
-      if (level.depth > 0) return { outcome: "success", summary: `done: ${compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? goal, 120)}`, actions, handoffs };
+      if (level.depth > 0)
+        return {
+          outcome: "success",
+          summary: `done: ${compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? goal, 120)}`,
+          actions,
+          handoffs
+        };
       const jobs = taskParts(goal).filter((part) => !SEND_STEP.test(asStep(part).title));
       const upTo = jobs.length <= 1 ? plan.findIndex((st, i) => i + 1 >= current && SEND_STEP.test(st.title)) : current;
       const end = upTo < 0 ? plan.length : jobs.length <= 1 ? upTo : current;
@@ -4769,9 +5451,21 @@ ${level.memory.text}`);
         continue;
       }
       if (setAside.size) return stop(leftUndone(), actions, handoffs);
-      if (!(level.facts.value.send && !level.facts.sent)) return { outcome: "success", summary: compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? `done: ${goal}`, 200), actions, handoffs };
+      if (!(level.facts.value.send && !level.facts.sent))
+        return {
+          outcome: "success",
+          summary: compact(doneNotice(before.snapshot, obs.snapshot, goal) ?? `done: ${goal}`, 200),
+          actions,
+          handoffs
+        };
     }
-    const open = outcome.isError ? [] : openGaps(obs.snapshot, level.task, level.facts.value.checks, level.memory.text, level.facts.key);
+    const open = outcome.isError ? [] : openGaps(
+      obs.snapshot,
+      level.task,
+      level.facts.value.checks,
+      level.memory.text,
+      level.facts.key
+    );
     let undone = "";
     for (let n = 1; n <= current && n <= plan.length; n += 1) {
       const held = evaluateCheck(plan[n - 1]?.check, obs.snapshot);
@@ -4807,12 +5501,17 @@ ${level.memory.text}`);
     }
     if (level.depth > 0 && !level.look && changed && !outcome.isError && !openedLink && /^(click|dblclick|press)$/.test(action.value.name)) {
       const own2 = goal.split(/ \(done when:|\. Part of: /)[0] ?? goal;
-      const notice = doneNotice(before.snapshot, obs.snapshot, `${own2} ${(level.task ?? "").split(/ Known: /)[0]}`);
+      const notice = doneNotice(
+        before.snapshot,
+        obs.snapshot,
+        `${own2} ${(level.task ?? "").split(/ Known: /)[0]}`
+      );
       if (notice) {
         ports.onEvent?.({ type: "acted", entry: last });
         guard(`the site says it is done: ${compact(notice, 100)}`);
         const verb = /^\s*(?:please\s+)?([A-Za-z]+)/i.exec(own2)?.[1]?.toLowerCase();
-        if (verb) DONE_VERBS.set(level.memory, /* @__PURE__ */ new Set([...DONE_VERBS.get(level.memory) ?? [], verb]));
+        if (verb)
+          DONE_VERBS.set(level.memory, /* @__PURE__ */ new Set([...DONE_VERBS.get(level.memory) ?? [], verb]));
         return { outcome: "success", summary: notice, actions, handoffs };
       }
     }
@@ -4822,8 +5521,14 @@ ${level.memory.text}`);
         ports.onEvent?.({ type: "acted", entry: last });
         guard(`step ${current} done, the site says: ${compact(notice, 100)}`);
         const verb = /^\s*([A-Za-z]+)/.exec(step?.title ?? "")?.[1]?.toLowerCase();
-        if (verb) DONE_VERBS.set(level.memory, /* @__PURE__ */ new Set([...DONE_VERBS.get(level.memory) ?? [], verb]));
-        level.notes.push(`${compact(step?.title ?? "", 60)}: ${compact(notice, MAX_NOTE_CHARS)}`.slice(0, MAX_NOTE_CHARS));
+        if (verb)
+          DONE_VERBS.set(level.memory, /* @__PURE__ */ new Set([...DONE_VERBS.get(level.memory) ?? [], verb]));
+        level.notes.push(
+          `${compact(step?.title ?? "", 60)}: ${compact(notice, MAX_NOTE_CHARS)}`.slice(
+            0,
+            MAX_NOTE_CHARS
+          )
+        );
         metOnce.add(current);
         current += 1;
         showPlan();
@@ -4837,9 +5542,11 @@ ${level.memory.text}`);
       autoRan.delete(keyOf(auto));
       guard(`held by the browser, tried again next turn: ${action.value.line}`);
       continue;
-    } else if (outcome.isError && !/^(scroll_|wait|press)/.test(action.value.line)) failed.add(bare2(action.value.line));
+    } else if (outcome.isError && !/^(scroll_|wait|press)/.test(action.value.line))
+      failed.add(bare2(action.value.line));
     if (changed) dead.clear();
-    else if (!outcome.isError && /^(click|dblclick)\(/.test(action.value.line)) dead.add(clickKey(action.value.line));
+    else if (!outcome.isError && /^(click|dblclick)\(/.test(action.value.line))
+      dead.add(clickKey(action.value.line));
     const pair = `${sansFrame(action.value.line)}@${pageStateKey(before.snapshot, before.url, before.scrollY)}`;
     seen.set(pair, (seen.get(pair) ?? 0) + 1);
     const lastThree = past.slice(-3);
@@ -4871,9 +5578,12 @@ ${level.memory.text}`);
         continue;
       }
       loopedAt = current;
-      if (++level.budget.replans > MAX_REPLANS) return stop("Stopped: stuck in a loop.", actions, handoffs);
+      if (++level.budget.replans > MAX_REPLANS)
+        return stop("Stopped: stuck in a loop.", actions, handoffs);
       guard(`loop: ${action.value.line}; re-planning`);
-      const replanned = await replanWith(`stuck: repeating ${compact(action.value.line)} with no progress`);
+      const replanned = await replanWith(
+        `stuck: repeating ${compact(action.value.line)} with no progress`
+      );
       if (replanned === "interrupted") continue;
       if (replanned) return replanned;
       last = `${last}; stuck, plan changed`;
@@ -4883,7 +5593,12 @@ ${level.memory.text}`);
     const met = outcome.isError ? null : evaluateCheck(step?.check, obs.snapshot);
     const pressed = !outcome.isError && obs.url !== before.url && clickedNamed(step?.title ?? "", action.value.line, before.snapshot);
     if (pressed && current >= plan.length && level.depth > 0) {
-      return { outcome: "success", summary: `done: ${compact(step?.title ?? goal, 120)}`, actions, handoffs };
+      return {
+        outcome: "success",
+        summary: `done: ${compact(step?.title ?? goal, 120)}`,
+        actions,
+        handoffs
+      };
     }
     if (current < plan.length && (met === true || pressed || auto && opened)) {
       ledger.add(current);
@@ -4905,7 +5620,9 @@ function clickedNamed(title, line, snapshot) {
   if (!named || !ref) return false;
   const at = parsedLines(snapshot).find((l) => l.ref === ref);
   const name = at?.name?.toLowerCase() ?? "";
-  return Boolean(at && /^(button|link)$/.test(at.role ?? "") && name && (name.includes(named) || named.includes(name)));
+  return Boolean(
+    at && /^(button|link)$/.test(at.role ?? "") && name && (name.includes(named) || named.includes(name))
+  );
 }
 function stop(summary, actions, handoffs) {
   return { outcome: "stopped", summary, actions, handoffs };
@@ -4949,7 +5666,9 @@ function typesPassword(action, snapshot, focusRef) {
 }
 function noteWords(line) {
   const note = /\)\s+#\s(.*)$/s.exec(line)?.[1] ?? "";
-  return (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !NOTE_STOP.has(w));
+  return (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
+    (w) => w.length > 2 && !NOTE_STOP.has(w)
+  );
 }
 function bestByNote(words, snapshot) {
   let best = "";
@@ -4976,17 +5695,24 @@ function noteTarget(line, snapshot) {
   if (words.length < 2) return null;
   const row = snapshot.split("\n").find((r) => r.includes(`[ref=${ref}]`));
   const name = row ? /"([^"]+)"/.exec(row)?.[1]?.toLowerCase() : void 0;
-  if (!name || words.some((w) => name.includes(w) || w.length > 3 && name.includes(w.slice(0, 4)))) return null;
+  if (!name || words.some((w) => name.includes(w) || w.length > 3 && name.includes(w.slice(0, 4))))
+    return null;
   if (!/[a-z]{3,}/.test(name)) return null;
   const best = bestByNote(words, snapshot);
   if (!best || best.ref === ref) return null;
   const target = snapshot.split("\n").find((r) => r.includes(`[ref=${best.ref}]`)) ?? "";
   const role = /^\s*- '?([a-z]+)/.exec(target)?.[1] ?? "";
-  const fits = call[1] === "type" || call[1] === "fill" ? /^(textbox|searchbox|combobox|spinbutton)$/.test(role) : /^(button|link|checkbox|radio|tab|menuitem|option|combobox|switch|menuitemcheckbox|menuitemradio)$/.test(role);
+  const fits = call[1] === "type" || call[1] === "fill" ? /^(textbox|searchbox|combobox|spinbutton)$/.test(role) : /^(button|link|checkbox|radio|tab|menuitem|option|combobox|switch|menuitemcheckbox|menuitemradio)$/.test(
+    role
+  );
   if (!fits) return null;
   return line.replace(/\)\s+#\s.*$/s, ")").replace(ref, best.ref);
 }
-var NOTE_STOP = new Set("the a an to of in on for and or is be by with this that it at as from opens open click clicking go page tab".split(" "));
+var NOTE_STOP = new Set(
+  "the a an to of in on for and or is be by with this that it at as from opens open click clicking go page tab".split(
+    " "
+  )
+);
 function staleRefFix(line, snapshot) {
   const call = /^([a-z_]+)\(\s*((?:f\d+)?e(\d+))\b/.exec(line);
   if (!call) return null;
@@ -4996,7 +5722,9 @@ function staleRefFix(line, snapshot) {
   const sameNumber = refs.filter((r) => r !== ref && new RegExp(`^(?:f\\d+)?e${num}$`).test(r));
   if (sameNumber.length === 1) return bare3.replace(ref, sameNumber[0]);
   const note = /\)\s+#\s(.*)$/s.exec(line)?.[1] ?? "";
-  const words = (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !NOTE_STOP.has(w));
+  const words = (note.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
+    (w) => w.length > 2 && !NOTE_STOP.has(w)
+  );
   if (!words.length) return null;
   let best = "";
   let bestScore = 0;

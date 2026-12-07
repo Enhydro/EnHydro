@@ -1,5 +1,5 @@
-export { c as connectableHost } from '../connectable-host-BXjbbE4b.mjs';
-import { D as DiscoveryService, a as DeviceInfo, b as DiscoveredDevice, S as SyncDiscoveryHealthSnapshot } from '../index-BoobMSrk.mjs';
+export { c as connectableHost } from '../connectable-host-BXjbbE4b.js';
+import { D as DiscoveryService, a as DeviceInfo, b as DiscoveredDevice, S as SyncDiscoveryHealthSnapshot } from '../index-BoobMSrk.js';
 
 /** Minimal shape of a react-native-zeroconf resolved service. */
 interface RnZeroconfService {

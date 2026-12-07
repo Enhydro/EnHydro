@@ -1,4 +1,4 @@
-import { T as TransportBridge, c as SyncConnection, d as SyncTransportHealthSnapshot } from '../index-BoobMSrk.mjs';
+import { T as TransportBridge, c as SyncConnection, d as SyncTransportHealthSnapshot } from '../index-BoobMSrk.js';
 
 declare class NodeTcpTransport implements TransportBridge {
     private server?;

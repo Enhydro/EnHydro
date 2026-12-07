@@ -586,7 +586,9 @@ export class OpLog {
   }
 
   private noteSeen(op: Op): void {
-    const vector = (this.seenByEntity[op.entity] ??= {});
+    if (op.entity === '__proto__' || op.entity === 'constructor' || op.entity === 'prototype') return;
+    if (op.deviceId === '__proto__' || op.deviceId === 'constructor' || op.deviceId === 'prototype') return;
+    const vector = (this.seenByEntity[op.entity] ??= Object.create(null));
     if ((vector[op.deviceId] ?? 0) < op.lamport) vector[op.deviceId] = op.lamport;
   }
 

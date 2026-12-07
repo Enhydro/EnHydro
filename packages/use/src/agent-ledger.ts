@@ -197,7 +197,7 @@ export function selectOption(line: string, snapshot: string): string | null {
     return full.replace(/\s*\(.*\)\s*$/, '').trim() === want || full.includes(want)
   })
   if (named.length !== 1) return null
-  const option = named[0]!.replace(/"/g, '\\"')
+  const option = named[0]!.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   return `${head}"${option}"${line.slice(m[0].length)}`
 }
 
@@ -862,7 +862,7 @@ function timedPicks(task: string, snapshot: string): { ref: string; at: number; 
  */
 export function timedPick(task: string, snapshot: string): string | null {
   const pick = timedPicks(task, snapshot)[0]
-  return pick ? `select(${pick.ref},"${pick.best.replace(/"/g, '\\"')}")` : null
+  return pick ? `select(${pick.ref},"${pick.best.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")` : null
 }
 
 /** Why pressing this button sends a timed dropdown above it that the task's rule does not pick. */

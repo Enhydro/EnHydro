@@ -1,5 +1,5 @@
-import { M as ModelEntry, a as ModelKind, b as ModelRecommendationTier, c as ModelFile, D as DownloadBridge, d as ModelStore, e as DownloadProgress, T as TranscriptionEngine } from './types-BPFxLXYj.mjs';
-export { f as DownloadStatus, E as EffectiveImageParameters, I as ImageGenMode, g as ImageGenProvider, h as ImageGenRequest, i as ImageGenResult, j as ImageParameterOverride, k as ImageParameterStore, S as StandardImageModelDefaults, l as effectiveImageParameter, m as hasImageParameterOverride, n as imageTaesdFilename, r as resolveImageParameters, s as setImageParameterOverride, o as standardImageModelDefaults, p as supportsMode, v as validateImageGenRequest } from './types-BPFxLXYj.mjs';
+import { M as ModelEntry, a as ModelKind, b as ModelRecommendationTier, c as ModelFile, D as DownloadBridge, d as ModelStore, e as DownloadProgress, T as TranscriptionEngine } from './types-BPFxLXYj.js';
+export { f as DownloadStatus, E as EffectiveImageParameters, I as ImageGenMode, g as ImageGenProvider, h as ImageGenRequest, i as ImageGenResult, j as ImageParameterOverride, k as ImageParameterStore, S as StandardImageModelDefaults, l as effectiveImageParameter, m as hasImageParameterOverride, n as imageTaesdFilename, r as resolveImageParameters, s as setImageParameterOverride, o as standardImageModelDefaults, p as supportsMode, v as validateImageGenRequest } from './types-BPFxLXYj.js';
 
 declare const RECOMMENDATION_TIERS: ModelRecommendationTier[];
 declare function recommendForRam(ramGb: number): ModelRecommendationTier;
@@ -2050,7 +2050,7 @@ interface VideoGenerationRequestContract {
     format?: VideoFormat;
 }
 /** Fields that describe what to render, not how: they never take a default. */
-type VideoRequestInputs = "model" | "enhancePrompt" | "initImage" | "refImages" | "storyShotId" | "format";
+type VideoRequestInputs = 'model' | 'enhancePrompt' | 'initImage' | 'refImages' | 'storyShotId' | 'format';
 interface VideoGenerationOutputContract {
     path: string;
     prompt: string;
@@ -2069,15 +2069,15 @@ interface VideoGenerationResultContract extends VideoGenerationOutputContract {
     syncId: string;
     durationMs: number;
 }
-type VideoGenerationStage = "enhancing" | "preparing" | "conditioning" | "generating" | "decoding" | "encoding";
-type VideoGenerationPhase = "idle" | "running" | "succeeded" | "failed" | "cancelled";
+type VideoGenerationStage = 'enhancing' | 'preparing' | 'conditioning' | 'generating' | 'decoding' | 'encoding';
+type VideoGenerationPhase = 'idle' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 interface VideoGenerationProgressContract {
     step: number;
     total: number;
 }
 interface VideoGenerationUpdateContract {
     stage: VideoGenerationStage;
-    backend?: "npu" | "gpu" | "cpu" | null;
+    backend?: 'npu' | 'gpu' | 'cpu' | null;
     enhancedPrompt?: string;
     progress?: VideoGenerationProgressContract | null;
     /** First final decoded frame, reused by the video encoder. Host-local path. */
@@ -2095,10 +2095,10 @@ interface VideoGenerationJobContract {
     conversationId: string | null;
     projectId: string | null;
     stage: VideoGenerationStage | null;
-    backend?: "npu" | "gpu" | "cpu" | null;
+    backend?: 'npu' | 'gpu' | 'cpu' | null;
     enhancedPrompt: string;
     progress: VideoGenerationProgressContract | null;
-    preview?: VideoGenerationUpdateContract["preview"];
+    preview?: VideoGenerationUpdateContract['preview'];
     waitingUntil?: number | null;
     outputPath: string | null;
     error: string | null;
@@ -2136,27 +2136,13 @@ interface VideoModelPack {
     embeddings?: string;
     audioVae?: string;
 }
-type VideoArchitecture = "wan21" | "wan22" | "ltx23" | "ltx25" | "hunyuan15" | "lingbot";
+type VideoArchitecture = 'wan21' | 'wan22' | 'ltx23' | 'ltx25' | 'hunyuan15' | 'lingbot';
 declare function videoArchitecture(weight: string): VideoArchitecture | null;
 declare function videoPackFiles(weight: string): VideoModelPack | null;
 declare function videoTinyDecoder(weight: string): string | null;
 declare function videoVaeFilename(weight: string): string | null;
 declare function isSupportedVideoWeight(name: string): boolean;
-declare function videoModelDefaults(weight?: string): Readonly<{
-    width: 320;
-    height: 192;
-    frames: 17;
-    fps: 8;
-    steps: 20;
-    guidance: 6;
-}> | {
-    frames: number;
-    fps: number;
-    steps: number;
-    guidance: number;
-    width: number;
-    height: number;
-};
+declare function videoModelDefaults(weight?: string): Record<keyof typeof VIDEO_DEFAULTS, number>;
 declare function videoModelLimits(weight?: string): {
     widthMax: number;
     heightMax: number;
@@ -2179,16 +2165,16 @@ declare function videoPackError(files: readonly {
  * native-module execution, files, HTTP transport, and persistence. The rules below are the
  * ones the Desktop runtime verified, so Desktop and Mobile make the same decisions.
  */
-type VideoHostPlatform = "darwin" | "win32" | "linux" | "ios" | "android" | (string & {});
+type VideoHostPlatform = 'darwin' | 'win32' | 'linux' | 'ios' | 'android' | (string & {});
 interface VideoEngineSettings {
-    sampler: "euler";
+    sampler: 'euler';
     /** The model's sampling shift; 0 leaves the engine's own (LTX picks its scheduler's). */
     flowShift: number;
     /** Decode on the CPU where the GPU decoder is known to be slower or to fault. */
     vaeOnCpu: boolean;
 }
 /** Engine settings both runtimes agree on. Memory tiling stays with each native engine. */
-declare function videoEngineSettings(pack: Pick<VideoModelPack, "weight" | "vae">, platform: VideoHostPlatform, 
+declare function videoEngineSettings(pack: Pick<VideoModelPack, 'weight' | 'vae'>, platform: VideoHostPlatform, 
 /** The clip's height: Wan 2.1's shift follows its resolution. */
 height?: number): VideoEngineSettings;
 /**
@@ -2234,7 +2220,7 @@ declare function readVideoEngineLog(previous: VideoEngineLogState, chunk: string
 /** Mark the first decoded frame as published once its preview file exists. */
 declare function videoFramePublished(state: VideoEngineLogState): VideoEngineLogState;
 /** Memory one local clip needs: its weights plus the latent and decoded frames. */
-declare function estimateVideoMemoryMB(modelBytes: number, request: Pick<ResolvedVideoRequest, "width" | "height" | "frames">): number;
+declare function estimateVideoMemoryMB(modelBytes: number, request: Pick<ResolvedVideoRequest, 'width' | 'height' | 'frames'>): number;
 declare const VIDEO_STOPPED_MESSAGE = "Video generation stopped.";
 declare function isVideoStopError(error: unknown): boolean;
 declare const idleVideoJob: () => VideoGenerationJobContract;
@@ -2247,20 +2233,20 @@ declare function updatedVideoJob(job: VideoGenerationJobContract, id: string, up
 declare function succeededVideoJob(job: VideoGenerationJobContract, outputPath: string, now: number): VideoGenerationJobContract;
 /** A stopped job is cancelled, not failed: the UI shows no error for it. */
 declare function endedVideoJob(job: VideoGenerationJobContract, error: unknown, now: number): VideoGenerationJobContract;
-type VideoApiStatus = "queued" | "in_progress" | "completed" | "failed";
+type VideoApiStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
 interface VideoApiError {
     code: string;
     message: string;
 }
 /** A finished Off Grid clip: the shared result without the host-local path. */
-type VideoApiResult = Omit<VideoGenerationResultContract, "path"> & {
+type VideoApiResult = Omit<VideoGenerationResultContract, 'path'> & {
     provenance?: unknown;
     url?: string;
 };
 /** OpenAI's Video object, plus Off Grid's optional fields. */
 interface VideoApiObject {
     id: string;
-    object: "video";
+    object: 'video';
     status: VideoApiStatus;
     /** 0–100. */
     progress: number;
@@ -2307,7 +2293,7 @@ interface VideoApiCreateBody {
     frames?: number;
     enhance_prompt?: boolean;
     /** `generated`: the start image is a frame Off Grid made, so it shows no real person. */
-    init_image_source?: "photo" | "generated";
+    init_image_source?: 'photo' | 'generated';
     /** The person's own yes to animating a photo. Never assumed. */
     consent?: boolean;
     ref_images?: string[];
@@ -2338,10 +2324,10 @@ interface VideoModelInfo {
     };
 }
 /** Which body a server reads: Off Grid's (OpenAI + extras), plain OpenAI, or OpenRouter's. */
-type VideoApiDialect = "offgrid" | "openai" | "openrouter";
+type VideoApiDialect = 'offgrid' | 'openai' | 'openrouter';
 declare function videoApiDialect(endpoint: string, offGrid: boolean): VideoApiDialect;
 /** Query for a job's content. OpenRouter numbers its outputs; OpenAI names a variant. */
-declare function videoContentQuery(dialect: VideoApiDialect, variant?: "video" | "thumbnail"): string;
+declare function videoContentQuery(dialect: VideoApiDialect, variant?: 'video' | 'thumbnail'): string;
 declare const videoApiSize: (width: number, height: number) => string;
 declare const videoApiSeconds: (frames: number, fps: number) => string;
 /** The published limits of one local video weight, in OpenRouter's terms plus Off Grid's grid. */
@@ -2358,7 +2344,7 @@ declare function videoCreateRequest(input: {
     info?: VideoModelInfo;
     /** A start image as a URL or base64 data URL. */
     startImage?: string;
-    startImageSource?: "photo" | "generated";
+    startImageSource?: 'photo' | 'generated';
     consent?: boolean;
     refImages?: readonly string[];
     clientJobId?: string;
@@ -2386,11 +2372,11 @@ declare function readVideoCreateBody(body: Record<string, unknown>, defaultModel
 /** A host's job, as the Video object describes it. Times are epoch ms. */
 interface VideoApiJob {
     id: string;
-    status: "queued" | "running" | "completed" | "failed";
+    status: 'queued' | 'running' | 'completed' | 'failed';
     createdAt: number;
     finishedAt?: number | null;
     model: string;
-    request: Pick<ResolvedVideoRequest, "prompt" | "width" | "height" | "frames" | "fps">;
+    request: Pick<ResolvedVideoRequest, 'prompt' | 'width' | 'height' | 'frames' | 'fps'>;
     stage?: VideoGenerationStage | null;
     progress?: VideoGenerationProgressContract | null;
     preview?: {
@@ -2405,13 +2391,13 @@ interface VideoApiJob {
     } | null;
 }
 /** 0–100 from the sampling steps; decode and encode hold at 99 until the file is written. */
-declare function videoApiProgress(job: Pick<VideoApiJob, "status" | "stage" | "progress">): number;
+declare function videoApiProgress(job: Pick<VideoApiJob, 'status' | 'stage' | 'progress'>): number;
 declare function videoApiObject(job: VideoApiJob): VideoApiObject;
 /** A job as any video server reports it, in one vocabulary. */
 interface VideoJobState {
     /** `waiting`: queued or pending. `ended`: failed, cancelled or expired (see `endedBy`). */
-    phase: "waiting" | "in_progress" | "completed" | "ended";
-    endedBy: "failed" | "cancelled" | "expired" | null;
+    phase: 'waiting' | 'in_progress' | 'completed' | 'ended';
+    endedBy: 'failed' | 'cancelled' | 'expired' | null;
     stage: VideoGenerationStage | null;
     /** Off Grid's step counter, or OpenAI's percent as `{ step, total: 100 }`. */
     progress: VideoGenerationProgressContract | null;
@@ -2446,13 +2432,13 @@ interface VideoJobPollOptions {
  */
 declare function pollVideoJob(options: VideoJobPollOptions): Promise<VideoJobState>;
 /** A device class video support is decided for. Matches the sync protocol's device platforms. */
-type VideoSupportPlatform = "macos" | "windows" | "linux" | "ios" | "android";
+type VideoSupportPlatform = 'macos' | 'windows' | 'linux' | 'ios' | 'android';
 /**
  * - `supported`: a clip has completed on this platform with the shipped runtime.
  * - `experimental`: the runtime loads it, but no complete clip has been verified here.
  * - `unsupported`: never offered, downloaded, or sent to this platform.
  */
-type VideoSupportLevel = "supported" | "experimental" | "unsupported";
+type VideoSupportLevel = 'supported' | 'experimental' | 'unsupported';
 /**
  * The single record of where each video architecture runs. Every host gates catalog listing,
  * local status and model transfer on this table, so a platform's support changes in one place.
@@ -2809,9 +2795,9 @@ declare const GUIDE_NOT_SUPPORTED: GuideNotSupported[];
 declare const GUIDE_KB_VECTOR_MODEL = "all-MiniLM-L6-v2";
 
 /** Where a flow is done: one of the apps, or across devices. */
-type GuideFlowSurface = "desktop" | "mobile" | "extension" | "cross";
+type GuideFlowSurface = 'desktop' | 'mobile' | 'extension' | 'cross';
 /** A platform a flow is limited to, as the code gates it. */
-type GuideFlowPlatform = "ios" | "android" | "mac" | "windows" | "linux" | "chrome" | "firefox";
+type GuideFlowPlatform = 'ios' | 'android' | 'mac' | 'windows' | 'linux' | 'chrome' | 'firefox';
 interface GuideFlow {
     id: string;
     surface: GuideFlowSurface;
@@ -2860,10 +2846,10 @@ interface GuideNotSupported {
 }
 /** One entry of the knowledge base: a flow, or something the app does not do. */
 type GuideFlowEntry = {
-    kind: "flow";
+    kind: 'flow';
     item: GuideFlow;
 } | {
-    kind: "not-supported";
+    kind: 'not-supported';
     item: GuideNotSupported;
 };
 type GuideFlowMatch = GuideFlowEntry & {
@@ -2882,10 +2868,10 @@ interface GuideAskOptions {
      * ("what if we're not on the same Wi-Fi?") is answered from its `requires`. */
     after?: string;
 }
-type GuideApp = "desktop" | "mobile";
+type GuideApp = 'desktop' | 'mobile';
 /** The devices a flow or not-supported answer is done on. A cross-device flow names each one in its
  * switch steps, so "Pair two computers" is the computer's alone (17 Nov). */
-declare function guideFlowDevices(entry: GuideFlowEntry): Set<Exclude<GuideFlowSurface, "cross">>;
+declare function guideFlowDevices(entry: GuideFlowEntry): Set<Exclude<GuideFlowSurface, 'cross'>>;
 /**
  * The flows and not-supported answers a question is about, best first. `coverage` is the share of
  * the question's words the entry matched: a question with words no entry has ("a lighthouse at
@@ -2901,13 +2887,13 @@ declare function guideFindFlows(app: GuideApp, question: string, options?: Guide
 /** A flow or not-supported answer as the guide shows it, with its topic's card when this app has it. */
 declare function guideFlowText(app: GuideApp, match: GuideFlowEntry, topicIds?: Set<string>, platform?: GuideFlowPlatform): string;
 type GuideFlowOutcome = {
-    kind: "flow";
+    kind: 'flow';
     match: GuideFlowMatch;
 } | {
-    kind: "pick";
+    kind: 'pick';
     matches: GuideFlowMatch[];
 } | {
-    kind: "model";
+    kind: 'model';
 };
 /** What the guide does with a question: one flow's steps, a short list to pick from, or the model. */
 declare function guideFlowOutcome(app: GuideApp, question: string, options?: GuideAskOptions): GuideFlowOutcome;
@@ -2939,11 +2925,11 @@ declare function guideFlowAnswerById(app: GuideApp, id: string, topics: Array<{
 declare function guideFlowFacts(app: GuideApp, found: GuideFlowMatch[]): string;
 
 /** The app showing the guide. */
-type GuideSurface = "desktop" | "mobile";
+type GuideSurface = 'desktop' | 'mobile';
 /** Where a feature runs. */
-type GuideWhere = "computer" | "phone" | "browser";
+type GuideWhere = 'computer' | 'phone' | 'browser';
 /** What a topic offers to someone who does not have it on this device: the page to get it. */
-type GuideGet = "desktop" | "mobile" | "extension";
+type GuideGet = 'desktop' | 'mobile' | 'extension';
 interface GuideTopicFacts {
     /** Stable id: the Ask box shows a topic by it, and each app keys its icon, picture and screen by it. */
     id: string;
@@ -2993,11 +2979,11 @@ declare const GUIDE_TOPICS: GuideTopicFacts[];
 declare function guideTopicsFor(surface: GuideSurface): Array<GuideTopicFacts & {
     group: string;
 }>;
-type FactsForPrompt = Pick<GuideTopicFacts, "id" | "label" | "tagline" | "description" | "highlights" | "where" | "pro"> & {
+type FactsForPrompt = Pick<GuideTopicFacts, 'id' | 'label' | 'tagline' | 'description' | 'highlights' | 'where' | 'pro'> & {
     keywords?: string[];
 };
 type Turn = {
-    role: "user" | "assistant";
+    role: 'user' | 'assistant';
     content: string;
 };
 /**
@@ -3028,23 +3014,23 @@ declare function guideProSummary(surface: GuideSurface, topics: FactsForPrompt[]
  * like a model's answer. Null for any other question, or a starter whose topics this app lacks
  * (a feature not on this platform): the model answers those.
  */
-declare function guideStarterAnswer(surface: GuideSurface, question: string, topics: Array<Pick<GuideTopicFacts, "id" | "label" | "description" | "highlights" | "where" | "pro">>): string | null;
+declare function guideStarterAnswer(surface: GuideSurface, question: string, topics: Array<Pick<GuideTopicFacts, 'id' | 'label' | 'description' | 'highlights' | 'where' | 'pro'>>): string | null;
 /** A flow the person can pick: tapping it shows that flow's steps (guideFlowAnswerById). */
 interface GuidePick {
     id: string;
     label: string;
 }
 type GuideAnswerPart<T> = {
-    kind: "text";
+    kind: 'text';
     text: string;
 } | {
-    kind: "topic";
+    kind: 'topic';
     topic: T;
 } | {
-    kind: "pick";
+    kind: 'pick';
     pick: GuidePick;
 } | {
-    kind: "next";
+    kind: 'next';
     next: GuidePick;
 };
 /**
@@ -3057,16 +3043,16 @@ declare function guideAnswerParts<T extends {
     label: string;
 }>(raw: string, topics: T[], max?: number): GuideAnswerPart<T>[];
 type GuideAnswerBlock<T> = {
-    kind: "text";
+    kind: 'text';
     text: string;
 } | {
-    kind: "topics";
+    kind: 'topics';
     topics: T[];
 } | {
-    kind: "picks";
+    kind: 'picks';
     picks: GuidePick[];
 } | {
-    kind: "nexts";
+    kind: 'nexts';
     nexts: GuidePick[];
 };
 /** An answer's parts with cards that follow one another put together: one card shows on its own
@@ -3085,7 +3071,7 @@ declare function guideAnswerReveal<T>(blocks: GuideAnswerBlock<T>[], shown: numb
 /** A question left unanswered stays on screen but is not sent: two user turns in a row break
  * models that need user and assistant turns to alternate. Keeps the last `max` turns. */
 declare function guideTurnsToSend<T extends {
-    role: "user" | "assistant";
+    role: 'user' | 'assistant';
 }>(history: T[], max?: number): T[];
 
 /** The words of a flow that must appear in its app's code: each step's labels, with actions "(…)"

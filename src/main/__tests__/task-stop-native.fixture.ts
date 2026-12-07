@@ -10,6 +10,7 @@ import { getTaskRun } from '../tasks/task-history'
 import { getTaskRetryAvailability } from '../tasks/task-retry'
 import { setRemoteVisionServerSettings } from '../vision/remote-vision-server'
 import { disposeBrowserHost } from '../browser/browser-host'
+import '../browser/web-use-host'
 import { getDB } from '../database'
 
 void app.whenReady().then(async () => {

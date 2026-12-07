@@ -205,7 +205,13 @@ export function selectOption(line: string, snapshot: string): string | null {
 function inGoal(goal: string, option: string): boolean {
   const g = goal.toLowerCase()
   const full = option.toLowerCase().trim()
-  const head = full.replace(/\s*\([^()]*\)$/, '').trim()
+  let head = full
+  if (full.endsWith(')')) {
+    const open = full.lastIndexOf('(')
+    if (open !== -1 && !full.slice(open + 1, -1).includes('(')) {
+      head = full.slice(0, open).trim()
+    }
+  }
   return [full, head].some((t) => t.length >= 3 && new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(g))
 }
 
@@ -264,7 +270,14 @@ export function taskDates(plan: readonly AgentPlanStep[], task: string): AgentPl
 
 /** The sentence of a task that asks to send something to someone (an address or a named desk). */
 export function sendAsk(task: string): string | undefined {
-  const trimEdge = (s: string): string => s.trim().replace(/^[("']+/, '').replace(/[)"']+$/, '').trim()
+  const trimEdge = (s: string): string => {
+    const t = s.trim()
+    let start = 0
+    while (start < t.length && (t[start] === '(' || t[start] === '"' || t[start] === "'")) start += 1
+    let end = t.length
+    while (end > start && (t[end - 1] === ')' || t[end - 1] === '"' || t[end - 1] === "'")) end -= 1
+    return t.slice(start, end).trim()
+  }
   const sentences = task.split(/(?<=[.!?])\s+|\n+/).map(trimEdge)
   // A person named after the verb is someone to write to as well ("tell Priya the new flight"):
   // without it a run that never wrote ended in "success" (26 Nov, flight_cancelled runs 13-14).
@@ -555,7 +568,7 @@ const MEMORY_ITEMS = 4_000
 /** A page line as a fact: no ref, cursor or active marks, no leading dash; empty when it says nothing. */
 export function factText(line: string): string {
   let text = line
-    .replace(/\[(ref|cursor|active)[^\]]*\]/g, '')
+    .replace(/\[(ref|cursor|active)[^\]\r\n[]*\]/g, '')
     .trim()
     .replace(/^-\s*/, '')
     .trim()
@@ -704,10 +717,12 @@ const COUNT_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three
  * checked bag added" over a trip page reading "Checked bags: 0" (26 Nov, run 20).
  */
 export function countMet(title: string, snapshot: string): boolean | null {
-  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(.+)$/i.exec(title.trim())
+  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(\S[\s\S]*)$/i.exec(title.trim())
   if (!m) return null
   const want = COUNT_WORDS[m[1]!.toLowerCase()] ?? Number(m[1])
-  const rest = m[2]!.split(/\s+(?:to|for|on|in)\b/i)[0] ?? ''
+  const restTokens = m[2]!.trim().split(/\s+/)
+  const stopIdx = restTokens.findIndex((tok) => /^(?:to|for|on|in)$/i.test(tok))
+  const rest = (stopIdx === -1 ? restTokens : restTokens.slice(0, stopIdx)).join(' ')
   const noun = rest.trim().replace(/s$/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
   const seen = new RegExp(`\\b${noun}s?\\s*:\\s*(\\d+)`, 'i').exec(snapshot)
   if (!seen) return null

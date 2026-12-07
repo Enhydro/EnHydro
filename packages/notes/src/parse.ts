@@ -119,12 +119,112 @@ const inside = (ranges: [number, number][], i: number): boolean => ranges.some((
  */
 export const WIKI_INNER = String.raw`(?:[^[\]\n]|\[[^[\]\n]*\])`
 const WIKI_RE = new RegExp(String.raw`(!?)\[\[(${WIKI_INNER}*?)\]\]`, 'g')
-const MD_LINK_RE = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\([ \t]*(<[^>\n]*>|[^)\s]+)(?:[ \t]+"[^"\n]*")?[ \t]*\)/g
-// Obsidian: letters, digits, _, -, /; at least one non-digit. Not after a word character, '#' or '/'.
 const TAG_RE = /(?<![\p{L}\p{N}_/&#\])`])#([\p{L}\p{N}_\-/]+)/gu
-const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+([^\r\n]*)$/gm
+const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+([^\r\n \t][^\r\n]*)?$/gm
 const BLOCK_ID_RE = /(?:^|[ \t])\^([a-zA-Z0-9-]+)[ \t]*$/gm
 const EXTERNAL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i
+
+interface RawMdLinkMatch {
+  index: number
+  fullLength: number
+  bang: string
+  alias: string
+  rawTarget: string
+  rawStartOffset: number
+}
+
+function findMarkdownLinks(text: string): RawMdLinkMatch[] {
+  const out: RawMdLinkMatch[] = []
+  let i = 0
+  while (i < text.length) {
+    const lineEndRaw = text.indexOf('\n', i)
+    const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw
+    const closeParenCheck = text.indexOf(')', i)
+    if (closeParenCheck === -1 || closeParenCheck >= lineEnd) {
+      i = lineEnd + 1
+      continue
+    }
+    const open = text.indexOf('[', i)
+    if (open === -1 || open >= lineEnd) {
+      i = lineEnd + 1
+      continue
+    }
+    const start = open > 0 && text[open - 1] === '!' ? open - 1 : open
+    const bang = start < open ? '!' : ''
+    let j = open + 1
+    let matchedClose = -1
+    while (j < lineEnd) {
+      const ch = text[j]!
+      if (ch === ']') {
+        matchedClose = j
+        break
+      }
+      if (ch === '[') {
+        const innerClose = text.indexOf(']', j + 1)
+        const nextOpen = text.indexOf('[', j + 1)
+        if (innerClose === -1 || innerClose >= lineEnd || (nextOpen !== -1 && nextOpen < innerClose)) {
+          break
+        }
+        j = innerClose + 1
+        continue
+      }
+      j += 1
+    }
+    if (matchedClose === -1 || text[matchedClose + 1] !== '(') {
+      i = open + 1
+      continue
+    }
+    const alias = text.slice(open + 1, matchedClose)
+    let p = matchedClose + 2
+    while (p < lineEnd && (text[p] === ' ' || text[p] === '\t')) p += 1
+    const rawStartOffset = p - start
+    let rawTarget = ''
+    if (text[p] === '<') {
+      const gt = text.indexOf('>', p + 1)
+      if (gt === -1 || gt >= lineEnd) {
+        i = open + 1
+        continue
+      }
+      rawTarget = text.slice(p, gt + 1)
+      p = gt + 1
+    } else {
+      const tStart = p
+      while (p < lineEnd && text[p] !== ')' && !/\s/.test(text[p]!)) p += 1
+      if (p === tStart) {
+        i = open + 1
+        continue
+      }
+      rawTarget = text.slice(tStart, p)
+    }
+    let afterWs = p
+    while (afterWs < lineEnd && (text[afterWs] === ' ' || text[afterWs] === '\t')) afterWs += 1
+    if (afterWs > p && text[afterWs] === '"') {
+      const endQuote = text.indexOf('"', afterWs + 1)
+      if (endQuote === -1 || endQuote >= lineEnd) {
+        i = open + 1
+        continue
+      }
+      p = endQuote + 1
+      while (p < lineEnd && (text[p] === ' ' || text[p] === '\t')) p += 1
+    } else {
+      p = afterWs
+    }
+    if (text[p] !== ')') {
+      i = open + 1
+      continue
+    }
+    out.push({
+      index: start,
+      fullLength: p + 1 - start,
+      bang,
+      alias,
+      rawTarget,
+      rawStartOffset
+    })
+    i = p + 1
+  }
+  return out
+}
 
 function parseWikiInner(inner: string, innerStart: number): Omit<ParsedLink, 'kind' | 'embed' | 'span' | 'inFrontmatter'> {
   // `|` splits the alias; in a table it is written `\|`.
@@ -183,18 +283,15 @@ export function parseNote(text: string): ParsedNote {
     links.push({ kind: 'wikilink', embed, ...parsed, span: [start, start + m[0].length], inFrontmatter: inFm(start) })
     linkSpans.push([start, start + m[0].length])
   }
-  for (const m of text.matchAll(MD_LINK_RE)) {
-    const start = m.index ?? 0
+  for (const m of findMarkdownLinks(text)) {
+    const start = m.index
     if (start < fm.bodyStart || inside(code, start) || inside(linkSpans, start)) continue
-    let raw = m[3] ?? ''
+    let raw = m.rawTarget
     const angle = raw.startsWith('<')
     if (angle) raw = raw.slice(1, -1)
     if (EXTERNAL_RE.test(raw) && !raw.startsWith('#')) continue
-    const embed = m[1] === '!'
-    // `!` + `[` + text + `](`, then optional spaces, then an optional `<`.
-    const off = (m[1] ?? '').length + 1 + (m[2] ?? '').length + 2
-    const after = m[0].slice(off)
-    const rawStart = start + off + (after.length - after.trimStart().length) + (angle ? 1 : 0)
+    const embed = m.bang === '!'
+    const rawStart = start + m.rawStartOffset + (angle ? 1 : 0)
     const hash = raw.indexOf('#')
     const pathPart = hash >= 0 ? raw.slice(0, hash) : raw
     const frag = hash >= 0 ? safeDecode(raw.slice(hash + 1)) : undefined
@@ -203,8 +300,8 @@ export function parseNote(text: string): ParsedNote {
       embed,
       target: safeDecode(pathPart),
       targetSpan: [rawStart, rawStart + pathPart.length],
-      span: [start, start + m[0].length],
-      alias: m[2],
+      span: [start, start + m.fullLength],
+      alias: m.alias,
       encoding: angle ? 'angle' : /%[0-9a-f]{2}/i.test(pathPart) ? 'percent' : 'plain',
       inFrontmatter: false
     }
@@ -233,8 +330,11 @@ export function parseNote(text: string): ParsedNote {
     const start = m.index ?? 0
     if (start < fm.bodyStart || inside(code, start)) continue
     let hText = (m[2] ?? '').trimEnd()
-    const trail = /[ \t]+#+$/.exec(hText)
-    if (trail) hText = hText.slice(0, trail.index).trimEnd()
+    let trailEnd = hText.length
+    while (trailEnd > 0 && hText[trailEnd - 1] === '#') trailEnd -= 1
+    if (trailEnd < hText.length && trailEnd > 0 && (hText[trailEnd - 1] === ' ' || hText[trailEnd - 1] === '\t')) {
+      hText = hText.slice(0, trailEnd).trimEnd()
+    }
     headings.push({ level: (m[1] ?? '').length, text: hText.trimStart(), span: [start, start + m[0].length] })
   }
 

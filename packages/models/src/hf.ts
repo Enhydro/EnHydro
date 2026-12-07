@@ -62,15 +62,29 @@ type FetchLike = (
   json: () => Promise<unknown>
 }>
 
+function sanitizeRepoId(repoId: string): string {
+  const trimmed = repoId.trim()
+  const parts = trimmed.split('/')
+  if (
+    parts.length < 1 ||
+    parts.length > 2 ||
+    parts.some((part) => !part || part === '.' || part === '..' || !/^[a-zA-Z0-9._-]+$/.test(part))
+  ) {
+    throw new Error(`Invalid Hugging Face repository id: ${repoId}`)
+  }
+  return parts.map((part) => encodeURIComponent(part)).join('/')
+}
+
 const defaultFetch: FetchLike = (url, init) => {
   const parsed = new URL(url)
-  if (
-    parsed.protocol !== 'https:' ||
-    (parsed.hostname !== 'huggingface.co' && !parsed.hostname.endsWith('.huggingface.co'))
-  ) {
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'huggingface.co') {
     throw new Error(`Disallowed Hugging Face URL: ${parsed.origin}`)
   }
-  return fetch(parsed.toString(), init) as unknown as ReturnType<FetchLike>
+  if (!parsed.pathname.startsWith('/api/') || parsed.pathname.includes('..')) {
+    throw new Error(`Disallowed Hugging Face API path: ${parsed.pathname}`)
+  }
+  const safeTarget = new URL(`${parsed.pathname}${parsed.search}`, 'https://huggingface.co')
+  return fetch(safeTarget.href, init) as unknown as ReturnType<FetchLike>
 }
 
 export interface HFSearchResult {
@@ -370,7 +384,8 @@ export async function getModelFiles(
   opts: { kind?: ModelKind; fetchImpl?: FetchLike } = {}
 ): Promise<ModelFileVariant[]> {
   const fetchImpl = opts.fetchImpl ?? defaultFetch
-  const res = await fetchImpl(`${HF_API}/models/${repoId}?blobs=true`, {
+  const safeRepoId = sanitizeRepoId(repoId)
+  const res = await fetchImpl(`${HF_API}/models/${safeRepoId}?blobs=true`, {
     headers: { Accept: 'application/json' }
   })
   if (!res.ok) return []
@@ -454,7 +469,8 @@ export async function resolveHuggingFaceModel(
   opts: { kind?: ModelKind; fileName?: string; fetchImpl?: FetchLike } = {}
 ): Promise<ModelEntry | null> {
   const fetchImpl = opts.fetchImpl ?? defaultFetch
-  const res = await fetchImpl(`${HF_API}/models/${repoId}?blobs=true`, {
+  const safeRepoId = sanitizeRepoId(repoId)
+  const res = await fetchImpl(`${HF_API}/models/${safeRepoId}?blobs=true`, {
     headers: { Accept: 'application/json' }
   })
   if (!res.ok) return null

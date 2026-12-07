@@ -1,9 +1,10 @@
 /**
  * The message board's main-process service: IPC, Chat guidance, and run lifecycle.
  */
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
+import { resolveWorkspaceRoot } from '@offgrid/core/main/tools/workspace-tools'
 import {
   BOARD_CHANNELS,
   DEFAULT_BOARD_SETTINGS,
@@ -79,13 +80,39 @@ export function registerBoardService(api: ProMainApi): void {
     resolveBoardSettings(getProKv<Partial<BoardSettings> | null>(api, BOARD_SETTINGS_KEY, {}))
   const store = createBoardStore(api)
   store.pauseInterruptedRuns()
+  const confirmedCustomVerify = new Set<string>()
+  const confirmCustomVerify = async (command: string, cwd: string): Promise<boolean> => {
+    const trimmed = command.trim()
+    if (!trimmed) return false
+    const key = `${trimmed}\0${cwd}`
+    if (confirmedCustomVerify.has(key)) return true
+    if (typeof dialog.showMessageBox !== 'function') return false
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const options = {
+      type: 'warning' as const,
+      buttons: ['Cancel', 'Allow Command'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Confirm Custom Verification Command',
+      message: 'Allow Waggle Board to run this custom shell command?',
+      detail: `Command: ${trimmed}\nWorking directory: ${cwd}`
+    }
+    const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+    if (result.response === 1) {
+      confirmedCustomVerify.add(key)
+      return true
+    }
+    return false
+  }
+
   const loops = createBoardLoops({
     store,
     llm: api.llm,
     tools: api.agentTools,
     skills: api.skills,
     runtimeSignal: api.runtimeSignal,
-    changed: broadcastChanged
+    changed: broadcastChanged,
+    confirmCustomVerify
   })
   api.registerShutdownOwner('board', () => loops.shutdown())
   // An action can reach the gate after its board was deleted. A stopped board still exists.
@@ -170,7 +197,7 @@ export function registerBoardService(api: ProMainApi): void {
     broadcastChanged(run.id)
   }
 
-  api.registerIpcHandler(BOARD_CHANNELS.start, (_event, input: unknown) => {
+  api.registerIpcHandler(BOARD_CHANNELS.start, async (_event, input: unknown) => {
     const setup = startInput(input)
     if (setup.conversationId) {
       const chat = api
@@ -217,6 +244,11 @@ export function registerBoardService(api: ProMainApi): void {
     if (setup.agents.length > setup.limits.maxAgents) {
       throw new Error(`Up to ${setup.limits.maxAgents} agents can join a board.`)
     }
+    if (setup.limits.verifyMode === 'custom') {
+      const verifyCwd = resolveWorkspaceRoot({ projectId: setup.projectId ?? undefined })
+      const ok = await confirmCustomVerify(setup.limits.verifyCommand ?? '', verifyCwd)
+      if (!ok) throw new Error('Custom verification command was not confirmed.')
+    }
     const run = store.createRun(setup)
     loops.start(run)
     broadcastChanged(run.id)
@@ -229,9 +261,14 @@ export function registerBoardService(api: ProMainApi): void {
 
   api.registerIpcHandler(
     BOARD_CHANNELS.setSettings,
-    (_event, patch?: Partial<BoardSettings> | null) => {
+    async (_event, patch?: Partial<BoardSettings> | null) => {
       const current = getBoardSettings()
       const next = resolveBoardSettings({ ...current, ...(patch ?? {}) })
+      if (next.verifyMode === 'custom' && next.verifyCommand) {
+        const verifyCwd = resolveWorkspaceRoot({})
+        const ok = await confirmCustomVerify(next.verifyCommand, verifyCwd)
+        if (!ok) throw new Error('Custom verification command was not confirmed.')
+      }
       setProKv(api, BOARD_SETTINGS_KEY, next)
       return next
     }
@@ -281,7 +318,7 @@ export function registerBoardService(api: ProMainApi): void {
     return snapshot(run.id)
   })
 
-  api.registerIpcHandler(BOARD_CHANNELS.resume, (_event, runId: unknown, keepRunning?: unknown) => {
+  api.registerIpcHandler(BOARD_CHANNELS.resume, async (_event, runId: unknown, keepRunning?: unknown) => {
     const current = existingRun(runId)
     const continuous = keepRunning === undefined ? false : flag(keepRunning, 'Continuous')
     if (current.state === 'stopped' && !continuous) {
@@ -300,6 +337,11 @@ export function registerBoardService(api: ProMainApi): void {
       const settings = getBoardSettings()
       if (run.agents.length > settings.maxAgents) {
         throw new Error(`Up to ${settings.maxAgents} agents can join a board.`)
+      }
+      if (run.limits.verifyMode === 'custom') {
+        const verifyCwd = resolveWorkspaceRoot({ projectId: run.projectId ?? undefined })
+        const ok = await confirmCustomVerify(run.limits.verifyCommand ?? '', verifyCwd)
+        if (!ok) throw new Error('Custom verification command was not confirmed.')
       }
       // Resuming is the user's go-ahead, and the only one a board without a post box has.
       if (current.state === 'stopped') {

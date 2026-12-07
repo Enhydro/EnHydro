@@ -3,6 +3,7 @@ import { isActionGateParked, resolveActionGate } from '@offgrid/core/main/action
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
+import { executeGodMutation } from '../god/god-tools'
 
 export interface ApprovalRecord {
   id: number
@@ -64,7 +65,7 @@ function mapRow(row: Record<string, unknown>): ApprovalRecord {
     conversationId: row.conversation_id ? String(row.conversation_id) : null,
     createdAt: Number(row.created_at ?? Date.now()),
     resolvedAt: row.resolved_at ? Number(row.resolved_at) : null,
-    waiting: status === 'pending' && isActionGateParked(actionId)
+    waiting: status === 'pending' && (isActionGateParked(actionId) || actionId.startsWith('god_'))
   }
 }
 
@@ -373,20 +374,62 @@ export function registerApprovalsService(api: ProMainApi): void {
   api.registerIpcHandler('approvals:approve', (_e, id: unknown) => {
     const numId = Number(id)
     const row = db()
-      .prepare(`SELECT id, action_id FROM pro_approvals WHERE id = ? AND status = 'pending'`)
-      .get(numId) as { id: number; action_id: string } | undefined
-    if (!row) return false
-    // Never record an approval for something that will not run.
-    if (!resolveActionGate(row.action_id, { kind: 'approve' })) return false
-    const res = db()
       .prepare(
-        `UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`
+        `SELECT id, action_id, tool, args_json FROM pro_approvals WHERE id = ? AND status = 'pending'`
       )
-      .run(Date.now(), numId)
-    if (res.changes !== 1) return false
-    logAudit(numId, 'approved')
-    broadcastApprovalsChanged()
-    return true
+      .get(numId) as
+      | { id: number; action_id: string; tool: string; args_json: string }
+      | undefined
+    if (!row) return false
+    if (resolveActionGate(row.action_id, { kind: 'approve' })) {
+      const res = db()
+        .prepare(
+          `UPDATE pro_approvals SET status = 'approved', resolved_at = ? WHERE id = ? AND status = 'pending'`
+        )
+        .run(Date.now(), numId)
+      if (res.changes !== 1) return false
+      logAudit(numId, 'approved')
+      broadcastApprovalsChanged()
+      return true
+    }
+    // Durable fallback for God mutations that outlived an app restart.
+    if (row.action_id.startsWith('god_')) {
+      let parsedArgs: Record<string, unknown> = {}
+      try {
+        const raw = JSON.parse(row.args_json || '{}') as unknown
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          parsedArgs = raw as Record<string, unknown>
+        }
+      } catch {
+        parsedArgs = {}
+      }
+      const toolName =
+        row.tool.trim() || (typeof parsedArgs.tool === 'string' ? parsedArgs.tool.trim() : '')
+      if (!toolName) return false
+      try {
+        const output = executeGodMutation(api, toolName, parsedArgs)
+        const res = db()
+          .prepare(
+            `UPDATE pro_approvals SET status = 'executed', resolved_at = ? WHERE id = ? AND status = 'pending'`
+          )
+          .run(Date.now(), numId)
+        if (res.changes !== 1) return false
+        logAudit(numId, 'executed', output.slice(0, 400))
+        broadcastApprovalsChanged()
+        return true
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        db()
+          .prepare(
+            `UPDATE pro_approvals SET status = 'failed', reason = ?, resolved_at = ? WHERE id = ? AND status = 'pending'`
+          )
+          .run(msg, Date.now(), numId)
+        logAudit(numId, 'failed', msg.slice(0, 400))
+        broadcastApprovalsChanged()
+        return false
+      }
+    }
+    return false
   })
 
   // Atomic pending->approved claim so repeated calls never re-execute.

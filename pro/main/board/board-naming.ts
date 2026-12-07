@@ -105,8 +105,13 @@ export function namingRequest(
 ): string {
   const said = history.findLast((message) => message.authorKind === 'user')?.text
   const direction = said && normalized(said) !== normalized(goal) ? said : ''
+  const pinned = history
+    .filter((message) => message.pinned)
+    .map((message) => `- ${message.text.trim().slice(0, 200)}`)
+    .slice(-5)
   return [
     goal,
+    pinned.length > 0 ? `Pinned decisions to respect:\n${pinned.join('\n')}` : '',
     direction ? `The user added: ${direction.slice(0, MAX_USER_CHARS)}` : '',
     // The user's own direction may fix how the name starts.
     direction ? '' : `The name must start with the letter ${nextInitial(goal, history, retry)}.`,

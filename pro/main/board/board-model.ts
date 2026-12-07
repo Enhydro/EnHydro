@@ -201,6 +201,7 @@ interface PinnedSection {
   shownIds: ReadonlySet<string>
   /** How much of the thread's room the pinned posts take. */
   chars: number
+  omittedCount: number
 }
 
 /** The newest pinned posts that fit in `maxChars`, however old they are. */
@@ -210,7 +211,7 @@ function pinnedSection(
   maxChars: number
 ): PinnedSection {
   const pins = posts.filter((message) => message.pinned)
-  if (pins.length === 0) return { text: '', shownIds: new Set(), chars: 0 }
+  if (pins.length === 0) return { text: '', shownIds: new Set(), chars: 0, omittedCount: 0 }
   const lines = pins.map((message) => attributed(message, agents))
   let chars = 0
   let start = lines.length
@@ -222,7 +223,8 @@ function pinnedSection(
   return {
     text: [PINNED_HEADING, ...omitted, ...lines.slice(start)].join('\n'),
     shownIds: new Set(pins.slice(start).map((message) => message.id)),
-    chars
+    chars,
+    omittedCount: start
   }
 }
 
@@ -263,13 +265,20 @@ interface TurnContext {
   maxChars: number
   skill: PickedSkill | null
   retry: boolean
+  record: (text: string, kind: 'skill') => void
 }
 
 /** The goal, the pinned posts and the thread as a chat that ends by asking for this turn. */
 function boardChat(run: BoardRun, context: TurnContext): ChatTurn[] {
-  const { agent, history, maxChars, skill, retry } = context
+  const { agent, history, maxChars, skill, retry, record } = context
   const posts = discussion(history, run.goal)
   const pinned = pinnedSection(posts, run.agents, maxChars)
+  if (pinned.omittedCount > 0) {
+    record(
+      `${pinned.omittedCount} older pinned post(s) did not fit in the model context window and were omitted.`,
+      'skill'
+    )
+  }
   const thread = posts.flatMap((message) => {
     if (!pinned.shownIds.has(message.id)) return [threadTurn(message, run.agents, agent)]
     const turn = threadTurn({ ...message, text: SHOWN_AS_PINNED }, run.agents, agent)
@@ -351,7 +360,7 @@ export function createBoardGenerate(
       acceptedPost(response, agent, run.goal, history, instructions)
     const messages = [
       { role: 'system' as const, content: systemPrompt(run, agent, skill) },
-      ...boardChat(run, { agent, history, maxChars, skill, retry: retry === true })
+      ...boardChat(run, { agent, history, maxChars, skill, retry: retry === true, record })
     ]
     if (agent.tools.length > 0) {
       const context = { projectId: run.projectId, sourceRef: `board:${run.id}` }

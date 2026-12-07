@@ -3,7 +3,8 @@
  * A connector tool that is not marked read-only goes to the approval queue through the action
  * engine, and runs only if the user approves it there.
  */
-import type { TickOutcome } from '@offgrid/use'
+import { createHash, randomUUID } from 'node:crypto'
+import type { ActionRecord, TickOutcome } from '@offgrid/use'
 import { callConnectorTool, fetchTools, listConnectors } from '../mcp'
 import { enabledToolSchemas, runTool, type ToolResult } from '../tools'
 import {
@@ -11,7 +12,12 @@ import {
   type ChatConnectorActionsPort
 } from '../actions/chat-connector-action'
 import { withdrawActionApproval } from '../actions/approval'
-import { rejectActionGatesFrom, resolveActionGate } from '../actions/gate-host'
+import {
+  gateHost,
+  rejectActionGatesFrom,
+  resolveActionGate,
+  whenActionParked
+} from '../actions/gate-host'
 import { getActionsRuntime } from '../actions/use-runtime'
 import {
   buildConnectorToolSchema,
@@ -51,14 +57,16 @@ export interface AgentTools {
 }
 
 /** Built-in tools an agent may be given. Screen reading and image generation are left out. */
-const BUILTINS: Readonly<Record<string, { title: string; leavesDevice: boolean }>> = {
+const BUILTINS: Readonly<
+  Record<string, { title: string; leavesDevice: boolean; needsApproval?: boolean }>
+> = {
   get_workspace: { title: 'Active workspace', leavesDevice: false },
   read_file: { title: 'Read file', leavesDevice: false },
-  write_file: { title: 'Write file', leavesDevice: false },
-  edit_file: { title: 'Edit file', leavesDevice: false },
+  write_file: { title: 'Write file', leavesDevice: false, needsApproval: true },
+  edit_file: { title: 'Edit file', leavesDevice: false, needsApproval: true },
   list_dir: { title: 'List directory', leavesDevice: false },
   search_files: { title: 'Search files', leavesDevice: false },
-  run_command: { title: 'Run command', leavesDevice: false },
+  run_command: { title: 'Run command', leavesDevice: false, needsApproval: true },
   calculator: { title: 'Calculator', leavesDevice: false },
   get_datetime: { title: 'Date and time', leavesDevice: false },
   search_memory: { title: 'Memory search', leavesDevice: false },
@@ -123,7 +131,7 @@ function builtinTool(schema: unknown): ListedTool | null {
     name: fn.name,
     title: known.title,
     description: fn.description ?? known.title,
-    needsApproval: false,
+    needsApproval: known.needsApproval === true,
     leavesDevice: known.leavesDevice,
     schema
   }
@@ -227,6 +235,68 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
     }
   }
 
+  const pendingBuiltins = new Map<string, Promise<AgentToolResult>>()
+
+  const proposeBuiltin = async (
+    name: string,
+    title: string,
+    args: Record<string, unknown>,
+    projectId: string | null,
+    sourceRef: string
+  ): Promise<AgentToolResult> => {
+    const actionId = `builtin_${randomUUID()}`
+    const now = Date.now()
+    const payloadHash = createHash('sha256')
+      .update(JSON.stringify({ name, args }))
+      .digest('hex')
+    const detail = String(args.path ?? args.command ?? name).slice(0, 120)
+    const record: ActionRecord = {
+      id: actionId,
+      type: 'connector',
+      intent: `${title}: ${detail}`,
+      args: { tool: name, ...args },
+      risk: 'mutate',
+      source: 'routine',
+      sourceRef,
+      payloadHash,
+      rail: 'semantic',
+      idempotencyKey: `${name}:${payloadHash}`,
+      attempts: 0,
+      attemptLog: [],
+      state: 'awaiting_approval',
+      createdAt: now,
+      updatedAt: now
+    }
+    const decisionPromise = gateHost({ action: record }).then(async (decision) => {
+      if (decision.kind === 'approve' || decision.kind === 'edit') {
+        const effectiveArgs = decision.kind === 'edit' ? decision.args : args
+        const result = await boundary.runBuiltin(name, effectiveArgs, projectId)
+        return {
+          status: result.status === 'failed' ? ('failed' as const) : ('completed' as const),
+          text: result.text
+        }
+      }
+      return {
+        status: 'failed' as const,
+        text: decision.reason || 'Rejected by user.'
+      }
+    })
+    pendingBuiltins.set(actionId, decisionPromise)
+    const outcome = await Promise.race([
+      decisionPromise,
+      whenActionParked(actionId).then(() => 'parked' as const)
+    ])
+    if (outcome === 'parked') {
+      return {
+        status: 'awaiting-approval',
+        actionId,
+        text: 'Waiting for your approval in Actions > Approvals.'
+      }
+    }
+    pendingBuiltins.delete(actionId)
+    return outcome
+  }
+
   return {
     async list() {
       return (await listed()).map((tool) => ({
@@ -243,6 +313,9 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       if (!tool) return { status: 'failed', text: `There is no tool called ${name}.` }
       try {
         if (!tool.call) {
+          if (tool.needsApproval) {
+            return await proposeBuiltin(name, tool.title, args, projectId, sourceRef)
+          }
           const result = await boundary.runBuiltin(name, args, projectId)
           return {
             status: result.status === 'failed' ? 'failed' : 'completed',
@@ -260,6 +333,14 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       }
     },
     async whenSettled(actionId) {
+      const pending = pendingBuiltins.get(actionId)
+      if (pending) {
+        try {
+          return await pending
+        } finally {
+          pendingBuiltins.delete(actionId)
+        }
+      }
       const outcome = await boundary.actions().waitForOutcome(actionId, APPROVAL_WAIT_MS)
       return outcome ? settled(outcome) : null
     },

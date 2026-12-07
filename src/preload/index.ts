@@ -921,6 +921,7 @@ const offGridApi = {
       conversationId?: string
       projectId?: string
       allMemory?: boolean
+      noMemory?: boolean
       images?: string[]
       imageAvailable?: boolean
       videoAvailable?: boolean

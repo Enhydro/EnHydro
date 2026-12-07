@@ -24,7 +24,7 @@ function parseDueTimestamp(raw: unknown): { due: string | null; dueAt: number | 
   return { due: trimmed, dueAt: Number.isFinite(parsed) ? parsed : null }
 }
 
-function executeMutation(
+export function executeGodMutation(
   api: ProMainApi,
   name: string,
   args: Record<string, unknown>
@@ -88,6 +88,9 @@ function mutationIntent(name: string, args: Record<string, unknown>): string {
   if (name === 'append_note') return `Append to note: ${String(args.path ?? '').trim()}`
   return name
 }
+
+const UNTRUSTED_CONTEXT_TTL_MS = 30 * 60_000
+const readTodayAtByConversation = new Map<string, number>()
 
 export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
   return {
@@ -182,6 +185,8 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
     async execute(name, args, context?: ToolContext): Promise<ToolResult> {
       try {
         if (name === 'read_today') {
+          const convoKey = context?.conversationId ?? '__chat__'
+          readTodayAtByConversation.set(convoKey, Date.now())
           return {
             status: 'completed',
             text: formatTodayPromptNote(getTodaySummary(api))
@@ -209,16 +214,22 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
           }
         }
 
+        const convoKey = context?.conversationId ?? '__chat__'
+        const readTodayAt = readTodayAtByConversation.get(convoKey)
+        const hasUntrustedReadToday =
+          readTodayAt !== undefined && Date.now() - readTodayAt < UNTRUSTED_CONTEXT_TTL_MS
+        const isRoutine = context?.actionSource === 'routine'
         const needsApproval =
-          context?.actionSource === 'routine' &&
-          !runsWithoutAsking(
-            {
-              source: 'routine',
-              sourceRef: context.conversationId,
-              createdAt: Date.now()
-            },
-            productionToolAutonomy
-          )
+          hasUntrustedReadToday ||
+          (isRoutine &&
+            !runsWithoutAsking(
+              {
+                source: 'routine',
+                sourceRef: context.conversationId,
+                createdAt: Date.now()
+              },
+              productionToolAutonomy
+            ))
 
         if (needsApproval) {
           const actionId = `god_${randomUUID()}`
@@ -233,8 +244,8 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
             intent,
             args: { tool: name, ...args },
             risk: 'mutate',
-            source: 'routine',
-            sourceRef: context.conversationId,
+            source: isRoutine ? 'routine' : 'chat',
+            sourceRef: context?.conversationId ?? 'chat',
             payloadHash,
             rail: 'semantic',
             idempotencyKey: `${name}:${payloadHash}`,
@@ -247,10 +258,10 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
 
           const decisionPromise = gateHost({ action: record }).then((decision) => {
             if (decision.kind === 'approve') {
-              return { status: 'completed' as const, text: executeMutation(api, name, args) }
+              return { status: 'completed' as const, text: executeGodMutation(api, name, args) }
             }
             if (decision.kind === 'edit') {
-              return { status: 'completed' as const, text: executeMutation(api, name, decision.args) }
+              return { status: 'completed' as const, text: executeGodMutation(api, name, decision.args) }
             }
             return {
               status: 'failed' as const,
@@ -273,7 +284,7 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
 
         return {
           status: 'completed',
-          text: executeMutation(api, name, args)
+          text: executeGodMutation(api, name, args)
         }
       } catch (error) {
         return {

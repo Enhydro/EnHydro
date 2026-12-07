@@ -1,9 +1,13 @@
 import { exec } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { Worker } from 'node:worker_threads'
+import type { ActionRecord } from '@offgrid/use'
 import { app } from 'electron'
+import { gateHost, whenActionParked } from '../actions/gate-host'
 import { getDB, getSetting } from '../database'
 import { llm } from '../llm'
 import { listRagDocuments } from '../rag/store'
@@ -380,12 +384,127 @@ function globToRegex(pattern: string): RegExp {
   return new RegExp(escaped, 'i')
 }
 
-function assertWritePermission(ctx: WorkspaceToolContext, actionLabel: string): string | null {
-  if (ctx.bypassApproval) return null
-  if (getToolPermissionMode() === 'always-ask') {
-    return `Approval required (Always Ask mode) before ${actionLabel}. Ask the user to confirm or switch Tool Permission Mode to Auto or Bypass Permissions in Settings > Tools.`
+const SEARCH_WORKER_TIMEOUT_MS = 5_000
+const SEARCH_WORKER_SCRIPT = `
+const fs = require('node:fs');
+const { parentPort, workerData } = require('node:worker_threads');
+const { files, query, isRegex, maxResults } = workerData;
+const regex = isRegex
+  ? new RegExp(query, 'i')
+  : new RegExp(query.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&'), 'i');
+const matches = [];
+for (const file of files) {
+  if (matches.length >= maxResults) break;
+  if (regex.test(file.rel)) {
+    matches.push('[file] ' + file.rel);
+    if (matches.length >= maxResults) break;
   }
-  return null
+  try {
+    const stat = fs.statSync(file.full);
+    if (stat.size > 512000) continue;
+    const content = fs.readFileSync(file.full, 'utf8');
+    if (content.includes('\\0')) continue;
+    const lines = content.split(/\\r?\\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (regex.test(lines[i])) {
+        matches.push(file.rel + ':' + (i + 1) + ': ' + lines[i].trim().slice(0, 160));
+        if (matches.length >= maxResults) break;
+      }
+    }
+  } catch {
+    // Skip unreadable files
+  }
+}
+parentPort.postMessage(matches);
+`
+
+function searchFilesInWorker(
+  files: Array<{ full: string; rel: string }>,
+  query: string,
+  isRegex: boolean,
+  maxResults: number
+): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(SEARCH_WORKER_SCRIPT, {
+      eval: true,
+      workerData: { files, query, isRegex, maxResults }
+    })
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      void worker.terminate()
+      reject(new Error('Search timed out (regex may be too complex).'))
+    }, SEARCH_WORKER_TIMEOUT_MS)
+    worker.once('message', (matches: string[]) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(matches)
+    })
+    worker.once('error', (err) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      reject(err)
+    })
+    worker.once('exit', (code) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      if (code !== 0) reject(new Error(`Search worker exited with code ${code}.`))
+      else resolve([])
+    })
+  })
+}
+
+async function runWithAlwaysAskGate(
+  toolName: string,
+  actionLabel: string,
+  args: Record<string, unknown>,
+  ctx: WorkspaceToolContext,
+  execute: (approvedArgs: Record<string, unknown>) => Promise<string> | string
+): Promise<string> {
+  if (ctx.bypassApproval || getToolPermissionMode() !== 'always-ask') {
+    return await execute(args)
+  }
+  const actionId = `ws_${randomUUID()}`
+  const now = Date.now()
+  const payloadHash = createHash('sha256')
+    .update(JSON.stringify({ toolName, args }))
+    .digest('hex')
+  const record: ActionRecord = {
+    id: actionId,
+    type: 'connector',
+    intent: actionLabel,
+    args: { tool: toolName, ...args },
+    risk: 'mutate',
+    source: 'chat',
+    sourceRef: ctx.projectId ?? 'workspace',
+    payloadHash,
+    rail: 'semantic',
+    idempotencyKey: `${toolName}:${payloadHash}`,
+    attempts: 0,
+    attemptLog: [],
+    state: 'awaiting_approval',
+    createdAt: now,
+    updatedAt: now
+  }
+  const decisionPromise = gateHost({ action: record }).then(async (decision) => {
+    if (decision.kind === 'approve') return await execute(args)
+    if (decision.kind === 'edit') return await execute(decision.args)
+    return `Rejected by user: ${decision.reason || 'declined'}`
+  })
+  const outcome = await Promise.race([
+    decisionPromise,
+    whenActionParked(actionId).then(() => 'parked' as const)
+  ])
+  if (outcome === 'parked') {
+    // Keep decisionPromise alive so approving in Actions > Approvals executes it.
+    void decisionPromise.catch(() => {})
+    return `Approval required (Always Ask mode) for ${actionLabel}. Approve or reject in Actions > Approvals (${actionId}); once approved, it will run automatically.`
+  }
+  return outcome
 }
 
 export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
@@ -444,23 +563,24 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
       },
       required: ['path', 'content']
     },
-    run: (args, ctx) => {
-      const denied = assertWritePermission(ctx, 'writing files')
-      if (denied) return denied
-      const root = resolveWorkspaceRoot(ctx)
-      ensureWorkspaceDir(root)
-      const fullPath = safeWorkspacePath(root, String(args.path ?? ''))
-      const content = String(args.content ?? '')
-      const append = args.append === true
-      fs.mkdirSync(path.dirname(fullPath), { recursive: true })
-      if (append) {
-        fs.appendFileSync(fullPath, content, 'utf8')
-      } else {
-        fs.writeFileSync(fullPath, content, 'utf8')
-      }
-      const stat = fs.statSync(fullPath)
-      const lineCount = content.split(/\r?\n/).length
-      return `${append ? 'Appended to' : 'Wrote'} ${fullPath} (${stat.size} bytes, ${lineCount} lines).`
+    run: async (args, ctx) => {
+      const targetLabel = `writing ${String(args.path ?? 'file')}`
+      return await runWithAlwaysAskGate('write_file', targetLabel, args, ctx, (approvedArgs) => {
+        const root = resolveWorkspaceRoot(ctx)
+        ensureWorkspaceDir(root)
+        const fullPath = safeWorkspacePath(root, String(approvedArgs.path ?? ''))
+        const content = String(approvedArgs.content ?? '')
+        const append = approvedArgs.append === true
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+        if (append) {
+          fs.appendFileSync(fullPath, content, 'utf8')
+        } else {
+          fs.writeFileSync(fullPath, content, 'utf8')
+        }
+        const stat = fs.statSync(fullPath)
+        const lineCount = content.split(/\r?\n/).length
+        return `${append ? 'Appended to' : 'Wrote'} ${fullPath} (${stat.size} bytes, ${lineCount} lines).`
+      })
     }
   },
   {
@@ -476,28 +596,29 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
       },
       required: ['path', 'target', 'replacement']
     },
-    run: (args, ctx) => {
-      const denied = assertWritePermission(ctx, 'editing files')
-      if (denied) return denied
-      const root = resolveWorkspaceRoot(ctx)
-      const fullPath = safeWorkspacePath(root, String(args.path ?? ''))
-      if (!fs.existsSync(fullPath)) return `Error: File not found: ${fullPath}`
-      const target = String(args.target ?? '')
-      const replacement = String(args.replacement ?? '')
-      if (!target) return 'Error: target cannot be empty.'
-      const current = fs.readFileSync(fullPath, 'utf8')
-      const firstIdx = current.indexOf(target)
-      if (firstIdx === -1) {
-        return `Error: Target snippet not found in ${fullPath}. Read the file first to match exact text.`
-      }
-      const secondIdx = current.indexOf(target, firstIdx + target.length)
-      if (secondIdx !== -1) {
-        return `Error: Target snippet appears multiple times in ${fullPath}. Include more surrounding context.`
-      }
-      const updated =
-        current.slice(0, firstIdx) + replacement + current.slice(firstIdx + target.length)
-      fs.writeFileSync(fullPath, updated, 'utf8')
-      return `Edited ${fullPath} successfully.`
+    run: async (args, ctx) => {
+      const targetLabel = `editing ${String(args.path ?? 'file')}`
+      return await runWithAlwaysAskGate('edit_file', targetLabel, args, ctx, (approvedArgs) => {
+        const root = resolveWorkspaceRoot(ctx)
+        const fullPath = safeWorkspacePath(root, String(approvedArgs.path ?? ''))
+        if (!fs.existsSync(fullPath)) return `Error: File not found: ${fullPath}`
+        const target = String(approvedArgs.target ?? '')
+        const replacement = String(approvedArgs.replacement ?? '')
+        if (!target) return 'Error: target cannot be empty.'
+        const current = fs.readFileSync(fullPath, 'utf8')
+        const firstIdx = current.indexOf(target)
+        if (firstIdx === -1) {
+          return `Error: Target snippet not found in ${fullPath}. Read the file first to match exact text.`
+        }
+        const secondIdx = current.indexOf(target, firstIdx + target.length)
+        if (secondIdx !== -1) {
+          return `Error: Target snippet appears multiple times in ${fullPath}. Include more surrounding context.`
+        }
+        const updated =
+          current.slice(0, firstIdx) + replacement + current.slice(firstIdx + target.length)
+        fs.writeFileSync(fullPath, updated, 'utf8')
+        return `Edited ${fullPath} successfully.`
+      })
     }
   },
   {
@@ -544,7 +665,7 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
       },
       required: ['query']
     },
-    run: (args, ctx) => {
+    run: async (args, ctx) => {
       const root = resolveWorkspaceRoot(ctx)
       ensureWorkspaceDir(root)
       const query = String(args.query ?? '').trim()
@@ -555,12 +676,10 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           : root
       if (!fs.existsSync(targetDir)) return `Error: Directory not found: ${targetDir}`
 
-      let regex: RegExp
       try {
-        regex =
-          args.is_regex === true
-            ? new RegExp(query, 'i')
-            : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+        if (args.is_regex === true) {
+          new RegExp(query, 'i')
+        }
       } catch (err) {
         return `Error: Invalid regex: ${err instanceof Error ? err.message : String(err)}`
       }
@@ -569,9 +688,9 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           ? globToRegex(args.file_pattern.trim())
           : null
 
-      const matches: string[] = []
+      const candidates: Array<{ full: string; rel: string }> = []
       const stack: string[] = [targetDir]
-      while (stack.length > 0 && matches.length < MAX_SEARCH_RESULTS) {
+      while (stack.length > 0 && candidates.length < 2_000) {
         const current = stack.pop()!
         let entries: fs.Dirent[]
         try {
@@ -580,7 +699,7 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           continue
         }
         for (const entry of entries) {
-          if (matches.length >= MAX_SEARCH_RESULTS) break
+          if (candidates.length >= 2_000) break
           if (entry.isDirectory() && IGNORE_DIRS.has(entry.name)) continue
           const full = path.join(current, entry.name)
           if (hasBlockedSegment(full)) continue
@@ -597,28 +716,21 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           if (!entry.isFile()) continue
           const rel = path.relative(root, full).split(path.sep).join('/')
           if (fileFilter && !fileFilter.test(entry.name) && !fileFilter.test(rel)) continue
-          if (regex.test(rel)) {
-            matches.push(`[file] ${rel}`)
-          }
-          try {
-            const stat = fs.statSync(full)
-            if (stat.size > 512_000) continue
-            const content = fs.readFileSync(full, 'utf8')
-            if (content.includes('\0')) continue
-            const lines = content.split(/\r?\n/)
-            for (let i = 0; i < lines.length; i++) {
-              if (regex.test(lines[i]!)) {
-                matches.push(`${rel}:${i + 1}: ${lines[i]!.trim().slice(0, 160)}`)
-                if (matches.length >= MAX_SEARCH_RESULTS) break
-              }
-            }
-          } catch {
-            // Skip unreadable files
-          }
+          candidates.push({ full, rel })
         }
       }
-      if (matches.length === 0) return `No matches found for "${query}" in ${targetDir}.`
-      return matches.join('\n')
+      try {
+        const matches = await searchFilesInWorker(
+          candidates,
+          query,
+          args.is_regex === true,
+          MAX_SEARCH_RESULTS
+        )
+        if (matches.length === 0) return `No matches found for "${query}" in ${targetDir}.`
+        return matches.join('\n')
+      } catch (err) {
+        return `Error: ${err instanceof Error ? err.message : String(err)}`
+      }
     }
   },
   {
@@ -650,49 +762,53 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           ? safeWorkspacePath(root, args.cwd.trim())
           : root
       const mode = getToolPermissionMode()
-      if (!ctx.bypassApproval) {
-        if (mode === 'always-ask') {
-          return `Approval required (Always Ask mode) before running command: "${command}". Ask the user to confirm or switch Tool Permission Mode to Auto or Bypass Permissions in Settings > Tools.`
+      if (!ctx.bypassApproval && mode === 'auto') {
+        const audit = await auditCommandWithLlm(command, cwd)
+        if (!audit.safe) {
+          return `Blocked by Auto security audit: ${audit.reason}`
         }
-        if (mode === 'auto') {
-          const audit = await auditCommandWithLlm(command, cwd)
-          if (!audit.safe) {
-            return `Blocked by Auto security audit: ${audit.reason}`
+      }
+      return await runWithAlwaysAskGate(
+        'run_command',
+        `running command "${command.slice(0, 120)}"`,
+        args,
+        ctx,
+        async (approvedArgs) => {
+          const cmd = String(approvedArgs.command ?? command).trim()
+          const timeoutMs =
+            typeof approvedArgs.timeout_ms === 'number' && Number.isFinite(approvedArgs.timeout_ms)
+              ? Math.max(1_000, Math.min(MAX_CMD_TIMEOUT_MS, Math.round(approvedArgs.timeout_ms)))
+              : DEFAULT_CMD_TIMEOUT_MS
+          try {
+            const { stdout, stderr } = await execAsync(cmd, {
+              cwd,
+              timeout: timeoutMs,
+              maxBuffer: 1024 * 1024
+            })
+            const combined = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n')
+            const clipped =
+              combined.length > MAX_CMD_OUTPUT_CHARS
+                ? `...${combined.slice(combined.length - MAX_CMD_OUTPUT_CHARS)}`
+                : combined
+            return `Exit code: 0\n${clipped || '(no output)'}`
+          } catch (error) {
+            const err = error as {
+              code?: number | string
+              stdout?: string | Buffer
+              stderr?: string | Buffer
+              message?: string
+            }
+            const out = String(err.stdout ?? '').trim()
+            const errOut = String(err.stderr ?? err.message ?? '').trim()
+            const combined = [out, errOut].filter(Boolean).join('\n')
+            const clipped =
+              combined.length > MAX_CMD_OUTPUT_CHARS
+                ? `...${combined.slice(combined.length - MAX_CMD_OUTPUT_CHARS)}`
+                : combined
+            return `Exit code: ${typeof err.code === 'number' ? err.code : 1}\n${clipped || '(failed with no output)'}`
           }
         }
-      }
-      const timeoutMs =
-        typeof args.timeout_ms === 'number' && Number.isFinite(args.timeout_ms)
-          ? Math.max(1_000, Math.min(MAX_CMD_TIMEOUT_MS, Math.round(args.timeout_ms)))
-          : DEFAULT_CMD_TIMEOUT_MS
-      try {
-        const { stdout, stderr } = await execAsync(command, {
-          cwd,
-          timeout: timeoutMs,
-          maxBuffer: 1024 * 1024
-        })
-        const combined = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n')
-        const clipped =
-          combined.length > MAX_CMD_OUTPUT_CHARS
-            ? `...${combined.slice(combined.length - MAX_CMD_OUTPUT_CHARS)}`
-            : combined
-        return `Exit code: 0\n${clipped || '(no output)'}`
-      } catch (error) {
-        const err = error as {
-          code?: number | string
-          stdout?: string | Buffer
-          stderr?: string | Buffer
-          message?: string
-        }
-        const out = String(err.stdout ?? '').trim()
-        const errOut = String(err.stderr ?? err.message ?? '').trim()
-        const combined = [out, errOut].filter(Boolean).join('\n')
-        const clipped =
-          combined.length > MAX_CMD_OUTPUT_CHARS
-            ? `...${combined.slice(combined.length - MAX_CMD_OUTPUT_CHARS)}`
-            : combined
-        return `Exit code: ${typeof err.code === 'number' ? err.code : 1}\n${clipped || '(failed with no output)'}`
-      }
+      )
     }
   }
 ]

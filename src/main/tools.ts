@@ -774,6 +774,7 @@ export async function selectChatTools(
     connectors?: boolean
     projectId?: string
     allMemory?: boolean
+    noMemory?: boolean
     imageAvailable?: boolean
     videoAvailable?: boolean
     conversationId?: string
@@ -850,7 +851,7 @@ export async function selectChatTools(
   const builtins = toolsEnabled
     ? schemas(
         imageAvailable,
-        { projectActive: !!opts.projectId, allMemory: !!opts.allMemory },
+        { projectActive: !!opts.projectId && !opts.noMemory, allMemory: !!opts.allMemory && !opts.noMemory },
         opts.allTools
       ).filter((schema) =>
         isToolAllowedForOrigin(

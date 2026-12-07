@@ -2817,6 +2817,7 @@ export function MemoryChat({
           // knowledge base; "All memory" offers search_memory; "No memory" offers neither.
           projectId: projectId ?? undefined,
           allMemory: god ? god.useMemory !== false : !projectId && !noMemory,
+          noMemory: god ? god.useMemory === false : noMemory,
           ...(god
             ? {
                 context: god.context(),

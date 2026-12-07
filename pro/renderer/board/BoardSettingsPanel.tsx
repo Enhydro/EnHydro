@@ -178,6 +178,7 @@ export function BoardSettingsForm({
     const nextLayers =
       mode === 'cpu' ? 0 : mode === 'gpu' ? 99 : (layers ?? compute.gpuLayers)
     const clampedLayers = Math.max(0, Math.min(99, Math.round(nextLayers)))
+    const prevCompute = compute
     setCompute((prev) => ({
       ...prev,
       gpuPlacement: nextPlacement,
@@ -185,21 +186,25 @@ export function BoardSettingsForm({
     }))
     try {
       const desktopApi = window.api as Partial<typeof window.api>
-      await desktopApi.setLlmSettings?.({
+      if (!desktopApi.setLlmSettings) {
+        throw new Error('Local runtime settings are unavailable.')
+      }
+      await desktopApi.setLlmSettings({
         gpuPlacement: nextPlacement,
         ...(nextPlacement === 'manual' ? { gpuLayers: clampedLayers } : {})
       })
       window.dispatchEvent(new Event('board:compute-changed'))
       setSavedNote(
         mode === 'cpu'
-          ? 'Switched local runtime to CPU only.'
+          ? 'Switched shared local runtime (Chat & Board) to CPU only.'
           : mode === 'gpu'
-            ? 'Switched local runtime to full GPU offloading.'
+            ? 'Switched shared local runtime (Chat & Board) to full GPU offloading.'
             : mode === 'auto'
-              ? 'Switched GPU placement to Auto.'
-              : `Updated GPU layers to ${clampedLayers}.`
+              ? 'Switched shared local runtime GPU placement to Auto.'
+              : `Updated shared local runtime GPU layers to ${clampedLayers}.`
       )
     } catch (failure) {
+      setCompute(prevCompute)
       setError(boardErrorMessage(failure))
     }
   }

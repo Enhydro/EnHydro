@@ -44,6 +44,8 @@ export interface BoardLoopDependencies {
   runtimeSignal: AbortSignal
   /** The run's messages or state changed. */
   changed(runId: string): void
+  /** Main-process confirmation for custom verification shell commands bound to command + cwd. */
+  confirmCustomVerify?: (command: string, cwd: string) => Promise<boolean>
 }
 
 export interface BoardLoops {
@@ -204,13 +206,40 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
           signal,
           replyTimeoutMs: REPLY_TIMEOUT_MS
         })
-        if (isAborted()) break
+        if (isAborted()) {
+          if (outcome.state === 'paused' && outcome.pending) {
+            tools.decline(outcome.pending.actionId, 'The board run was stopped.')
+          }
+          break
+        }
 
         if (
           outcome.state === 'stopped' &&
           run.limits.verifyMode &&
           run.limits.verifyMode !== 'off'
         ) {
+          const verifyCwd = resolveWorkspaceRoot({ projectId: run.projectId ?? undefined })
+          if (run.limits.verifyMode === 'custom' && dependencies.confirmCustomVerify) {
+            const allowed = await dependencies.confirmCustomVerify(
+              run.limits.verifyCommand ?? '',
+              verifyCwd
+            )
+            if (isAborted()) break
+            if (!allowed) {
+              append({
+                runId: run.id,
+                authorKind: 'system',
+                agentId: null,
+                model: null,
+                replyTo: null,
+                mentions: [],
+                text: 'Custom verification skipped: command was not confirmed.',
+                tokens: null
+              })
+              store.setOutcome(run.id, { state: 'paused', reason: 'needs-user' })
+              break
+            }
+          }
           append({
             runId: run.id,
             authorKind: 'system',
@@ -224,7 +253,7 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
           const check = await runBoardVerification({
             mode: run.limits.verifyMode,
             customCommand: run.limits.verifyCommand,
-            cwd: resolveWorkspaceRoot({ projectId: run.projectId ?? undefined }),
+            cwd: verifyCwd,
             signal
           })
           if (isAborted()) break

@@ -13,6 +13,7 @@ import { askForSpeaker } from './board-speaker'
 import type { BoardTools } from './board-tools'
 import type { BoardStore } from './board-store'
 import { runBoardVerification } from './board-verifier'
+import { resolveWorkspaceRoot } from '@offgrid/core/main/tools/workspace-tools'
 
 const BOARD_JOB = Object.freeze({ ...CHAT_JOB, label: 'agent board' })
 /** Generous, because a local model on a modest machine can take minutes for one reply. */
@@ -222,8 +223,11 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
           })
           const check = await runBoardVerification({
             mode: run.limits.verifyMode,
-            customCommand: run.limits.verifyCommand
+            customCommand: run.limits.verifyCommand,
+            cwd: resolveWorkspaceRoot({ projectId: run.projectId ?? undefined }),
+            signal
           })
+          if (isAborted()) break
           if (check && !check.passed) {
             if (verifyAttempt < maxRetries) {
               verifyAttempt += 1

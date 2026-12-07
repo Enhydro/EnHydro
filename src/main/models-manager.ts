@@ -1889,8 +1889,31 @@ export async function resolveInstalledChatModel(modelId: string): Promise<{
     { installedOnly: true }
   )
   if ('error' in result) throw new Error(result.error)
+  if (
+    result.files.id.startsWith('prism-ml/') ||
+    result.files.primary.includes('Ternary-Bonsai')
+  ) {
+    throw new Error('Bonsai Prism models are not supported for explicit Board agent selection.')
+  }
   const directory = llm.getModelsDir()
-  const bytes = fileSizeOf(directory, result.files.primary)
+  const shardMatch = /-(\d{5})-of-(\d{5})\.gguf$/i.exec(result.files.primary)
+  let bytes = 0
+  if (shardMatch) {
+    const totalShards = Number(shardMatch[2])
+    for (let i = 1; i <= totalShards; i += 1) {
+      const shardName = result.files.primary.replace(
+        /-\d{5}-of-\d{5}\.gguf$/i,
+        `-${String(i).padStart(5, '0')}-of-${shardMatch[2]}.gguf`
+      )
+      const shardBytes = fileSizeOf(directory, shardName)
+      if (shardBytes <= 0) {
+        throw new Error(`Missing model shard ${shardName} for the selected chat weights.`)
+      }
+      bytes += shardBytes
+    }
+  } else {
+    bytes = fileSizeOf(directory, result.files.primary)
+  }
   if (bytes <= 0) throw new Error('The selected chat weights are no longer installed.')
   return { id: result.files.id, primaryPath: modelFilePath(directory, result.files.primary), bytes }
 }

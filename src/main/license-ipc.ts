@@ -32,6 +32,7 @@ import { effectiveProLicenseInfo } from './licensing/effective-license'
 import { clearLicenceLoss, licenceRemovedBy } from './licensing/licence-loss'
 import { withUtm } from '../shared/utm'
 import { trackFlow } from './analytics'
+import { releaseApprovalDecisions } from './actions/approval-surface'
 
 /** The status a window reads: the license, plus who removed this device when that is why Pro is off. */
 function shownLicenseInfo(info: ProLicenseInfo): ProLicenseInfo {
@@ -62,12 +63,17 @@ export function setupLicenseIpc(): void {
           if (revision !== licenseChangeRevision) return
           // Unlocking Pro screens whose main handlers never registered would leave them broken.
           if (proMainActivationFailed()) {
+            releaseApprovalDecisions(false)
             console.error('[pro] entitlement is valid but paid features failed to start')
             return
           }
+          releaseApprovalDecisions(true)
           publish()
         })
-        .catch(console.error.bind(console, '[pro] entitlement activation failed'))
+        .catch((err) => {
+          releaseApprovalDecisions(false)
+          console.error('[pro] entitlement activation failed', err)
+        })
       return
     }
     publish()

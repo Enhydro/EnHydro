@@ -50,7 +50,7 @@ const DANGEROUS_COMMAND_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
 ]
 
 const SAFE_SIMPLE_CMD_RE =
-  /^(?:node|npm(?:\.cmd)?|npx(?:\.cmd)?|vitest|eslint|tsc|python|python3|pytest|git\s+(?:status|diff|log|branch|show)|dir|ls|pwd|whoami|echo)\b/i
+  /^(?:npm(?:\.cmd)?\s+(?:test|run\s+(?:test|lint|typecheck|build))|npx(?:\.cmd)?\s+(?:vitest|eslint|tsc)\b|vitest|eslint|tsc|pytest|git\s+(?:status|diff|log|branch|show)|dir|ls|pwd|whoami|echo)\b/i
 
 export interface WorkspaceToolContext {
   projectId?: string
@@ -303,6 +303,11 @@ export function safeWorkspacePath(root: string, targetPath: string): string {
       )
     ) {
       throw new Error('Path escapes allowed workspace via symlink.')
+    }
+    const relFromAncestor = path.relative(ancestor, resolved)
+    const canonicalTarget = relFromAncestor ? path.join(realAncestor, relFromAncestor) : realAncestor
+    if (hasBlockedSegment(canonicalTarget)) {
+      throw new Error('Access to system, git hook, or credential directories is not allowed.')
     }
   }
 
@@ -578,6 +583,13 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           if (matches.length >= MAX_SEARCH_RESULTS) break
           if (entry.isDirectory() && IGNORE_DIRS.has(entry.name)) continue
           const full = path.join(current, entry.name)
+          if (hasBlockedSegment(full)) continue
+          try {
+            const realFull = fs.realpathSync(full)
+            if (hasBlockedSegment(realFull)) continue
+          } catch {
+            continue
+          }
           if (entry.isDirectory()) {
             stack.push(full)
             continue

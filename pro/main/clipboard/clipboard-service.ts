@@ -359,8 +359,9 @@ export function registerClipboardService(api: ProMainApi): void {
   api.registerIpcHandler('clipboard:monitoring:get', () => ({ enabled: monitoringEnabled }))
 
   api.registerIpcHandler('clipboard:monitoring:set', (_event, enabled: unknown) => {
-    monitoringEnabled = Boolean(enabled)
-    setProKv(api, CLIPBOARD_MONITORING_KEY, monitoringEnabled)
+    const next = Boolean(enabled)
+    setProKv(api, CLIPBOARD_MONITORING_KEY, next)
+    monitoringEnabled = next
     if (monitoringEnabled) {
       engine.start()
     } else {
@@ -381,17 +382,25 @@ export function registerClipboardService(api: ProMainApi): void {
         return { ok: false, error: 'Clipboard item not found', findings: [] }
       }
       if (item?.contentType === 'image') {
-        const res = await redactImage(Buffer.from(item.rawData))
-        const outBuf = Buffer.from(res.buffer)
-        if (payload?.writeToClipboard && res.boxesRedacted > 0) {
-          clipboard.writeImage(nativeImage.createFromBuffer(outBuf))
-        }
-        return {
-          ok: true,
-          contentType: 'image' as const,
-          boxesRedacted: res.boxesRedacted,
-          findings: res.findings,
-          imageDataUrl: `data:image/png;base64,${outBuf.toString('base64')}`
+        try {
+          const res = await redactImage(Buffer.from(item.rawData))
+          const outBuf = Buffer.from(res.buffer)
+          if (payload?.writeToClipboard && res.boxesRedacted > 0) {
+            clipboard.writeImage(nativeImage.createFromBuffer(outBuf))
+          }
+          return {
+            ok: true,
+            contentType: 'image' as const,
+            boxesRedacted: res.boxesRedacted,
+            findings: res.findings,
+            imageDataUrl: `data:image/png;base64,${outBuf.toString('base64')}`
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : 'Image redaction failed.',
+            findings: []
+          }
         }
       }
       const source = payload?.text ?? item?.textContent ?? ''

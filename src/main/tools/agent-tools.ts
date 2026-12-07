@@ -213,7 +213,11 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       case 'finished':
         return settled(execution.outcome)
       case 'running':
-        return { status: 'completed', text: 'The action is running.' }
+        return {
+          status: 'awaiting-approval',
+          actionId: execution.actionId,
+          text: 'The action is running.'
+        }
       case 'deduped':
         return { status: 'failed', text: 'That exact action is already waiting or running.' }
       case 'refused':

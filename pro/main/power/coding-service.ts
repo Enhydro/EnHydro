@@ -183,6 +183,13 @@ export function registerCodingService(api: ProMainApi): void {
     return { ok: true, root: clean }
   })
 
+  api.registerIpcHandler('pro:coding:list-files', (_e, maxFiles?: unknown) => {
+    const root = getWorkspace()
+    if (!root || !fs.existsSync(root)) return { root: '', files: [] as string[] }
+    const limit = Math.min(1000, Math.max(1, Number(maxFiles) || 500))
+    return { root, files: walkWorkspaceFiles(root, limit) }
+  })
+
   // Aider-style compact repo map
   api.registerIpcHandler('pro:coding:repo-map', (_e, maxFiles?: unknown) => {
     const root = getWorkspace()

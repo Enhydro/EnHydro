@@ -234,7 +234,8 @@ const DEFAULTS: LlmSettings = {
   threads: 0,
   batchSize: 512,
   speculativeDecoding: 'off',
-  draftModel: ''
+  draftModel: '',
+  textLoras: []
 }
 
 /**
@@ -432,9 +433,10 @@ export function SettingsPanel({
   const [transcriptionInfo, setTranscriptionInfo] = useState<TranscriptionInfo | null>(null)
   const [tools, setTools] = useState<ToolSetting[]>([])
   const [toolsEnabled, setToolsEnabled] = useState(true)
-  const [toolPermissionMode, setToolPermissionMode] = useState<'auto' | 'always-ask' | 'bypass'>(
-    'auto'
-  )
+  const [toolPermissionMode, setToolPermissionMode] = useState<
+    'auto' | 'always-ask' | 'bypass' | 'unknown'
+  >('auto')
+  const [toolPermissionError, setToolPermissionError] = useState<string | null>(null)
   const [toolsAutonomous, setToolsAutonomous] = useState(false)
   const [toolsAutonomousError, setToolsAutonomousError] = useState<string | null>(null)
   const [connectorsEnabled, setConnectorsEnabled] = useState(true)
@@ -1710,8 +1712,28 @@ export function SettingsPanel({
                       role="radio"
                       aria-checked={selected}
                       onClick={() => {
+                        setToolPermissionError(null)
                         setToolPermissionMode(opt.id)
-                        void window.api.saveSetting('toolPermissionMode', opt.id)
+                        void Promise.resolve(window.api.saveSetting('toolPermissionMode', opt.id)).catch(
+                          async (error: unknown) => {
+                            setToolPermissionError(
+                              error instanceof Error
+                                ? error.message
+                                : 'Could not save tool permission mode.'
+                            )
+                            try {
+                              const settings = await window.api.getSettings()
+                              const persisted = settings.toolPermissionMode
+                              setToolPermissionMode(
+                                persisted === 'always-ask' || persisted === 'bypass'
+                                  ? persisted
+                                  : 'auto'
+                              )
+                            } catch {
+                              setToolPermissionMode('unknown')
+                            }
+                          }
+                        )
                       }}
                       className={`rounded-md border px-2.5 py-2 text-left transition-colors ${
                         selected
@@ -1725,6 +1747,9 @@ export function SettingsPanel({
                   )
                 })}
               </div>
+              {toolPermissionError ? (
+                <p className="mt-2 text-xs text-red-400">{toolPermissionError}</p>
+              ) : null}
             </div>
             <WebSearchSettings />
             {tools.length === 0 ? (

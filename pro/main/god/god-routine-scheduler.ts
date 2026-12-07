@@ -104,6 +104,8 @@ export function startGodRoutineScheduler(
   const pending = new Set<Promise<void>>()
   let morningBriefRunning = false
   const preppedInFlight = new Set<string>()
+  const retryAfter = new Map<string, number>()
+  const RETRY_BACKOFF_MS = 15 * 60_000
 
   const getClockState = (): GodClockState =>
     getProKv<GodClockState>(api, CLOCK_STATE_KEY, {})
@@ -191,6 +193,10 @@ export function startGodRoutineScheduler(
   }
 
   async function runMorningBrief(day: string): Promise<void> {
+    if (api.llm.usesRemoteTextModel() || !api.llm.hasTextModel()) {
+      retryAfter.set('brief', Date.now() + RETRY_BACKOFF_MS)
+      return
+    }
     morningBriefRunning = true
     const prompt =
       'Give a concise, grounded morning brief for today using my calendar events and open todos. Do not invent anything that is not in the data.'
@@ -199,7 +205,10 @@ export function startGodRoutineScheduler(
         { ...CHAT_JOB, label: 'God Mode morning brief' },
         () => generateClockReply(prompt)
       )
-      if (answer === null || !answer.trim() || api.runtimeSignal.aborted) return
+      if (answer === null || !answer.trim() || api.runtimeSignal.aborted) {
+        retryAfter.set('brief', Date.now() + RETRY_BACKOFF_MS)
+        return
+      }
       const conversationId = randomUUID()
       api.getDB().transaction(() => {
         createRagConversation(conversationId, 'Morning Brief', null, 'god')
@@ -211,6 +220,7 @@ export function startGodRoutineScheduler(
       notifyRagConversationChanged({ conversationId })
       notifyGodConversation('Morning Brief', answer, conversationId)
     } catch {
+      retryAfter.set('brief', Date.now() + RETRY_BACKOFF_MS)
       // Leave lastMorningBriefDay unset so a transient failure can retry or wait for manual run.
     } finally {
       morningBriefRunning = false
@@ -219,6 +229,10 @@ export function startGodRoutineScheduler(
 
   async function runMeetingPrep(event: ClockCalendarEvent): Promise<void> {
     const key = `${event.id}:${event.start_ts}`
+    if (api.llm.usesRemoteTextModel() || !api.llm.hasTextModel()) {
+      retryAfter.set(key, Date.now() + RETRY_BACKOFF_MS)
+      return
+    }
     preppedInFlight.add(key)
     const startTime = new Date(event.start_ts * 1000).toLocaleTimeString([], {
       hour: '2-digit',
@@ -237,7 +251,10 @@ export function startGodRoutineScheduler(
         { ...CHAT_JOB, label: 'God Mode meeting prep' },
         () => generateClockReply(prompt, details)
       )
-      if (answer === null || !answer.trim() || api.runtimeSignal.aborted) return
+      if (answer === null || !answer.trim() || api.runtimeSignal.aborted) {
+        retryAfter.set(key, Date.now() + RETRY_BACKOFF_MS)
+        return
+      }
       const conversationId = randomUUID()
       const title = `Prep: ${event.title}`.slice(0, 80)
       api.getDB().transaction(() => {
@@ -253,6 +270,7 @@ export function startGodRoutineScheduler(
       notifyRagConversationChanged({ conversationId })
       notifyGodConversation(title, answer, conversationId)
     } catch {
+      retryAfter.set(key, Date.now() + RETRY_BACKOFF_MS)
       // Do not mark prepped on error.
     } finally {
       preppedInFlight.delete(key)
@@ -276,9 +294,10 @@ export function startGodRoutineScheduler(
     const settings = getSettings()
     const clockState = getClockState()
 
-    const briefDay = morningBriefRunning
-      ? null
-      : shouldRunMorningBrief(settings, clockState.lastMorningBriefDay, now)
+    const briefDay =
+      morningBriefRunning || (retryAfter.get('brief') ?? 0) > now.getTime()
+        ? null
+        : shouldRunMorningBrief(settings, clockState.lastMorningBriefDay, now)
     if (briefDay) {
       const run = runMorningBrief(briefDay)
       pending.add(run)
@@ -295,11 +314,15 @@ export function startGodRoutineScheduler(
             'SELECT id, title, start_ts, end_ts, location, notes FROM calendar_events WHERE start_ts > ? AND start_ts <= ? ORDER BY start_ts ASC LIMIT 5'
           )
           .all(nowSec, windowEnd) as ClockCalendarEvent[]
+        const nowMs = now.getTime()
+        const backedOffKeys = [...retryAfter.entries()]
+          .filter(([k, until]) => k !== 'brief' && until > nowMs)
+          .map(([k]) => k)
         const dueEvent = findDueMeetingPrep(
           events,
-          [...(clockState.preppedMeetingKeys ?? []), ...preppedInFlight],
+          [...(clockState.preppedMeetingKeys ?? []), ...preppedInFlight, ...backedOffKeys],
           settings.meetingPrepMinutes,
-          now.getTime()
+          nowMs
         )
         if (dueEvent) {
           const run = runMeetingPrep(dueEvent)

@@ -24,10 +24,23 @@ export function listMarkdownFiles(rootDir: string, currentDir = rootDir): string
 
 export function safeNotePath(rootDir: string, relPath: string): string {
   const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '')
-  const resolved = path.resolve(rootDir, normalized)
   const rootResolved = path.resolve(rootDir)
+  const resolved = path.resolve(rootResolved, normalized)
   if (resolved !== rootResolved && !resolved.startsWith(`${rootResolved}${path.sep}`)) {
     throw new Error('Note path escapes vault directory.')
+  }
+  const realRoot = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved
+  let ancestor = resolved
+  while (!fs.existsSync(ancestor)) {
+    const parent = path.dirname(ancestor)
+    if (parent === ancestor) break
+    ancestor = parent
+  }
+  if (fs.existsSync(ancestor)) {
+    const realAncestor = fs.realpathSync(ancestor)
+    if (realAncestor !== realRoot && !realAncestor.startsWith(`${realRoot}${path.sep}`)) {
+      throw new Error('Note path escapes vault directory via symlink.')
+    }
   }
   return resolved
 }

@@ -154,8 +154,7 @@ export async function downloadHumanizerModel(
   }
   activeVariant = variant
 
-  const existing = getHumanizerModelStatus()
-  if (existing.downloaded) return existing
+  if (isValidGgufFile(variantPath(variant), fs)) return getHumanizerModelStatus()
   if (downloadInFlight) return downloadInFlight
 
   const spec = HUMANIZER_VARIANTS[variant]

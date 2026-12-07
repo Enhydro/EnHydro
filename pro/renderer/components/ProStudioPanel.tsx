@@ -150,6 +150,8 @@ export function ProStudioPanel({
   const [humanizerVariant, setHumanizerVariant] = useState<HumanizerVariant>('Q4_K_M')
   const [showHumanizerDownload, setShowHumanizerDownload] = useState(false)
   const editorRef = useRef<HTMLTextAreaElement | null>(null)
+  const canvasDocRef = useRef(canvasDoc)
+  canvasDocRef.current = canvasDoc
 
   // Deep Research state
   const [researchQuery, setResearchQuery] = useState('')
@@ -251,10 +253,12 @@ export function ProStudioPanel({
   const runEditorAi = async (
     action: 'polish' | 'shorten' | 'expand' | 'grammar' | 'humanize' | 'custom'
   ): Promise<void> => {
+    const submittedDoc = canvasDoc
+    const submittedRange = selectionRange
     const targetText =
-      selectionRange && selectionRange.end > selectionRange.start
-        ? canvasDoc.slice(selectionRange.start, selectionRange.end)
-        : canvasDoc
+      submittedRange && submittedRange.end > submittedRange.start
+        ? submittedDoc.slice(submittedRange.start, submittedRange.end)
+        : submittedDoc
     if (!targetText.trim()) return
     setEditorBusy(true)
     setNotice(null)
@@ -273,12 +277,16 @@ export function ProStudioPanel({
         setNotice(res?.error ?? 'AI rewrite failed.')
         return
       }
-      setCanvasHistory((h) => [canvasDoc, ...h].slice(0, 15))
-      if (selectionRange && selectionRange.end > selectionRange.start) {
+      if (canvasDocRef.current !== submittedDoc) {
+        setNotice('Draft changed while AI rewrite was running. Please retry.')
+        return
+      }
+      setCanvasHistory((h) => [submittedDoc, ...h].slice(0, 15))
+      if (submittedRange && submittedRange.end > submittedRange.start) {
         const next =
-          canvasDoc.slice(0, selectionRange.start) +
+          submittedDoc.slice(0, submittedRange.start) +
           res.output +
-          canvasDoc.slice(selectionRange.end)
+          submittedDoc.slice(submittedRange.end)
         setCanvasDoc(next)
         setCanvasSelection('')
         setSelectionRange(null)
@@ -589,7 +597,7 @@ export function ProStudioPanel({
                 size="sm"
                 variant="secondary"
                 onClick={async () => {
-                  const res = (await window.api.proInvoke?.('pro:coding:repo-map')) as {
+                  const res = (await window.api.proInvoke?.('pro:coding:list-files', 500)) as {
                     files?: string[]
                   } | null
                   const mdFiles = (res?.files ?? []).filter((f) => /\.(?:md|txt)$/i.test(f))
@@ -684,8 +692,12 @@ export function ProStudioPanel({
                         const res = (await window.api.proInvoke?.(
                           'pro:coding:read-file',
                           file
-                        )) as { ok?: boolean; content?: string } | null
+                        )) as { ok?: boolean; content?: string; truncated?: boolean } | null
                         if (res?.ok && res.content !== undefined) {
+                          if (res.truncated) {
+                            setNotice(`${file} is too large for the Document Editor and was truncated.`)
+                            return
+                          }
                           setCanvasHistory((h) => [canvasDoc, ...h].slice(0, 15))
                           setCanvasDoc(res.content)
                           setFilePickerOpen(false)

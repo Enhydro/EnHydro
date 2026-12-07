@@ -896,6 +896,7 @@ export class LLMService {
   }
 
   private resolvedTextLoras(): TextLoraConfig[] {
+    if (this.runtimeModelOverride) return []
     const out: TextLoraConfig[] = []
     for (const lora of this.textLoras) {
       const resolved = resolveTextLoraPath(lora.path)

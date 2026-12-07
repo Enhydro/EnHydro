@@ -206,6 +206,17 @@ export function registerBoardService(api: ProMainApi): void {
           : settings.verifyCommand,
       verifyMaxRetries: settings.verifyMaxRetries
     }
+    if (
+      !setup.limits.continuous &&
+      (setup.limits.maxOutputTokens === null ||
+        !Number.isInteger(setup.limits.maxOutputTokens) ||
+        setup.limits.maxOutputTokens < 1)
+    ) {
+      throw new Error('Set a finite output token limit when continuous mode is off.')
+    }
+    if (setup.agents.length > setup.limits.maxAgents) {
+      throw new Error(`Up to ${setup.limits.maxAgents} agents can join a board.`)
+    }
     const run = store.createRun(setup)
     loops.start(run)
     broadcastChanged(run.id)
@@ -286,6 +297,10 @@ export function registerBoardService(api: ProMainApi): void {
         throw new Error('Stop the other run linked to this chat before continuing this one.')
       }
       assertBudgetLeft(run)
+      const settings = getBoardSettings()
+      if (run.agents.length > settings.maxAgents) {
+        throw new Error(`Up to ${settings.maxAgents} agents can join a board.`)
+      }
       // Resuming is the user's go-ahead, and the only one a board without a post box has.
       if (current.state === 'stopped') {
         notice(run.id, 'You reopened this run and kept its message history.')

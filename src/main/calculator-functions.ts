@@ -61,8 +61,12 @@ function permutations(n: number, k: number): number {
   wholeNumber(n, 'a selection')
   wholeNumber(k, 'a selection')
   if (k > n) return 0
+  if (k > 1_000) throw new Error('the selection is too large')
   let result = 1
-  for (let i = 0; i < k; i += 1) result *= n - i
+  for (let i = 0; i < k; i += 1) {
+    result *= n - i
+    if (!Number.isFinite(result)) throw new Error('the selection is too large')
+  }
   return result
 }
 
@@ -70,9 +74,14 @@ function combinations(n: number, k: number): number {
   wholeNumber(n, 'a selection')
   wholeNumber(k, 'a selection')
   if (k > n) return 0
+  const steps = Math.min(k, n - k)
+  if (steps > 1_000) throw new Error('the selection is too large')
   let result = 1
   // Each step is itself a whole number of combinations, so no precision is lost on the way.
-  for (let i = 1; i <= Math.min(k, n - k); i += 1) result = (result * (n - i + 1)) / i
+  for (let i = 1; i <= steps; i += 1) {
+    result = (result * (n - i + 1)) / i
+    if (!Number.isFinite(result)) throw new Error('the selection is too large')
+  }
   return result
 }
 

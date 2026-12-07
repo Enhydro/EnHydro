@@ -18,6 +18,15 @@ const MAX_RESULT_CHARS = 4_000
 const MAX_SHOWN_ARGS_CHARS = 300
 const ALREADY_MADE =
   'Not run: this exact call was already made since the user last wrote. Do not call it again; carry on without it.'
+export class BoardToolRoundError extends Error {
+  constructor(
+    cause: unknown,
+    readonly usage: { tokens: number | null; estimatedTokens?: boolean }
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause))
+    this.cause = cause
+  }
+}
 
 export interface ToolTurn {
   agent: BoardAgent
@@ -161,78 +170,85 @@ export async function runToolTurn(turn: ToolTurn): Promise<AgentReply> {
   })
 
   for (let round = 0; ; round += 1) {
-    signal.throwIfAborted()
-    const schemas = round < MAX_TOOL_ROUNDS ? offered.map((tool) => tool.schema) : []
-    let reasoning = ''
-    const reply = await llm.streamChat(
-      messages,
-      (text, kind) => {
-        if (kind === 'reasoning') reasoning += text
-      },
-      {
-        ...(schemas.length > 0 ? { tools: schemas } : {}),
-        thinking: false,
-        signal,
-        maxTokens: remaining
-      }
-    )
-    signal.throwIfAborted()
-    const measured = outputUsage(reply, reasoning, remaining)
-    if (measured.tokens !== null) {
-      tokens = (tokens ?? 0) + measured.tokens
-      estimated ||= measured.estimatedTokens === true
-      if (remaining !== undefined) remaining -= measured.tokens
-    }
-    if (
-      schemas.length === 0 ||
-      reply.toolCalls.length === 0 ||
-      (remaining !== undefined && remaining <= 0)
-    ) {
-      return { text: reply.content, ...usage() }
-    }
-    messages.push({
-      role: 'assistant',
-      content: reply.content || null,
-      ...(reply.reasoningDetails?.length ? { reasoning_details: reply.reasoningDetails } : {}),
-      tool_calls: reply.toolCalls.map((call) => ({
-        id: call.id,
-        type: 'function',
-        function: { name: call.name, arguments: call.arguments }
-      }))
-    })
-    for (const call of reply.toolCalls) {
+    try {
       signal.throwIfAborted()
-      const answer = (content: string): void =>
-        void messages.push({ role: 'tool', tool_call_id: call.id, content })
-      const tool = offered.find((candidate) => candidate.name === call.name)
-      if (!tool) {
-        record(`Refused "${clip(call.name, 80)}": it is not on ${agent.name}'s tool list.`)
-        answer('Refused: that tool is not on your list.')
-        continue
-      }
-      const args = parseArgs(call.arguments)
-      if (!args) {
-        answer('Not run: the arguments were not a JSON object.')
-        continue
-      }
-      const shownCall = shownToolCall(tool.title, args)
-      if (tool.needsApproval && !claimChange(turn, tool.name, args, shownCall)) {
-        answer(ALREADY_MADE)
-        continue
-      }
-      const result = await tools.run(tool.name, args, context)
-      const output = clip(result.text, MAX_RESULT_CHARS)
-      const waitingWithoutPost = result.status === 'awaiting-approval' && !reply.content.trim()
-      record(`${shownCall}\n${output}`, 'tool', waitingWithoutPost ? usage() : undefined)
-      if (result.status === 'awaiting-approval') {
-        // Nothing more runs until the user decides, including the rest of this round's calls.
-        return {
-          text: reply.content,
-          ...(waitingWithoutPost ? { tokens: null } : usage()),
-          pending: { actionId: result.actionId, agentId: agent.id, call: shownCall }
+      const schemas = round < MAX_TOOL_ROUNDS ? offered.map((tool) => tool.schema) : []
+      let reasoning = ''
+      const reply = await llm.streamChat(
+        messages,
+        (text, kind) => {
+          if (kind === 'reasoning') reasoning += text
+        },
+        {
+          ...(schemas.length > 0 ? { tools: schemas } : {}),
+          thinking: false,
+          signal,
+          maxTokens: remaining
         }
+      )
+      signal.throwIfAborted()
+      const measured = outputUsage(reply, reasoning, remaining)
+      if (measured.tokens !== null) {
+        tokens = (tokens ?? 0) + measured.tokens
+        estimated ||= measured.estimatedTokens === true
+        if (remaining !== undefined) remaining -= measured.tokens
       }
-      answer(output)
+      if (
+        schemas.length === 0 ||
+        reply.toolCalls.length === 0 ||
+        (remaining !== undefined && remaining <= 0)
+      ) {
+        return { text: reply.content, ...usage() }
+      }
+      messages.push({
+        role: 'assistant',
+        content: reply.content || null,
+        ...(reply.reasoningDetails?.length ? { reasoning_details: reply.reasoningDetails } : {}),
+        tool_calls: reply.toolCalls.map((call) => ({
+          id: call.id,
+          type: 'function',
+          function: { name: call.name, arguments: call.arguments }
+        }))
+      })
+      for (const call of reply.toolCalls) {
+        signal.throwIfAborted()
+        const answer = (content: string): void =>
+          void messages.push({ role: 'tool', tool_call_id: call.id, content })
+        const tool = offered.find((candidate) => candidate.name === call.name)
+        if (!tool) {
+          record(`Refused "${clip(call.name, 80)}": it is not on ${agent.name}'s tool list.`)
+          answer('Refused: that tool is not on your list.')
+          continue
+        }
+        const args = parseArgs(call.arguments)
+        if (!args) {
+          answer('Not run: the arguments were not a JSON object.')
+          continue
+        }
+        const shownCall = shownToolCall(tool.title, args)
+        if (tool.needsApproval && !claimChange(turn, tool.name, args, shownCall)) {
+          answer(ALREADY_MADE)
+          continue
+        }
+        const result = await tools.run(tool.name, args, context)
+        const output = clip(result.text, MAX_RESULT_CHARS)
+        const waitingWithoutPost = result.status === 'awaiting-approval' && !reply.content.trim()
+        record(`${shownCall}\n${output}`, 'tool', waitingWithoutPost ? usage() : undefined)
+        if (result.status === 'awaiting-approval') {
+          // Nothing more runs until the user decides, including the rest of this round's calls.
+          return {
+            text: reply.content,
+            ...(waitingWithoutPost ? { tokens: null } : usage()),
+            pending: { actionId: result.actionId, agentId: agent.id, call: shownCall }
+          }
+        }
+        answer(output)
+      }
+    } catch (error) {
+      if (tokens !== null && !(error instanceof BoardToolRoundError)) {
+        throw new BoardToolRoundError(error, usage())
+      }
+      throw error
     }
   }
 }

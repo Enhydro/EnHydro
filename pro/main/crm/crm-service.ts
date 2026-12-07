@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog } from 'electron'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { ensureProCrmSchema, getProKv, setProKv } from './schema'
-import { getIcsCalendarUrl, setIcsCalendarUrl, syncIcsCalendar } from './ics-calendar'
+import { getIcsCalendarUrl, setIcsCalendarUrl, syncIcsCalendar, validateIcsUrl } from './ics-calendar'
 import { getTodaySummary } from './today-context'
 
 export interface TimelineBlock {
@@ -228,10 +228,15 @@ export function registerCrmService(api: ProMainApi): void {
   }))
 
   api.registerIpcHandler('crm:calendar-ics:set', async (_e, rawUrl: unknown) => {
-    const clean = typeof rawUrl === 'string' ? rawUrl : null
-    const url = setIcsCalendarUrl(api, clean)
-    if (!url) return { url: null, syncedCount: 0 }
-    const { syncedCount } = await syncIcsCalendar(api)
+    const clean = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+    if (!clean) {
+      setIcsCalendarUrl(api, null)
+      db().prepare(`DELETE FROM calendar_events WHERE source = 'ics'`).run()
+      return { url: null, syncedCount: 0 }
+    }
+    const validUrl = validateIcsUrl(clean)
+    const { syncedCount } = await syncIcsCalendar(api, fetch, validUrl)
+    const url = setIcsCalendarUrl(api, validUrl)
     return { url, syncedCount }
   })
 

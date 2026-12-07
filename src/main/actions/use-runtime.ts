@@ -263,7 +263,15 @@ export function getActionsRuntime(): ActionsRuntime {
       }
     }),
     makeSemanticRailExecutor(runNativeAction),
-    async () => ({ ok: false, detail: 'native actions are not available on this platform' })
+    async (action) => {
+      if (action.type === 'open') {
+        const url = typeof action.args.url === 'string' ? action.args.url.trim() : ''
+        if (!url) return { ok: false, detail: 'Missing URL to open.' }
+        await shell.openExternal(url)
+        return { ok: true }
+      }
+      return { ok: false, detail: 'native actions are not available on this platform' }
+    }
   )
   // The browser rail's live host (WebContentsView + CDP + model + watched
   // pane) is created lazily on first web_use so a session that never runs one

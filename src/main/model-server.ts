@@ -2971,6 +2971,10 @@ export async function startModelServer(
       return
     }
     if (url === '/v1/loras/active' && method === 'POST') {
+      if (!isLocalCaller(req)) {
+        json(res, 403, errBody('LoRA mutations are restricted to localhost.', 'forbidden'))
+        return
+      }
       void (async () => {
         try {
           const bytes = await readBody(req, MAX_UPLOAD)
@@ -3007,6 +3011,10 @@ export async function startModelServer(
       return
     }
     if (url === '/v1/loras/download' && method === 'POST') {
+      if (!isLocalCaller(req)) {
+        json(res, 403, errBody('LoRA downloads are restricted to localhost.', 'forbidden'))
+        return
+      }
       void (async () => {
         try {
           const bytes = await readBody(req, MAX_UPLOAD)

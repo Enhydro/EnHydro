@@ -171,10 +171,10 @@ def main():
     a = ap.parse_args()
     lines = []
     extra = [{'name': d.split('.')[0].capitalize() + ' Billing', 'email': f'billing@{d}'} for d in VENDOR_DOMAINS]
-    salt = os.urandom(16)
+    salt = os.urandom(16).hex()
     rounds = 600_000
-    dk = hashlib.pbkdf2_hmac('sha256', PASSWORD.encode('utf-8'), salt, rounds)
-    hashed_pw = f'{{PBKDF2}}$5${rounds}${salt.hex()}${dk.hex()}'
+    dk = hashlib.pbkdf2_hmac('sha1', PASSWORD.encode('utf-8'), salt.encode('ascii'), rounds, dklen=20)
+    hashed_pw = f'{{PBKDF2}}$1${salt}${rounds}${dk.hex()}'
     for p in PEOPLE + extra:
         user, dom = p['email'].split('@')
         box = Box(os.path.join(a.out, dom, user, 'Maildir'), p)

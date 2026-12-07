@@ -156,12 +156,25 @@ export async function humanizeText(
     }
   }
 
+  const MAX_HUMANIZE_CHARS = 12_000
+  if (source.length > MAX_HUMANIZE_CHARS) {
+    return {
+      ok: false,
+      output: source,
+      originalScore: before.score,
+      humanizedScore: before.score,
+      flagsRemoved: [],
+      remainingFlags: before.flags,
+      error: `Text is too long to humanize at once (${source.length.toLocaleString()} characters; max ${MAX_HUMANIZE_CHARS.toLocaleString()}). Select a shorter passage and try again.`
+    }
+  }
+
   const strength = options.strength ?? 'medium'
   const temperature = strength === 'strong' ? 0.78 : strength === 'light' ? 0.45 : 0.65
 
   let rawReply: string
   try {
-    rawReply = await runHumanizerCompletion(source.slice(0, 12_000), { temperature })
+    rawReply = await runHumanizerCompletion(source, { temperature })
   } catch (err) {
     return {
       ok: false,
@@ -221,6 +234,15 @@ export async function rewriteStudioText(
     }
   }
 
+  const MAX_REWRITE_CHARS = 12_000
+  if (source.length > MAX_REWRITE_CHARS) {
+    return {
+      ok: false,
+      output: '',
+      error: `Text is too long to rewrite at once (${source.length.toLocaleString()} characters; max ${MAX_REWRITE_CHARS.toLocaleString()}). Select a shorter passage and try again.`
+    }
+  }
+
   const instructions: Record<Exclude<StudioRewriteAction, 'humanize'>, string> = {
     polish:
       'Polish this text for clarity, flow, and readability while preserving its meaning and Markdown formatting.',
@@ -237,7 +259,7 @@ export async function rewriteStudioText(
         content:
           'You are a precise writing editor. Return ONLY the edited text with no extra commentary.'
       },
-      { role: 'user', content: `${instructions[action]}\n\n---\n${source.slice(0, 12_000)}` }
+      { role: 'user', content: `${instructions[action]}\n\n---\n${source}` }
     ],
     45_000,
     1536,

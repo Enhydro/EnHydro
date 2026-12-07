@@ -113,11 +113,23 @@ export function registerApprovalsService(api: ProMainApi): void {
 
   /** An action offered again keeps its row, which must agree with what the gate is about to do:
    *  a rejection stands, and anything else that was already finished is asked again. */
-  const reofferApproval = (actionId: string): void => {
+  const reofferApproval = (
+    actionId: string,
+    payload: {
+      kind: string
+      title: string
+      detail: string
+      source: string
+      connector: string
+      connectorId: number
+      tool: string
+      argsJson: string
+    }
+  ): void => {
     const row = db()
       .prepare('SELECT id, status FROM pro_approvals WHERE action_id = ?')
       .get(actionId) as { id: number; status: ApprovalRecord['status'] } | undefined
-    if (!row || row.status === 'pending') return
+    if (!row) return
     if (row.status === 'rejected') {
       // The gate parks as soon as this proposal returns, so the rejection follows it.
       queueMicrotask(() =>
@@ -128,9 +140,44 @@ export function registerApprovalsService(api: ProMainApi): void {
       )
       return
     }
+    if (row.status === 'pending') {
+      db()
+        .prepare(
+          `UPDATE pro_approvals
+           SET kind = ?, title = ?, detail = ?, source = ?, connector = ?, connector_id = ?, tool = ?, args_json = ?
+           WHERE id = ?`
+        )
+        .run(
+          payload.kind,
+          payload.title,
+          payload.detail,
+          payload.source,
+          payload.connector,
+          payload.connectorId,
+          payload.tool,
+          payload.argsJson,
+          row.id
+        )
+      return
+    }
     db()
-      .prepare(`UPDATE pro_approvals SET status = 'pending', resolved_at = NULL WHERE id = ?`)
-      .run(row.id)
+      .prepare(
+        `UPDATE pro_approvals
+         SET kind = ?, title = ?, detail = ?, source = ?, connector = ?, connector_id = ?, tool = ?, args_json = ?,
+             status = 'pending', resolved_at = NULL
+         WHERE id = ?`
+      )
+      .run(
+        payload.kind,
+        payload.title,
+        payload.detail,
+        payload.source,
+        payload.connector,
+        payload.connectorId,
+        payload.tool,
+        payload.argsJson,
+        row.id
+      )
     logAudit(row.id, 'asked_again')
   }
 
@@ -162,6 +209,7 @@ export function registerApprovalsService(api: ProMainApi): void {
       return undefined
     }
 
+    const argsJson = JSON.stringify(args)
     const now = Date.now()
     const info = db()
       .prepare(
@@ -178,12 +226,23 @@ export function registerApprovalsService(api: ProMainApi): void {
         connector,
         connectorId,
         tool,
-        JSON.stringify(args),
+        argsJson,
         now
       )
 
     if (info.changes > 0) logAudit(Number(info.lastInsertRowid), 'proposed', title)
-    else reofferApproval(actionId)
+    else {
+      reofferApproval(actionId, {
+        kind,
+        title,
+        detail,
+        source,
+        connector,
+        connectorId,
+        tool,
+        argsJson
+      })
+    }
     // An action offered again (after a restart) keeps its row; it is waiting again all the same.
     broadcastApprovalsChanged()
     return true

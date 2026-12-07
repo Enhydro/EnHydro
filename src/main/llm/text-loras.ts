@@ -176,7 +176,7 @@ export async function downloadTextLoraFromUrl(
   const { url, filename } = await resolveDownloadUrl(urlOrRepo, preferredFilename)
   const dir = ensureTextLoraDir()
   const dest = path.join(dir, filename)
-  const part = `${dest}.part`
+  const part = `${dest}.${crypto.randomUUID()}.part`
 
   let bytesDownloaded = 0
   let totalBytes = 0

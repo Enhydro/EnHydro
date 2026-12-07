@@ -255,6 +255,7 @@ async function replyWithRetry(
   record: RecordBoardEvent
 ): Promise<
   | AgentReply
+  | { reselect: true }
   | { failure: string; blockedModel?: true; tokens: number | null; estimatedTokens?: boolean }
 > {
   const limit = request.limits.maxOutputTokens
@@ -269,7 +270,11 @@ async function replyWithRetry(
     ...(estimatedTokens ? { estimatedTokens: true } : {})
   })
   let isRetry = false
-  const generate = async (): Promise<AgentReply> => {
+  const generate = async (): Promise<AgentReply | { reselect: true }> => {
+    const currentHistory = request.ports.listMessages?.() ?? history
+    if (request.ports.isAgentPaused(agent.id) || currentHistory.length > history.length) {
+      return { reselect: true }
+    }
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.replyTimeoutMs)])
     // Nothing from an abandoned attempt reaches the board.
     const recordWhileLive: RecordBoardEvent = (text, kind, recordedUsage): void => {
@@ -302,6 +307,18 @@ async function replyWithRetry(
       return await (request.ports.admit?.(generate, request.signal) ?? generate())
     } catch (error) {
       if (request.signal.aborted) break
+      if (
+        error &&
+        typeof error === 'object' &&
+        'usage' in error &&
+        error.usage &&
+        typeof (error.usage as { tokens?: unknown }).tokens === 'number'
+      ) {
+        const roundUsage = error.usage as { tokens: number; estimatedTokens?: boolean }
+        tokens = (tokens ?? 0) + roundUsage.tokens
+        remaining -= roundUsage.tokens
+        estimatedTokens ||= roundUsage.estimatedTokens === true
+      }
       failure = error instanceof Error ? error.message : String(error)
       console.warn(`[board] ${agent.name} turn attempt ${attempt + 1} failed`, error)
       if (error instanceof BoardModelUnavailableError) {
@@ -367,6 +384,7 @@ export async function runBoard(request: BoardRunRequest): Promise<RunOutcome> {
     const reply = await replyWithRetry(request, agent, history, record)
     // A reply that lands after stop is dropped; the messages already saved stay.
     if (stopRequested(signal)) break
+    if ('reselect' in reply) continue
 
     const failed = 'failure' in reply
     const completionMarker = !failed && agent.moderator && MODERATOR_COMPLETION.test(reply.text)

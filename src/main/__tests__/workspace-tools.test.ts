@@ -78,12 +78,15 @@ describe('workspace-tools', () => {
     const ws = makeTempWorkspace()
     const ctx = { workspaceRoot: ws }
 
-    const res = await findTool('run_command').run(
+    const res = await findTool('run_command').run({ command: 'echo workspace-ok' }, ctx)
+    expect(res).toContain('Exit code: 0')
+    expect(res).toContain('workspace-ok')
+
+    const blockedNode = await findTool('run_command').run(
       { command: 'node -e "console.log(2 + 2)"' },
       ctx
     )
-    expect(res).toContain('Exit code: 0')
-    expect(res).toContain('4')
+    expect(blockedNode).toContain('Blocked by Auto security audit')
   })
 
   it('blocks path traversal, UNC/device/ADS paths, git hooks, and system/credential access', () => {

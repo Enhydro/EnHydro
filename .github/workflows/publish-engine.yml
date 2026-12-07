@@ -223,7 +223,7 @@ jobs:
   # It runs after win32 because both rewrite the Windows index.
   win32-cuda-chat:
     needs: [gate, win32]
-    if: ${{ !cancelled() && needs.gate.outputs.storage == 'true' }}
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.storage == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -246,7 +246,7 @@ jobs:
   # Runs last because every job above rewrites the Linux or Windows index.
   performance-pack:
     needs: [gate, linux, win32-cuda-chat]
-    if: ${{ !cancelled() && needs.gate.outputs.storage == 'true' }}
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.storage == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

@@ -27,8 +27,8 @@ export function validateIcsUrl(raw: string): string {
   } catch {
     throw new Error('Enter a valid https:// or webcal:// calendar link.')
   }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Only http://, https://, or webcal:// calendar links are supported.')
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Only https:// or webcal:// calendar links are supported.')
   }
   return parsed.toString()
 }
@@ -126,24 +126,66 @@ export function setIcsCalendarUrl(api: ProDbApi, rawUrl: string | null): string 
   return valid
 }
 
+async function readResponseWithLimit(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) {
+    const text = await res.text()
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+      throw new Error('Calendar feed exceeds the 5 MB size limit.')
+    }
+    return text
+  }
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      const value = chunk.value
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new Error('Calendar feed exceeds the 5 MB size limit.')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8')
+}
+
 export async function syncIcsCalendar(
   api: ProDbApi,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  overrideUrl?: string
 ): Promise<{ syncedCount: number }> {
-  const url = getIcsCalendarUrl(api)
-  if (!url) return { syncedCount: 0 }
+  const rawUrl = overrideUrl ?? getIcsCalendarUrl(api)
+  if (!rawUrl) return { syncedCount: 0 }
+  let currentUrl = validateIcsUrl(rawUrl)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ICS_FETCH_TIMEOUT_MS)
   let text: string
   try {
-    const res = await fetchImpl(url, { signal: controller.signal })
+    let res: Response | null = null
+    for (let hop = 0; hop < 5; hop += 1) {
+      res = await fetchImpl(currentUrl, { signal: controller.signal, redirect: 'manual' })
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location')
+        await res.body?.cancel().catch(() => {})
+        if (!location) throw new Error(`Calendar redirect missing Location header (HTTP ${res.status}).`)
+        const nextUrl = new URL(location, currentUrl).toString()
+        currentUrl = validateIcsUrl(nextUrl)
+        continue
+      }
+      break
+    }
+    if (!res) throw new Error('Calendar fetch failed.')
+    if (res.status >= 300 && res.status < 400) {
+      throw new Error('Too many redirects while fetching calendar feed.')
+    }
     if (!res.ok) throw new Error(`Calendar fetch failed with HTTP ${res.status}.`)
-    text = await res.text()
+    text = await readResponseWithLimit(res, MAX_ICS_BYTES)
   } finally {
     clearTimeout(timer)
-  }
-  if (Buffer.byteLength(text, 'utf8') > MAX_ICS_BYTES) {
-    throw new Error('Calendar feed exceeds the 5 MB size limit.')
   }
   if (!text.includes('BEGIN:VCALENDAR')) {
     throw new Error('The link did not return a valid ICS calendar.')

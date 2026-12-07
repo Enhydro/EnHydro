@@ -17,21 +17,6 @@ export const MAX_AGENTS = DEFAULT_RUN_LIMITS.maxAgents
 const AGENT_NAME = /^[\w-]+$/
 const DEFAULT_JOBS = new Set(['planner', 'reviewer', 'developer', 'coordinator'])
 
-const DEFAULT_TOOLS_BY_JOB: Readonly<Record<string, string[]>> = {
-  planner: ['read_file', 'list_dir', 'search_files', 'search_memory', 'web_search', 'read_url', 'calculator'],
-  developer: [
-    'read_file',
-    'write_file',
-    'edit_file',
-    'list_dir',
-    'search_files',
-    'run_command',
-    'get_workspace'
-  ],
-  reviewer: ['read_file', 'list_dir', 'search_files', 'run_command'],
-  coordinator: ['read_file', 'list_dir', 'search_files', 'search_memory', 'web_search']
-}
-
 export const DEFAULT_AGENT_DRAFTS: readonly AgentDraft[] = JOBS.filter(({ id }) =>
   DEFAULT_JOBS.has(id)
 ).map((job, index) => ({
@@ -40,7 +25,7 @@ export const DEFAULT_AGENT_DRAFTS: readonly AgentDraft[] = JOBS.filter(({ id }) 
   name: job.title,
   role: job.description,
   instructions: job.instructions,
-  tools: DEFAULT_TOOLS_BY_JOB[job.id] ?? ['read_file', 'list_dir', 'search_files'],
+  tools: [],
   skills: []
 }))
 

@@ -13,7 +13,7 @@ export interface BoardVerificationResult {
 
 export type VerifyCommandRunner = (
   command: string,
-  options: { cwd: string; timeoutMs: number }
+  options: { cwd: string; timeoutMs: number; signal?: AbortSignal }
 ) => Promise<{ exitCode: number; stdout: string; stderr: string }>
 
 export function resolveVerifyCommand(
@@ -26,7 +26,8 @@ export function resolveVerifyCommand(
   if (mode === 'typecheck') return `${npmBin} run typecheck`
   if (mode === 'tests') return `${npmBin} test`
   const trimmed = (customCommand ?? '').trim()
-  return trimmed.length > 0 ? trimmed : null
+  if (!trimmed) throw new Error('Custom verification requires a command.')
+  return trimmed
 }
 
 export function formatVerifyTail(output: string, maxLines = 80): string {
@@ -37,12 +38,13 @@ export function formatVerifyTail(output: string, maxLines = 80): string {
 
 async function defaultRunner(
   command: string,
-  options: { cwd: string; timeoutMs: number }
+  options: { cwd: string; timeoutMs: number; signal?: AbortSignal }
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   try {
     const { stdout, stderr } = await execAsync(command, {
       cwd: options.cwd,
       timeout: options.timeoutMs,
+      signal: options.signal,
       maxBuffer: 1024 * 1024
     })
     return { exitCode: 0, stdout, stderr }
@@ -66,6 +68,7 @@ export async function runBoardVerification(options: {
   customCommand?: string
   cwd?: string
   timeoutMs?: number
+  signal?: AbortSignal
   runner?: VerifyCommandRunner
 }): Promise<BoardVerificationResult | null> {
   const command = resolveVerifyCommand(options.mode, options.customCommand)
@@ -74,7 +77,8 @@ export async function runBoardVerification(options: {
   const runner = options.runner ?? defaultRunner
   const result = await runner(command, {
     cwd: options.cwd ?? process.cwd(),
-    timeoutMs: options.timeoutMs ?? 60_000
+    timeoutMs: options.timeoutMs ?? 60_000,
+    signal: options.signal
   })
   const combined = [result.stdout, result.stderr].filter((s) => s.trim().length > 0).join('\n')
   return {

@@ -85,9 +85,9 @@ export function NewRunForm({
           goal: goal.trim(),
           projectId: projectId || null,
           ...(conversationId ? { conversationId } : {}),
-          ...(continuous ? { continuous } : {}),
-          ...(maxOutputTokens !== DEFAULT_RUN_LIMITS.maxOutputTokens ? { maxOutputTokens } : {}),
-          ...(verifyMode !== 'off' ? { verifyMode } : {}),
+          continuous,
+          maxOutputTokens,
+          verifyMode,
           ...(verifyMode === 'custom' && verifyCommand.trim()
             ? { verifyCommand: verifyCommand.trim() }
             : {}),

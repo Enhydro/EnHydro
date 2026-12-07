@@ -237,8 +237,17 @@ export function ClipboardScreen(): React.JSX.Element {
               aria-label="Monitor clipboard"
               checked={monitoring}
               onCheckedChange={async (checked) => {
-                setMonitoring(checked)
-                await window.api.proInvoke?.('clipboard:monitoring:set', checked).catch(() => null)
+                try {
+                  const res = (await window.api.proInvoke?.(
+                    'clipboard:monitoring:set',
+                    checked
+                  )) as { enabled?: boolean } | null
+                  if (res && typeof res.enabled === 'boolean') {
+                    setMonitoring(res.enabled)
+                  }
+                } catch {
+                  // Keep current monitoring state when saving fails.
+                }
               }}
             />
           </label>

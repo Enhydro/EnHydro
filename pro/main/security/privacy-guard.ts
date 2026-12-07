@@ -60,8 +60,9 @@ const REDACT_RULES: RedactRule[] = [
   {
     kind: 'Secret assignment',
     pattern:
-      /\b(password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)\s*([:=])\s*(['"]?)([^\s'"\r\n]{4,})\3/gi,
-    replace: (_m, key, sep, quote) => `${key}${sep}${quote}[REDACTED]${quote}`
+      /(["']?)\b(password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)\b\1\s*([:=])\s*(['"]?)([^\s'"\r\n]{4,})\4/gi,
+    replace: (_m, keyQuote, key, sep, valQuote) =>
+      `${keyQuote}${key}${keyQuote}${sep}${valQuote}[REDACTED]${valQuote}`
   },
   {
     kind: 'Email',
@@ -191,7 +192,7 @@ function boxFromPolygon(poly?: Array<[number, number]>): RedactBox | null {
 export async function redactImage(imageBuffer: Uint8Array): Promise<RedactImageResult> {
   const ocr = await getOcrEngine()
   if (!ocr) {
-    return { buffer: imageBuffer, boxesRedacted: 0, findings: [] }
+    throw new Error('OCR engine is unavailable for image redaction.')
   }
 
   const { data, info } = await sharp(imageBuffer)
@@ -199,11 +200,13 @@ export async function redactImage(imageBuffer: Uint8Array): Promise<RedactImageR
     .raw()
     .toBuffer({ resolveWithObject: true })
 
-  const detected = await ocr
-    .detect({ data: new Uint8Array(data), width: info.width, height: info.height })
-    .catch(() => null)
+  const detected = await ocr.detect({
+    data: new Uint8Array(data),
+    width: info.width,
+    height: info.height
+  })
 
-  const texts = Array.isArray(detected?.texts) ? detected.texts : []
+  const texts = Array.isArray(detected.texts) ? detected.texts : []
   const boxes: RedactBox[] = []
   const counts = new Map<string, number>()
 

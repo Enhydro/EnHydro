@@ -3568,6 +3568,7 @@ export function MemoryChat({
     }
     for (const [id, cid] of streamConvRef.current) {
       if (cid === conversationId) {
+        if (voiceStreamer.streamId() === id) voiceStreamer.finish(id)
         streamConvRef.current.delete(id)
         clearStreamViewMessage(id)
       }
@@ -6317,6 +6318,7 @@ export function MemoryChat({
                                   </span>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
+                                  disabled={Boolean(god && god.useAllTools !== false)}
                                   onSelect={(e) => {
                                     e.preventDefault()
                                     setConnectorsOn((t) => !t)

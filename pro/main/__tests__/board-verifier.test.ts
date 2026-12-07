@@ -11,7 +11,9 @@ describe('board-verifier', () => {
     expect(resolveVerifyCommand('typecheck', '', 'win32')).toBe('npm.cmd run typecheck')
     expect(resolveVerifyCommand('tests', '', 'linux')).toBe('npm test')
     expect(resolveVerifyCommand('custom', '  npx vitest run  ', 'win32')).toBe('npx vitest run')
-    expect(resolveVerifyCommand('custom', '   ', 'win32')).toBeNull()
+    expect(() => resolveVerifyCommand('custom', '   ', 'win32')).toThrow(
+      'Custom verification requires a command.'
+    )
   })
 
   it('truncates long output to last N lines', () => {

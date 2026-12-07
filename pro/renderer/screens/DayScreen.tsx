@@ -348,6 +348,10 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
               </span>
             ) : null}
           </form>
+          <p className="mt-1.5 text-[11px] text-neutral-500">
+            Note: Only https:// and webcal:// feeds are supported; recurring rules (RRULE) and
+            non-UTC/local TZID timezones are not expanded.
+          </p>
         </section>
       ) : null}
 

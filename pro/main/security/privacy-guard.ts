@@ -60,9 +60,11 @@ const REDACT_RULES: RedactRule[] = [
   {
     kind: 'Secret assignment',
     pattern:
-      /(["']?)\b(password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)\b\1\s*([:=])\s*(['"]?)([^\s'"\r\n]{4,})\4/gi,
-    replace: (_m, keyQuote, key, sep, valQuote) =>
-      `${keyQuote}${key}${keyQuote}${sep}${valQuote}[REDACTED]${valQuote}`
+      /(["']?)\b([a-z0-9_.-]*(?:password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)[a-z0-9_.-]*)\b\1\s*([:=])\s*(?:(['"])([^\r\n]{4,}?)\4|([^\s'"\r\n]{4,}))/gi,
+    replace: (_m, keyQuote, key, sep, valQuote: string | undefined) => {
+      const q = valQuote ?? ''
+      return `${keyQuote}${key}${keyQuote}${sep}${q}[REDACTED]${q}`
+    }
   },
   {
     kind: 'Email',
@@ -214,7 +216,10 @@ export async function redactImage(imageBuffer: Uint8Array): Promise<RedactImageR
     const check = redactText(item.text)
     if (check.totalRedactions === 0) continue
     const box = boxFromPolygon(item.box)
-    if (box) boxes.push(box)
+    if (!box) {
+      throw new Error('OCR detected sensitive text without a usable bounding box for redaction.')
+    }
+    boxes.push(box)
     for (const f of check.findings) {
       counts.set(f.kind, (counts.get(f.kind) ?? 0) + f.count)
     }

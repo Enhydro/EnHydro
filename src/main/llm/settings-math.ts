@@ -336,7 +336,7 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   for (const lora of i.textLoras ?? []) {
     if (!lora.path) continue
     if (typeof lora.scale === 'number' && Number.isFinite(lora.scale) && lora.scale !== 1) {
-      args.push('--lora-scaled', lora.path, String(lora.scale))
+      args.push('--lora-scaled', `${lora.path}:${lora.scale}`)
     } else {
       args.push('--lora', lora.path)
     }

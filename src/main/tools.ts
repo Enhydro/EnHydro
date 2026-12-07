@@ -655,7 +655,12 @@ function toolFeature(name: string): 'web_search' | 'image_generation' | 'tools' 
 
 /** Normalize a tool's return (bare string or structured) to a ToolResult. */
 function asToolResult(r: string | ToolResult): ToolResult {
-  return typeof r === 'string' ? { text: r } : r
+  if (typeof r !== 'string') return r
+  const exitMatch = /^Exit code:\s*(\d+)/.exec(r)
+  if (exitMatch && Number(exitMatch[1]) !== 0) {
+    return { text: r, status: 'failed' }
+  }
+  return { text: r }
 }
 
 /** Dispatch a tool call UNIFORMLY: a registered extension that owns the name wins,
@@ -686,11 +691,11 @@ export async function runTool(
       return { text: `Error: ${name} is switched off in Settings.`, status: 'failed' }
     }
     if (
-      (origin.origin === 'bridge' || ctx.actionSource === 'routine') &&
+      origin.origin === 'bridge' &&
       (name === 'write_file' || name === 'edit_file' || name === 'run_command')
     ) {
       return {
-        text: `Error: ${name} is disabled for browser and unattended routine origins.`,
+        text: `Error: ${name} is disabled for browser origins.`,
         status: 'failed',
         authoritative: true
       }

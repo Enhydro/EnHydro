@@ -78,7 +78,7 @@ function isApprovalChatter(value: unknown): boolean {
 
 /** An argument's name as the user reads it. */
 export function labelFor(key: string): string {
-  if (LABELS[key]) return LABELS[key]
+  if (Object.hasOwn(LABELS, key)) return LABELS[key]!
   return key
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')

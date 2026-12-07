@@ -291,6 +291,10 @@ export function startGodRoutineScheduler(
   const tick = (): void => {
     if (api.runtimeSignal.aborted) return
     const now = new Date()
+    const nowMs = now.getTime()
+    for (const [key, expiry] of retryAfter) {
+      if (expiry <= nowMs) retryAfter.delete(key)
+    }
     const settings = getSettings()
     const clockState = getClockState()
 

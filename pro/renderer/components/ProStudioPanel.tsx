@@ -292,6 +292,8 @@ export function ProStudioPanel({
         setSelectionRange(null)
       } else {
         setCanvasDoc(res.output)
+        setCanvasSelection('')
+        setSelectionRange(null)
       }
       setNotice(`Applied ${action} edit.`)
     } finally {
@@ -430,13 +432,15 @@ export function ProStudioPanel({
                   className="flex gap-2"
                   onSubmit={async (e) => {
                     e.preventDefault()
-                    const res = (await window.api.proInvoke?.(
-                      'pro:coding:search',
-                      searchQuery
-                    )) as {
-                      hits?: typeof searchHits
-                    } | null
-                    setSearchHits(res?.hits ?? [])
+                    if (!window.api.proInvoke) return
+                    try {
+                      const res = (await window.api.proInvoke('pro:coding:search', searchQuery)) as {
+                        hits?: typeof searchHits
+                      } | null
+                      setSearchHits(res?.hits ?? [])
+                    } catch (err) {
+                      setNotice(err instanceof Error ? err.message : 'Workspace search failed.')
+                    }
                   }}
                 >
                   <input
@@ -689,6 +693,7 @@ export function ProStudioPanel({
                       key={file}
                       type="button"
                       onClick={async () => {
+                        const docBeforeLoad = canvasDocRef.current
                         const res = (await window.api.proInvoke?.(
                           'pro:coding:read-file',
                           file
@@ -698,8 +703,14 @@ export function ProStudioPanel({
                             setNotice(`${file} is too large for the Document Editor and was truncated.`)
                             return
                           }
-                          setCanvasHistory((h) => [canvasDoc, ...h].slice(0, 15))
+                          if (canvasDocRef.current !== docBeforeLoad) {
+                            setNotice(`Draft changed while loading ${file}. Please retry.`)
+                            return
+                          }
+                          setCanvasHistory((h) => [docBeforeLoad, ...h].slice(0, 15))
                           setCanvasDoc(res.content)
+                          setCanvasSelection('')
+                          setSelectionRange(null)
                           setFilePickerOpen(false)
                           setNotice(`Loaded ${file}`)
                         }

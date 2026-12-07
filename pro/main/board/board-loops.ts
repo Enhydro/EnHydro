@@ -45,7 +45,7 @@ export interface BoardLoopDependencies {
   /** The run's messages or state changed. */
   changed(runId: string): void
   /** Main-process confirmation for custom verification shell commands bound to command + cwd. */
-  confirmCustomVerify?: (command: string, cwd: string) => Promise<boolean>
+  confirmCustomVerify: (command: string, cwd: string) => Promise<boolean>
 }
 
 export interface BoardLoops {
@@ -219,7 +219,7 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
           run.limits.verifyMode !== 'off'
         ) {
           const verifyCwd = resolveWorkspaceRoot({ projectId: run.projectId ?? undefined })
-          if (run.limits.verifyMode === 'custom' && dependencies.confirmCustomVerify) {
+          if (run.limits.verifyMode === 'custom') {
             const allowed = await dependencies.confirmCustomVerify(
               run.limits.verifyCommand ?? '',
               verifyCwd
@@ -307,6 +307,9 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
     } catch (error) {
       if (!signal.aborted) recordFailure(run.id, error)
     } finally {
+      if (signal.aborted) {
+        tools.declineAllFrom(`board:${run.id}`, 'The board run was stopped.')
+      }
       active.delete(run.id)
       changed(run.id)
     }

@@ -1890,8 +1890,8 @@ export async function resolveInstalledChatModel(modelId: string): Promise<{
   )
   if ('error' in result) throw new Error(result.error)
   if (
-    result.files.id.startsWith('prism-ml/') ||
-    result.files.primary.includes('Ternary-Bonsai')
+    result.files.id.toLowerCase().startsWith('prism-ml/') ||
+    result.files.primary.toLowerCase().includes('ternary-bonsai')
   ) {
     throw new Error('Bonsai Prism models are not supported for explicit Board agent selection.')
   }

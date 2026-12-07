@@ -65,7 +65,8 @@ function loops(store: BoardStore): ReturnType<typeof createBoardLoops> {
     tools,
     skills: { list: () => [], get: () => null },
     runtimeSignal: new AbortController().signal,
-    changed: vi.fn()
+    changed: vi.fn(),
+    confirmCustomVerify: async () => false
   })
 }
 

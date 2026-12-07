@@ -18,6 +18,7 @@ import {
   resolveActionGate,
   whenActionParked
 } from '../actions/gate-host'
+import { productionToolAutonomy, runsWithoutAsking } from '../actions/tool-autonomy'
 import { getActionsRuntime } from '../actions/use-runtime'
 import {
   buildConnectorToolSchema,
@@ -267,7 +268,10 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       createdAt: now,
       updatedAt: now
     }
-    const decisionPromise = gateHost({ action: record }).then(async (decision) => {
+    const decisionPromise = gateHost(
+      { action: record },
+      { runsWithoutAsking: (action) => runsWithoutAsking(action, productionToolAutonomy) }
+    ).then(async (decision) => {
       if (decision.kind === 'approve' || decision.kind === 'edit') {
         const effectiveArgs = decision.kind === 'edit' ? decision.args : args
         const result = await boundary.runBuiltin(name, effectiveArgs, projectId)
@@ -287,6 +291,7 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       whenActionParked(actionId).then(() => 'parked' as const)
     ])
     if (outcome === 'parked') {
+      void decisionPromise.catch(() => {})
       return {
         status: 'awaiting-approval',
         actionId,
@@ -345,11 +350,13 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       return outcome ? settled(outcome) : null
     },
     decline(actionId, reason) {
+      pendingBuiltins.delete(actionId)
       boundary.rejectGate(actionId, reason)
       boundary.withdrawApproval(actionId, reason)
     },
     declineAllFrom(sourceRef, reason) {
       for (const actionId of boundary.rejectGatesFrom(sourceRef, reason)) {
+        pendingBuiltins.delete(actionId)
         boundary.withdrawApproval(actionId, reason)
       }
     }

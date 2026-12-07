@@ -53,8 +53,7 @@ describe('text-loras', () => {
     expect(args).toContain('--lora')
     expect(args).toContain('/loras/Ternary-Bonsai-2.5-27B-Uncensored-LoRA.gguf')
     expect(args).toContain('--lora-scaled')
-    expect(args).toContain('/loras/style.gguf')
-    expect(args).toContain('0.75')
+    expect(args).toContain('/loras/style.gguf:0.75')
   })
 
   it('triggers server respawn when textLoras change', () => {

@@ -346,6 +346,18 @@ async function ensureHumanizerServer(modelPath: string): Promise<number> {
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true
     })
+    let rejectSpawn: ((err: Error) => void) | null = null
+    const spawnErrorPromise = new Promise<never>((_resolve, reject) => {
+      rejectSpawn = reject
+    })
+    proc.once('error', (err) => {
+      if (serverProc === proc) {
+        serverProc = null
+        serverPort = null
+        serverModelPath = null
+      }
+      rejectSpawn?.(err instanceof Error ? err : new Error(String(err)))
+    })
     proc.stderr.on('data', (chunk: Buffer) => {
       const lines = chunk.toString('utf8').split(/\r?\n/).filter(Boolean)
       stderrLines.push(...lines)
@@ -363,7 +375,7 @@ async function ensureHumanizerServer(modelPath: string): Promise<number> {
     serverPort = port
 
     try {
-      await waitForHealth(port, proc, stderrLines)
+      await Promise.race([waitForHealth(port, proc, stderrLines), spawnErrorPromise])
       resetIdleTimer()
       return port
     } catch (err) {

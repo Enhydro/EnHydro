@@ -87,9 +87,19 @@ export function importTextLoraFile(sourcePath: string): TextLoraInfo {
     throw new Error('Selected file is not a valid GGUF LoRA adapter.')
   }
   const dir = ensureTextLoraDir()
-  const filename = sanitizeFilename(path.basename(resolved))
-  const dest = path.join(dir, filename)
+  const baseFilename = sanitizeFilename(path.basename(resolved))
+  let filename = baseFilename
+  let dest = path.join(dir, filename)
   if (path.resolve(dest) !== resolved) {
+    if (fs.existsSync(dest)) {
+      const stem = baseFilename.replace(/\.gguf$/i, '')
+      let counter = 1
+      do {
+        filename = `${stem}-${counter}.gguf`
+        dest = path.join(dir, filename)
+        counter += 1
+      } while (fs.existsSync(dest))
+    }
     fs.copyFileSync(resolved, dest)
   }
   const stat = fs.statSync(dest)

@@ -435,10 +435,13 @@ export function SettingsPanel({
   const [toolsEnabled, setToolsEnabled] = useState(true)
   const [toolPermissionMode, setToolPermissionMode] = useState<
     'auto' | 'always-ask' | 'bypass' | 'unknown'
-  >('auto')
+  >('unknown')
   const [toolPermissionError, setToolPermissionError] = useState<string | null>(null)
   const [toolsAutonomous, setToolsAutonomous] = useState(false)
   const [toolsAutonomousError, setToolsAutonomousError] = useState<string | null>(null)
+  const toolsAutonomousSeq = useRef(0)
+  const sRef = useRef<LlmSettings>(s)
+  sRef.current = s
   const [connectorsEnabled, setConnectorsEnabled] = useState(true)
   const [knowledgeRetrieval, setKnowledgeRetrieval] = useState<
     'when-needed' | 'relevant' | 'every-answer'
@@ -598,7 +601,10 @@ export function SettingsPanel({
             : 'when-needed'
         )
       })
-      .catch(() => {})
+      .catch(() => {
+        setToolPermissionMode('unknown')
+        setToolPermissionError('Could not load saved tool permission policy.')
+      })
     ;(window.api as Partial<typeof window.api>)
       .listTools?.()
       .then((t: ToolSetting[]) => setTools(t))
@@ -668,11 +674,13 @@ export function SettingsPanel({
 
   /** Stores when it was switched on, so actions that were already waiting keep waiting. */
   const toggleToolsAutonomous = (on: boolean): void => {
+    const seq = ++toolsAutonomousSeq.current
     setToolsAutonomous(on)
     setToolsAutonomousError(null)
     void Promise.resolve(
       window.api.saveSetting(TOOLS_AUTONOMOUS_SINCE_KEY, on ? Date.now() : 0)
     ).catch((error: unknown) => {
+      if (seq !== toolsAutonomousSeq.current) return
       setToolsAutonomous(!on)
       setToolsAutonomousError(
         `Could not save this setting: ${error instanceof Error ? error.message : String(error)}`
@@ -1472,10 +1480,12 @@ export function SettingsPanel({
                 ) : (
                   <div className="space-y-2">
                     {textLorasList.map((lora) => {
+                      const matchesLora = (entryPath: string): boolean => {
+                        const base = entryPath.split(/[\\/]/).pop() ?? entryPath
+                        return entryPath === lora.filename || entryPath === lora.path || base === lora.filename
+                      }
                       const activeList = s.textLoras ?? []
-                      const activeEntry = activeList.find(
-                        (a) => a.path === lora.filename || a.path === lora.path
-                      )
+                      const activeEntry = activeList.find((a) => matchesLora(a.path))
                       const isActive = Boolean(activeEntry)
                       const scale = activeEntry?.scale ?? 1
                       return (
@@ -1488,11 +1498,10 @@ export function SettingsPanel({
                               type="checkbox"
                               checked={isActive}
                               onChange={(e) => {
+                                const latestActive = sRef.current.textLoras ?? []
                                 const next = e.target.checked
-                                  ? [...activeList, { path: lora.filename, scale: 1 }]
-                                  : activeList.filter(
-                                      (a) => a.path !== lora.filename && a.path !== lora.path
-                                    )
+                                  ? [...latestActive.filter((a) => !matchesLora(a.path)), { path: lora.filename, scale: 1 }]
+                                  : latestActive.filter((a) => !matchesLora(a.path))
                                 set({ textLoras: next })
                               }}
                               className="accent-emerald-400"
@@ -1516,10 +1525,9 @@ export function SettingsPanel({
                                   value={scale}
                                   onChange={(e) => {
                                     const val = Math.max(0.1, Math.min(2, Number(e.target.value) || 1))
-                                    const next = activeList.map((a) =>
-                                      a.path === lora.filename || a.path === lora.path
-                                        ? { ...a, scale: val }
-                                        : a
+                                    const latestActive = sRef.current.textLoras ?? []
+                                    const next = latestActive.map((a) =>
+                                      matchesLora(a.path) ? { ...a, scale: val } : a
                                     )
                                     set({ textLoras: next })
                                   }}
@@ -1535,10 +1543,9 @@ export function SettingsPanel({
                                 await api.deleteTextLora?.(lora.filename)
                                 const list = await api.listTextLoras?.()
                                 if (Array.isArray(list)) setTextLorasList(list)
-                                const next = activeList.filter(
-                                  (a) => a.path !== lora.filename && a.path !== lora.path
-                                )
-                                if (next.length !== activeList.length) {
+                                const latestActive = sRef.current.textLoras ?? []
+                                const next = latestActive.filter((a) => !matchesLora(a.path))
+                                if (next.length !== latestActive.length) {
                                   set({ textLoras: next })
                                 }
                               }}

@@ -1839,6 +1839,12 @@ export class LLMService {
     if (generation !== this.launchGeneration) return
     if (await this.launchWithFallback(serverPaths, generation)) return
     if (generation !== this.launchGeneration) return
+    if (this.textLoras.length > 0 && !this.runtimeModelOverride) {
+      console.warn('[LLMService] Clearing incompatible text LoRAs and retrying engine launch.')
+      this.textLoras = []
+      if (await this.launchWithFallback(serverPaths, generation)) return
+      if (generation !== this.launchGeneration) return
+    }
     this.lastErrorMsg =
       classifyLlamaError(this.stderrTail.join('\n'))?.reason ??
       this.lastErrorMsg ??

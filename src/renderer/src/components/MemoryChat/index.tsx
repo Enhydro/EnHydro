@@ -2811,7 +2811,7 @@ export function MemoryChat({
       const tr = await window.api
         .toolChat(modelQuery, fullHistory.slice(0, -1), {
           assistantOnly: assistantForTurn,
-          connectors: god && god.useAllTools !== false ? true : connectorsOn,
+          connectors: god ? connectorsOn && god.useAllTools !== false : connectorsOn,
           conversationId: convId,
           // Memory scope drives which memory tools the model gets: a project offers its
           // knowledge base; "All memory" offers search_memory; "No memory" offers neither.

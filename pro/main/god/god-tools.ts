@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { ActionRecord } from '@offgrid/use'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { callHook, HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { gateHost, whenActionParked } from '@offgrid/core/main/actions/gate-host'
 import { productionToolAutonomy, runsWithoutAsking } from '@offgrid/core/main/actions/tool-autonomy'
 import type { ToolContext, ToolExtension, ToolResult } from '@offgrid/core/main/tools'
@@ -91,6 +92,14 @@ function mutationIntent(name: string, args: Record<string, unknown>): string {
 
 const UNTRUSTED_CONTEXT_TTL_MS = 30 * 60_000
 const readTodayAtByConversation = new Map<string, number>()
+
+function pruneReadTodayContext(nowMs: number): void {
+  for (const [key, recordedAt] of readTodayAtByConversation) {
+    if (nowMs - recordedAt >= UNTRUSTED_CONTEXT_TTL_MS) {
+      readTodayAtByConversation.delete(key)
+    }
+  }
+}
 
 export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
   return {
@@ -185,8 +194,10 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
     async execute(name, args, context?: ToolContext): Promise<ToolResult> {
       try {
         if (name === 'read_today') {
+          const nowMs = Date.now()
+          pruneReadTodayContext(nowMs)
           const convoKey = context?.conversationId ?? '__chat__'
-          readTodayAtByConversation.set(convoKey, Date.now())
+          readTodayAtByConversation.set(convoKey, nowMs)
           return {
             status: 'completed',
             text: formatTodayPromptNote(getTodaySummary(api))
@@ -214,10 +225,11 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
           }
         }
 
+        const nowMs = Date.now()
+        pruneReadTodayContext(nowMs)
         const convoKey = context?.conversationId ?? '__chat__'
         const readTodayAt = readTodayAtByConversation.get(convoKey)
-        const hasUntrustedReadToday =
-          readTodayAt !== undefined && Date.now() - readTodayAt < UNTRUSTED_CONTEXT_TTL_MS
+        const hasUntrustedReadToday = readTodayAt !== undefined && nowMs - readTodayAt < UNTRUSTED_CONTEXT_TTL_MS
         const isRoutine = context?.actionSource === 'routine'
         const needsApproval =
           hasUntrustedReadToday ||
@@ -257,12 +269,21 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
           }
 
           const decisionPromise = gateHost({ action: record }).then((decision) => {
-            if (decision.kind === 'approve') {
-              return { status: 'completed' as const, text: executeGodMutation(api, name, args) }
+            if (decision.kind === 'approve' || decision.kind === 'edit') {
+              const effectiveArgs = decision.kind === 'edit' ? decision.args : args
+              try {
+                const text = executeGodMutation(api, name, effectiveArgs)
+                callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'completed' })
+                return { status: 'completed' as const, text }
+              } catch (err) {
+                callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'failed' })
+                return {
+                  status: 'failed' as const,
+                  text: err instanceof Error ? err.message : String(err)
+                }
+              }
             }
-            if (decision.kind === 'edit') {
-              return { status: 'completed' as const, text: executeGodMutation(api, name, decision.args) }
-            }
+            callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'failed' })
             return {
               status: 'failed' as const,
               text: decision.reason || 'Rejected by user.'
@@ -274,6 +295,7 @@ export function createGodStage2ToolExtension(api: ProMainApi): ToolExtension {
             whenActionParked(actionId).then(() => 'parked' as const)
           ])
           if (outcome === 'parked') {
+            void decisionPromise.catch(() => {})
             return {
               status: 'pending',
               text: `Waiting for user approval in Actions > Approvals: ${intent}.`

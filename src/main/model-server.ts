@@ -2965,7 +2965,8 @@ export async function startModelServer(
             active: llm.getSettings().textLoras ?? []
           })
         } catch (err) {
-          json(res, 500, errBody(err instanceof Error ? err.message : String(err), 'server_error'))
+          console.error('[model-server] GET /v1/loras failed:', err)
+          json(res, 500, errBody('Failed to list text LoRAs.', 'server_error'))
         }
       })()
       return
@@ -3005,7 +3006,8 @@ export async function startModelServer(
           await llm.setSettings({ textLoras: next })
           json(res, 200, { ok: true, active: llm.getSettings().textLoras ?? [] })
         } catch (err) {
-          json(res, 400, errBody(err instanceof Error ? err.message : String(err), 'invalid_request_error'))
+          console.error('[model-server] POST /v1/loras/active failed:', err)
+          json(res, 400, errBody('Invalid text LoRA request.', 'invalid_request_error'))
         }
       })()
       return
@@ -3030,7 +3032,8 @@ export async function startModelServer(
           const lora = await downloadTextLoraFromUrl(body.urlOrRepo, body.filename)
           json(res, 200, { ok: true, lora })
         } catch (err) {
-          json(res, 400, errBody(err instanceof Error ? err.message : String(err), 'invalid_request_error'))
+          console.error('[model-server] POST /v1/loras/download failed:', err)
+          json(res, 400, errBody('Failed to download text LoRA.', 'invalid_request_error'))
         }
       })()
       return

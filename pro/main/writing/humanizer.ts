@@ -252,6 +252,7 @@ export async function rewriteStudioText(
     custom: options.customPrompt?.trim() || 'Improve this text.'
   }
 
+  const maxRewriteTokens = Math.min(4_096, Math.max(1_536, Math.ceil(source.length / 2) + 256))
   const reply = await api.llm.chatMessages(
     [
       {
@@ -262,7 +263,7 @@ export async function rewriteStudioText(
       { role: 'user', content: `${instructions[action]}\n\n---\n${source}` }
     ],
     45_000,
-    1536,
+    maxRewriteTokens,
     { temperature: action === 'grammar' ? 0.2 : 0.5 }
   )
 

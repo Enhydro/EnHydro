@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import type { ActionRecord } from '@offgrid/use'
 import { app } from 'electron'
+import { callHook, HOOKS } from '../bootstrap/hookRegistry'
 import { gateHost, whenActionParked } from '../actions/gate-host'
 import { getDB, getSetting } from '../database'
 import { llm } from '../llm'
@@ -54,12 +55,13 @@ const DANGEROUS_COMMAND_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
 ]
 
 const SAFE_SIMPLE_CMD_RE =
-  /^(?:npm(?:\.cmd)?\s+(?:test|run\s+(?:test|lint|typecheck|build))|npx(?:\.cmd)?\s+(?:vitest|eslint|tsc)\b|vitest|eslint|tsc|pytest|git\s+(?:status|diff|log|branch|show)|dir|ls|pwd|whoami|echo)\b/i
+  /^(?:git\s+(?:status|diff|log|branch|show)|dir|ls|pwd|whoami|echo)\b/i
 
 export interface WorkspaceToolContext {
   projectId?: string
   workspaceRoot?: string
   bypassApproval?: boolean
+  actionSource?: 'chat' | 'routine'
 }
 
 export interface WorkspaceToolSpec {
@@ -293,6 +295,19 @@ export function safeWorkspacePath(root: string, targetPath: string): string {
     throw new Error(`Path "${trimmed}" is outside the workspace and user document folders.`)
   }
 
+  let probe = resolved
+  while (probe !== path.dirname(probe)) {
+    try {
+      const lstat = fs.lstatSync(probe)
+      if (lstat.isSymbolicLink() && !fs.existsSync(probe)) {
+        throw new Error('Dangling symlinks are not allowed.')
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Dangling symlinks are not allowed.') throw err
+    }
+    probe = path.dirname(probe)
+  }
+
   let ancestor = resolved
   while (!fs.existsSync(ancestor)) {
     const parent = path.dirname(ancestor)
@@ -357,6 +372,12 @@ function walkFiles(dir: string, recursive: boolean, maxEntries: number): string[
       if (out.length >= maxEntries) break
       if (entry.isDirectory() && IGNORE_DIRS.has(entry.name)) continue
       const full = path.join(item.current, entry.name)
+      if (hasBlockedSegment(full)) continue
+      try {
+        if (hasBlockedSegment(fs.realpathSync(full))) continue
+      } catch {
+        continue
+      }
       const rel = path.relative(dir, full).split(path.sep).join('/')
       if (entry.isDirectory()) {
         out.push(`${rel}/`)
@@ -376,12 +397,31 @@ function walkFiles(dir: string, recursive: boolean, maxEntries: number): string[
   return out
 }
 
-function globToRegex(pattern: string): RegExp {
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*')
-    .replace(/\?/g, '.')
-  return new RegExp(escaped, 'i')
+function globMatches(pattern: string, text: string): boolean {
+  const p = pattern.toLowerCase()
+  const t = text.toLowerCase()
+  let pi = 0
+  let ti = 0
+  let star = -1
+  let match = 0
+  while (ti < t.length) {
+    if (pi < p.length && (p[pi] === '?' || p[pi] === t[ti])) {
+      pi += 1
+      ti += 1
+    } else if (pi < p.length && p[pi] === '*') {
+      star = pi
+      match = ti
+      pi += 1
+    } else if (star !== -1) {
+      pi = star + 1
+      match += 1
+      ti = match
+    } else {
+      return false
+    }
+  }
+  while (pi < p.length && p[pi] === '*') pi += 1
+  return pi === p.length
 }
 
 const SEARCH_WORKER_TIMEOUT_MS = 5_000
@@ -463,24 +503,28 @@ async function runWithAlwaysAskGate(
   actionLabel: string,
   args: Record<string, unknown>,
   ctx: WorkspaceToolContext,
-  execute: (approvedArgs: Record<string, unknown>) => Promise<string> | string
+  execute: (
+    approvedArgs: Record<string, unknown>,
+    pinnedCtx: WorkspaceToolContext
+  ) => Promise<string> | string
 ): Promise<string> {
-  if (ctx.bypassApproval || getToolPermissionMode() !== 'always-ask') {
-    return await execute(args)
+  if (ctx.bypassApproval || (getToolPermissionMode() !== 'always-ask' && ctx.actionSource !== 'routine')) {
+    return await execute(args, ctx)
   }
   const actionId = `ws_${randomUUID()}`
   const now = Date.now()
   const payloadHash = createHash('sha256')
     .update(JSON.stringify({ toolName, args }))
     .digest('hex')
+  const boundRoot = resolveWorkspaceRoot(ctx)
   const record: ActionRecord = {
     id: actionId,
     type: 'connector',
     intent: actionLabel,
     args: { tool: toolName, ...args },
     risk: 'mutate',
-    source: 'chat',
-    sourceRef: ctx.projectId ?? 'workspace',
+    source: 'routine',
+    sourceRef: boundRoot,
     payloadHash,
     rail: 'semantic',
     idempotencyKey: `${toolName}:${payloadHash}`,
@@ -491,9 +535,24 @@ async function runWithAlwaysAskGate(
     updatedAt: now
   }
   const decisionPromise = gateHost({ action: record }).then(async (decision) => {
-    if (decision.kind === 'approve') return await execute(args)
-    if (decision.kind === 'edit') return await execute(decision.args)
-    return `Rejected by user: ${decision.reason || 'declined'}`
+    const pinnedCtx: WorkspaceToolContext = { ...ctx, workspaceRoot: boundRoot }
+    try {
+      if (decision.kind === 'approve') {
+        const res = await execute(args, pinnedCtx)
+        callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'completed' })
+        return res
+      }
+      if (decision.kind === 'edit') {
+        const res = await execute(decision.args, pinnedCtx)
+        callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'completed' })
+        return res
+      }
+      callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'failed' })
+      return `Rejected by user: ${decision.reason || 'declined'}`
+    } catch (err) {
+      callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'failed' })
+      return `Error: ${err instanceof Error ? err.message : String(err)}`
+    }
   })
   const outcome = await Promise.race([
     decisionPromise,
@@ -538,6 +597,7 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
       if (!fs.existsSync(fullPath)) return `Error: File not found: ${fullPath}`
       const stat = fs.statSync(fullPath)
       if (stat.isDirectory()) return `Error: "${fullPath}" is a directory. Use list_dir instead.`
+      if (!stat.isFile()) return `Error: "${fullPath}" is not a regular file.`
       if (stat.size > 2_000_000) {
         return `Error: File "${fullPath}" is too large (${stat.size} bytes).`
       }
@@ -565,8 +625,8 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
     },
     run: async (args, ctx) => {
       const targetLabel = `writing ${String(args.path ?? 'file')}`
-      return await runWithAlwaysAskGate('write_file', targetLabel, args, ctx, (approvedArgs) => {
-        const root = resolveWorkspaceRoot(ctx)
+      return await runWithAlwaysAskGate('write_file', targetLabel, args, ctx, (approvedArgs, pinnedCtx) => {
+        const root = resolveWorkspaceRoot(pinnedCtx)
         ensureWorkspaceDir(root)
         const fullPath = safeWorkspacePath(root, String(approvedArgs.path ?? ''))
         const content = String(approvedArgs.content ?? '')
@@ -598,8 +658,8 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
     },
     run: async (args, ctx) => {
       const targetLabel = `editing ${String(args.path ?? 'file')}`
-      return await runWithAlwaysAskGate('edit_file', targetLabel, args, ctx, (approvedArgs) => {
-        const root = resolveWorkspaceRoot(ctx)
+      return await runWithAlwaysAskGate('edit_file', targetLabel, args, ctx, (approvedArgs, pinnedCtx) => {
+        const root = resolveWorkspaceRoot(pinnedCtx)
         const fullPath = safeWorkspacePath(root, String(approvedArgs.path ?? ''))
         if (!fs.existsSync(fullPath)) return `Error: File not found: ${fullPath}`
         const target = String(approvedArgs.target ?? '')
@@ -674,6 +734,9 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
         typeof args.path === 'string' && args.path.trim()
           ? safeWorkspacePath(root, args.path.trim())
           : root
+      if (!isWithinBase(targetDir, root)) {
+        return `Error: Search path "${targetDir}" must be inside the active workspace.`
+      }
       if (!fs.existsSync(targetDir)) return `Error: Directory not found: ${targetDir}`
 
       try {
@@ -683,14 +746,15 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
       } catch (err) {
         return `Error: Invalid regex: ${err instanceof Error ? err.message : String(err)}`
       }
-      const fileFilter =
+      const filePattern =
         typeof args.file_pattern === 'string' && args.file_pattern.trim()
-          ? globToRegex(args.file_pattern.trim())
+          ? args.file_pattern.trim()
           : null
 
       const candidates: Array<{ full: string; rel: string }> = []
       const stack: string[] = [targetDir]
-      while (stack.length > 0 && candidates.length < 2_000) {
+      let visited = 0
+      while (stack.length > 0 && candidates.length < 2_000 && visited < 10_000) {
         const current = stack.pop()!
         let entries: fs.Dirent[]
         try {
@@ -699,7 +763,8 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           continue
         }
         for (const entry of entries) {
-          if (candidates.length >= 2_000) break
+          visited += 1
+          if (candidates.length >= 2_000 || visited >= 10_000) break
           if (entry.isDirectory() && IGNORE_DIRS.has(entry.name)) continue
           const full = path.join(current, entry.name)
           if (hasBlockedSegment(full)) continue
@@ -715,7 +780,9 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
           }
           if (!entry.isFile()) continue
           const rel = path.relative(root, full).split(path.sep).join('/')
-          if (fileFilter && !fileFilter.test(entry.name) && !fileFilter.test(rel)) continue
+          if (filePattern && !globMatches(filePattern, entry.name) && !globMatches(filePattern, rel)) {
+            continue
+          }
           candidates.push({ full, rel })
         }
       }
@@ -761,6 +828,9 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
         typeof args.cwd === 'string' && args.cwd.trim()
           ? safeWorkspacePath(root, args.cwd.trim())
           : root
+      if (!isWithinBase(cwd, root)) {
+        return `Error: Working directory "${cwd}" must be inside the active workspace.`
+      }
       const mode = getToolPermissionMode()
       if (!ctx.bypassApproval && mode === 'auto') {
         const audit = await auditCommandWithLlm(command, cwd)

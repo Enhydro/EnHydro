@@ -46,7 +46,53 @@ function unescapeIcsText(value: string): string {
     .trim()
 }
 
-function parseIcsTimestamp(raw: string): { ts: number; allDay: boolean } | null {
+function zonedWallTimeToUtcMs(
+  year: number,
+  monthZeroIndexed: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+  tzid: string
+): number | null {
+  try {
+    const cleanTz = tzid.replace(/^["']|["']$/g, '').trim()
+    if (!cleanTz) return null
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: cleanTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    })
+    const targetUtc = Date.UTC(year, monthZeroIndexed, day, hour, minute, second)
+    let candidate = targetUtc
+    for (let i = 0; i < 2; i += 1) {
+      const parts = Object.fromEntries(fmt.formatToParts(new Date(candidate)).map((p) => [p.type, p.value]))
+      const localHour = Number(parts.hour) === 24 ? 0 : Number(parts.hour)
+      const zonedAsUtc = Date.UTC(
+        Number(parts.year),
+        Number(parts.month) - 1,
+        Number(parts.day),
+        localHour,
+        Number(parts.minute),
+        Number(parts.second)
+      )
+      candidate += targetUtc - zonedAsUtc
+    }
+    return Number.isFinite(candidate) ? candidate : null
+  } catch {
+    return null
+  }
+}
+
+function parseIcsTimestamp(
+  raw: string,
+  tzid?: string
+): { ts: number; allDay: boolean } | null {
   const value = raw.trim()
   const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(value)
   if (dateOnly) {
@@ -66,7 +112,8 @@ function parseIcsTimestamp(raw: string): { ts: number; allDay: boolean } | null 
   const isUtc = dateTime[7]!.toUpperCase() === 'Z'
   const ts = isUtc
     ? Date.UTC(year, month, day, hour, minute, second)
-    : new Date(year, month, day, hour, minute, second, 0).getTime()
+    : ((tzid ? zonedWallTimeToUtcMs(year, month, day, hour, minute, second, tzid) : null) ??
+      new Date(year, month, day, hour, minute, second, 0).getTime())
   return { ts, allDay: false }
 }
 
@@ -82,9 +129,9 @@ export function parseIcsEvents(icsText: string): ParsedIcsEvent[] {
     }
     if (line === 'END:VEVENT') {
       if (current && current.STATUS?.toUpperCase() !== 'CANCELLED') {
-        const start = current.DTSTART ? parseIcsTimestamp(current.DTSTART) : null
+        const start = current.DTSTART ? parseIcsTimestamp(current.DTSTART, current.DTSTART_TZID) : null
         if (start) {
-          const end = current.DTEND ? parseIcsTimestamp(current.DTEND) : null
+          const end = current.DTEND ? parseIcsTimestamp(current.DTEND, current.DTEND_TZID) : null
           const defaultEnd = start.allDay ? start.ts + 86_400_000 : start.ts + 3_600_000
           const endMs = end && end.ts >= start.ts ? end.ts : defaultEnd
           const title = current.SUMMARY ? unescapeIcsText(current.SUMMARY) : 'Untitled event'
@@ -103,9 +150,19 @@ export function parseIcsEvents(icsText: string): ParsedIcsEvent[] {
     if (!current) continue
     const sep = line.indexOf(':')
     if (sep <= 0) continue
-    const propName = line.slice(0, sep).split(';', 1)[0]!.toUpperCase()
+    const headerParts = line.slice(0, sep).split(';')
+    const propName = headerParts[0]!.toUpperCase()
     const propVal = line.slice(sep + 1)
-    if (propName && !(propName in current)) current[propName] = propVal
+    if (propName && !(propName in current)) {
+      current[propName] = propVal
+      for (const param of headerParts.slice(1)) {
+        const eq = param.indexOf('=')
+        if (eq > 0 && param.slice(0, eq).trim().toUpperCase() === 'TZID') {
+          current[`${propName}_TZID`] = param.slice(eq + 1).trim()
+          break
+        }
+      }
+    }
   }
   return events
 }

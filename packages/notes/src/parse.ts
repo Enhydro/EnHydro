@@ -80,9 +80,28 @@ export function codeRanges(text: string, from = 0): [number, number][] {
   }
   if (open) out.push([open.start, text.length])
   const inFence = (i: number): boolean => out.some(([s, e]) => i >= s && i < e)
-  for (const m of text.slice(from).matchAll(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)|`+[^`]`+/g)) {
-    const s = from + (m.index ?? 0)
-    if (!inFence(s) && !m[0].includes('\n\n')) out.push([s, s + m[0].length])
+  for (let i = from; i < text.length; ) {
+    if (text[i] !== '`') { i++; continue }
+    let ticks = 0
+    while (i + ticks < text.length && text[i + ticks] === '`') ticks++
+    const close = '`'.repeat(ticks)
+    let j = i + ticks
+    let matched = -1
+    while (j < text.length) {
+      const k = text.indexOf(close, j)
+      if (k < 0) break
+      if (text[k - 1] !== '`' && text[k + ticks] !== '`') {
+        matched = k + ticks
+        break
+      }
+      j = k + 1
+    }
+    if (matched >= 0) {
+      if (!inFence(i) && !text.slice(i, matched).includes('\n\n')) out.push([i, matched])
+      i = matched
+    } else {
+      i += ticks
+    }
   }
   for (const m of text.slice(from).matchAll(/<!--[\s\S]*?(?:-->|$)|%%[\s\S]*?(?:%%|$)/g)) {
     const s = from + (m.index ?? 0)
@@ -100,10 +119,10 @@ const inside = (ranges: [number, number][], i: number): boolean => ranges.some((
  */
 export const WIKI_INNER = String.raw`(?:[^[\]\n]|\[[^[\]\n]*\])`
 const WIKI_RE = new RegExp(String.raw`(!?)\[\[(${WIKI_INNER}*?)\]\]`, 'g')
-const MD_LINK_RE = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(\s*(<[^>\n]*>|[^)\s]+)(\s+"[^"\n]*")?\s*\)/g
+const MD_LINK_RE = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\([ \t]*(<[^>\n]*>|[^)\s]+)(?:[ \t]+"[^"\n]*")?[ \t]*\)/g
 // Obsidian: letters, digits, _, -, /; at least one non-digit. Not after a word character, '#' or '/'.
 const TAG_RE = /(?<![\p{L}\p{N}_/&#\])`])#([\p{L}\p{N}_\-/]+)/gu
-const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*(?:[ \t]#+[ \t]*)?$/gm
+const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+([^\r\n]*)$/gm
 const BLOCK_ID_RE = /(?:^|[ \t])\^([a-zA-Z0-9-]+)[ \t]*$/gm
 const EXTERNAL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i
 
@@ -201,7 +220,8 @@ export function parseNote(text: string): ParsedNote {
   const tags: ParsedTag[] = frontmatterTags(properties).map((tag) => ({ tag, span: null }))
   for (const m of text.matchAll(TAG_RE)) {
     const start = m.index ?? 0
-    const tag = (m[1] ?? '').replace(/\/+$/, '')
+    let tag = m[1] ?? ''
+    while (tag.endsWith('/')) tag = tag.slice(0, -1)
     if (start < fm.bodyStart || inside(code, start) || inside(linkSpans, start)) continue
     if (!/[^\d/]/u.test(tag)) continue // all digits: an issue number, not a tag
     // A heading line starts with '#' + space, which never matches. A URL fragment is preceded by '/'.
@@ -212,7 +232,10 @@ export function parseNote(text: string): ParsedNote {
   for (const m of text.matchAll(HEADING_RE)) {
     const start = m.index ?? 0
     if (start < fm.bodyStart || inside(code, start)) continue
-    headings.push({ level: (m[1] ?? '').length, text: (m[2] ?? '').trim(), span: [start, start + m[0].length] })
+    let hText = (m[2] ?? '').trimEnd()
+    const trail = /[ \t]+#+$/.exec(hText)
+    if (trail) hText = hText.slice(0, trail.index).trimEnd()
+    headings.push({ level: (m[1] ?? '').length, text: hText.trimStart(), span: [start, start + m[0].length] })
   }
 
   const blockIds: ParsedBlockId[] = []

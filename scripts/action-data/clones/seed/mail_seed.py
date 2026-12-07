@@ -7,7 +7,7 @@ Writes Maildir++ trees <out>/<domain>/<user>/Maildir and a dovecot passwd-file. 
 uses the farm test password from clones/farm/accounts.json. The main persona gets ~450 messages:
 newsletters, invoices (paid and unpaid), team threads, HR, travel, receipts, social notifications.
 """
-import argparse, json, os, random, email.utils
+import argparse, base64, hashlib, json, os, random, email.utils
 from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 
@@ -171,11 +171,14 @@ def main():
     a = ap.parse_args()
     lines = []
     extra = [{'name': d.split('.')[0].capitalize() + ' Billing', 'email': f'billing@{d}'} for d in VENDOR_DOMAINS]
+    salt = os.urandom(4)
+    digest = hashlib.sha256(PASSWORD.encode('utf-8') + salt).digest() + salt
+    hashed_pw = '{SSHA256}' + base64.b64encode(digest).decode('ascii')
     for p in PEOPLE + extra:
         user, dom = p['email'].split('@')
         box = Box(os.path.join(a.out, dom, user, 'Maildir'), p)
         (seed_main if p in MAIN else seed_other)(box, p) if p in PEOPLE else None
-        lines.append(f'{p["email"]}:{{PLAIN}}{PASSWORD}::::::')
+        lines.append(f'{p["email"]}:{hashed_pw}::::::')
         print(p['email'], box.n)
     with open(a.passwd, 'w') as f:
         f.write('\n'.join(lines) + '\n')

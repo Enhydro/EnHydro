@@ -2471,7 +2471,7 @@ function selectOption(line, snapshot) {
 function inGoal(goal, option) {
   const g = goal.toLowerCase();
   const full = option.toLowerCase().trim();
-  const head = full.replace(/\s*\(.*\)\s*$/, "").trim();
+  const head = full.replace(/\s*\([^()]*\)$/, "").trim();
   return [full, head].some((t) => t.length >= 3 && new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(g));
 }
 function mentions(goal, words) {
@@ -2498,7 +2498,8 @@ function taskDates(plan, task) {
   return plan.map((step) => ({ ...step, title: fix(step.title), check: step.check ? fix(step.check) : step.check }));
 }
 function sendAsk(task) {
-  const sentences = task.split(/(?<=[.!?])\s+|\n+/).map((t) => t.replace(/^[("'\s]+|[)"'\s]+$/g, "").trim());
+  const trimEdge = (s) => s.trim().replace(/^[("']+/, "").replace(/[)"']+$/, "").trim();
+  const sentences = task.split(/(?<=[.!?])\s+|\n+/).map(trimEdge);
   const person = /\b(?:[Tt]ell|[Ee]-?mail|[Nn]otify|[Mm]essage|[Ll]et)\s+([A-Z][a-z]+)\b/;
   return sentences.find(
     (t) => /\b(send|e-?mail|tell|notify|forward|reply|message|let)\b/i.test(t) && (/@|\b(desk|team|office|manager)\b/i.test(t) || person.test(t)) && t.length <= 200
@@ -2686,7 +2687,11 @@ async function rankedHistory(past, units, query, score, size = 10) {
 var BARE = /^(generic|group|list|listitem|region|main|navigation|banner|contentinfo|complementary|article|section|separator|img|row|rowgroup|table|cell|paragraph|document|form|menu|toolbar)$/;
 var MEMORY_ITEMS = 4e3;
 function factText(line) {
-  const text = line.replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, "").replace(/^\s*-\s*/, "").replace(/:\s*$/, "").replace(/^'(.*)'$/, "$1").trim();
+  let text = line.replace(/\[(ref|cursor|active)[^\]]*\]/g, "").trim().replace(/^-\s*/, "").trim();
+  if (text.endsWith(":")) text = text.slice(0, -1).trim();
+  if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
+    text = text.slice(1, -1).trim();
+  }
   if (text.length < 4 || /^\/url:/.test(text) || BARE.test(text)) return "";
   return text.length > 240 ? `${text.slice(0, 237)}...` : text;
 }
@@ -2789,10 +2794,11 @@ function rowOf(snapshot, ref) {
 }
 var COUNT_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
 function countMet(title, snapshot) {
-  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(.+?)(?:\s+(?:to|for|on|in)\b.*)?$/i.exec(title.trim());
+  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(.+)$/i.exec(title.trim());
   if (!m) return null;
   const want = COUNT_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
-  const noun = m[2].trim().replace(/s$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  const rest = m[2].split(/\s+(?:to|for|on|in)\b/i)[0] ?? "";
+  const noun = rest.trim().replace(/s$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
   const seen = new RegExp(`\\b${noun}s?\\s*:\\s*(\\d+)`, "i").exec(snapshot);
   if (!seen) return null;
   return Number(seen[1]) >= want;
@@ -2916,7 +2922,10 @@ function doneNotice(before, after, goal) {
   const verb = /^\s*(?:please\s+)?([a-z]{3,})\b/i.exec(goal)?.[1]?.toLowerCase();
   const IRREGULAR = { pay: "paid", buy: "bought", send: "sent", make: "made", get: "got", take: "taken", give: "given", find: "found", hold: "held", sell: "sold", tell: "told", write: "written", choose: "chosen" };
   const own = verb ? new RegExp(`\\b(?:${verb.replace(/e$/, "")}e?d${IRREGULAR[verb] ? `|${IRREGULAR[verb]}` : ""})\\b`, "i") : null;
-  const task = /\. Part of: (.*?)(?:\. Known: |$)/.exec(goal)?.[1] ?? "";
+  const partIdx = goal.indexOf(". Part of: ");
+  const afterPart = partIdx >= 0 ? goal.slice(partIdx + 11) : "";
+  const knownIdx = afterPart.indexOf(". Known: ");
+  const task = knownIdx >= 0 ? afterPart.slice(0, knownIdx) : afterPart;
   const others = [...task.matchAll(/(?:^|,\s*(?:and\s+)?|\band\s+)([a-z]{3,})\b/gi)].map((m) => m[1].toLowerCase()).filter((v) => v !== verb && !["the", "then", "also"].includes(v));
   const otherDone = others.length ? new RegExp(`\\b(?:${others.map((v) => `${v.replace(/e$/, "")}e?d`).join("|")})\\b`, "i") : null;
   return text(after).find(
@@ -3127,7 +3136,7 @@ function quantityFill(task, snapshot) {
   return null;
 }
 function billFill(snapshot, read) {
-  const CODE = /\b(?:invoice|bill|statement)\s*(?:no\.?|number|#|:)?\s*([A-Z]{1,5}-?\d{3,})\b/i;
+  const CODE = /\b(?:invoice|bill|statement)(?:\s*(?:no\.?|number|#|:)\s*|\s+)([A-Z]{1,5}-?\d{3,})\b/i;
   const MONEY = /[$€£]\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)\b/g;
   const bills = read.split("\n").filter((l) => CODE.test(l) && new RegExp(MONEY.source).test(l));
   const codes = [...new Set(bills.map((l) => CODE.exec(l)[1].toUpperCase()))];

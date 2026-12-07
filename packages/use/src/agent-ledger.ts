@@ -205,7 +205,7 @@ export function selectOption(line: string, snapshot: string): string | null {
 function inGoal(goal: string, option: string): boolean {
   const g = goal.toLowerCase()
   const full = option.toLowerCase().trim()
-  const head = full.replace(/\s*\(.*\)\s*$/, '').trim()
+  const head = full.replace(/\s*\([^()]*\)$/, '').trim()
   return [full, head].some((t) => t.length >= 3 && new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(g))
 }
 
@@ -264,7 +264,8 @@ export function taskDates(plan: readonly AgentPlanStep[], task: string): AgentPl
 
 /** The sentence of a task that asks to send something to someone (an address or a named desk). */
 export function sendAsk(task: string): string | undefined {
-  const sentences = task.split(/(?<=[.!?])\s+|\n+/).map((t) => t.replace(/^[("'\s]+|[)"'\s]+$/g, '').trim())
+  const trimEdge = (s: string): string => s.trim().replace(/^[("']+/, '').replace(/[)"']+$/, '').trim()
+  const sentences = task.split(/(?<=[.!?])\s+|\n+/).map(trimEdge)
   // A person named after the verb is someone to write to as well ("tell Priya the new flight"):
   // without it a run that never wrote ended in "success" (26 Nov, flight_cancelled runs 13-14).
   const person = /\b(?:[Tt]ell|[Ee]-?mail|[Nn]otify|[Mm]essage|[Ll]et)\s+([A-Z][a-z]+)\b/
@@ -553,12 +554,15 @@ const MEMORY_ITEMS = 4_000
 
 /** A page line as a fact: no ref, cursor or active marks, no leading dash; empty when it says nothing. */
 export function factText(line: string): string {
-  const text = line
-    .replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, '')
-    .replace(/^\s*-\s*/, '')
-    .replace(/:\s*$/, '')
-    .replace(/^'(.*)'$/, '$1')
+  let text = line
+    .replace(/\[(ref|cursor|active)[^\]]*\]/g, '')
     .trim()
+    .replace(/^-\s*/, '')
+    .trim()
+  if (text.endsWith(':')) text = text.slice(0, -1).trim()
+  if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
+    text = text.slice(1, -1).trim()
+  }
   if (text.length < 4 || /^\/url:/.test(text) || BARE.test(text)) return ''
   return text.length > 240 ? `${text.slice(0, 237)}...` : text
 }
@@ -700,10 +704,11 @@ const COUNT_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three
  * checked bag added" over a trip page reading "Checked bags: 0" (26 Nov, run 20).
  */
 export function countMet(title: string, snapshot: string): boolean | null {
-  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(.+?)(?:\s+(?:to|for|on|in)\b.*)?$/i.exec(title.trim())
+  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(.+)$/i.exec(title.trim())
   if (!m) return null
   const want = COUNT_WORDS[m[1]!.toLowerCase()] ?? Number(m[1])
-  const noun = m[2]!.trim().replace(/s$/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+  const rest = m[2]!.split(/\s+(?:to|for|on|in)\b/i)[0] ?? ''
+  const noun = rest.trim().replace(/s$/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
   const seen = new RegExp(`\\b${noun}s?\\s*:\\s*(\\d+)`, 'i').exec(snapshot)
   if (!seen) return null
   return Number(seen[1]) >= want
@@ -916,7 +921,10 @@ export function doneNotice(before: string, after: string, goal: string): string 
   const own = verb ? new RegExp(`\\b(?:${verb.replace(/e$/, '')}e?d${IRREGULAR[verb] ? `|${IRREGULAR[verb]}` : ''})\\b`, 'i') : null
   // A notice in the words of another part of the task is that part's, not this step's: "moved to
   // Qualified" passed "Record Dana's chair quote" (26 Nov, crm_from_email run q).
-  const task = /\. Part of: (.*?)(?:\. Known: |$)/.exec(goal)?.[1] ?? ''
+  const partIdx = goal.indexOf('. Part of: ')
+  const afterPart = partIdx >= 0 ? goal.slice(partIdx + 11) : ''
+  const knownIdx = afterPart.indexOf('. Known: ')
+  const task = knownIdx >= 0 ? afterPart.slice(0, knownIdx) : afterPart
   const others = [...task.matchAll(/(?:^|,\s*(?:and\s+)?|\band\s+)([a-z]{3,})\b/gi)]
     .map((m) => m[1]!.toLowerCase())
     .filter((v) => v !== verb && !['the', 'then', 'also'].includes(v))
@@ -1209,7 +1217,7 @@ export function quantityFill(task: string, snapshot: string): string | null {
 export function billFill(snapshot: string, read: string): string | null {
   // Only the lines that state a bill: its code and an amount together. What else the run read (account
   // balances, other payees on a transactions list) is not the bill.
-  const CODE = /\b(?:invoice|bill|statement)\s*(?:no\.?|number|#|:)?\s*([A-Z]{1,5}-?\d{3,})\b/i
+  const CODE = /\b(?:invoice|bill|statement)(?:\s*(?:no\.?|number|#|:)\s*|\s+)([A-Z]{1,5}-?\d{3,})\b/i
   const MONEY = /[$€£]\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)\b/g
   const bills = read.split('\n').filter((l) => CODE.test(l) && new RegExp(MONEY.source).test(l))
   const codes = [...new Set(bills.map((l) => CODE.exec(l)![1]!.toUpperCase()))]

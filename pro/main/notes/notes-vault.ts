@@ -126,8 +126,10 @@ export function appendNoteInVault(
   const normalized = trimmedPath.toLowerCase().endsWith('.md') ? trimmedPath : `${trimmedPath}.md`
   const full = safeNotePath(rootDir, normalized)
   fs.mkdirSync(path.dirname(full), { recursive: true })
-  const existing = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : ''
+  // Re-verify immediately before reading/writing to narrow any concurrent symlink swap.
+  const verified = safeNotePath(rootDir, normalized)
+  const existing = fs.existsSync(verified) ? fs.readFileSync(verified, 'utf8') : ''
   const separator = existing && !existing.endsWith('\n') ? '\n\n' : existing ? '\n' : ''
-  fs.writeFileSync(full, `${existing}${separator}${addition.trim()}\n`, 'utf8')
-  return { path: path.relative(rootDir, full).split(path.sep).join('/') }
+  fs.writeFileSync(verified, `${existing}${separator}${addition.trim()}\n`, 'utf8')
+  return { path: path.relative(rootDir, verified).split(path.sep).join('/') }
 }

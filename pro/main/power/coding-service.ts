@@ -175,18 +175,22 @@ export function registerCodingService(api: ProMainApi): void {
   const editPlans = new Map<string, StoredEditPlan>()
   const getWorkspace = (): string => getProKv<string>(api, WORKSPACE_KEY, '')
 
-  const parseGitStatusEntries = (stdout: string): Array<{ status: string; path: string }> =>
-    stdout
-      .trimEnd()
-      .split(/\r?\n/)
-      .filter((line) => line.length >= 4)
-      .map((line) => {
-        const status = line.slice(0, 2)
-        const rawPath = line.slice(3).trim()
-        const arrowIdx = rawPath.lastIndexOf(' -> ')
-        const destPath = arrowIdx >= 0 ? rawPath.slice(arrowIdx + 4).trim() : rawPath
-        return { status, path: destPath }
-      })
+  const parseGitStatusEntries = (stdout: string): Array<{ status: string; path: string }> => {
+    const tokens = stdout.split('\0').filter((t) => t.length > 0)
+    const entries: Array<{ status: string; path: string }> = []
+    for (let i = 0; i < tokens.length; i++) {
+      const rec = tokens[i]!
+      if (rec.length < 4) continue
+      const status = rec.slice(0, 2)
+      const filePath = rec.slice(3)
+      // In porcelain -z, R/C records are followed by an extra NUL-separated old-path token.
+      if (status[0] === 'R' || status[0] === 'C' || status[1] === 'R' || status[1] === 'C') {
+        i += 1
+      }
+      entries.push({ status, path: filePath })
+    }
+    return entries
+  }
 
   api.registerIpcHandler('pro:coding:workspace:get', () => ({ root: getWorkspace() }))
 
@@ -303,11 +307,11 @@ export function registerCodingService(api: ProMainApi): void {
     }
     try {
       const [statusRes, diffRes] = await Promise.all([
-        execFileAsync('git', ['status', '--short'], { cwd: root, timeout: 6000 }),
+        execFileAsync('git', ['status', '--porcelain=v1', '-z'], { cwd: root, timeout: 6000 }),
         execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 6000 })
       ])
-      const changedFiles = statusRes.stdout.trimEnd().split(/\r?\n/).filter(Boolean)
       const changedFileEntries = parseGitStatusEntries(statusRes.stdout)
+      const changedFiles = changedFileEntries.map((entry) => `${entry.status} ${entry.path}`)
       const draftCommit =
         changedFiles.length === 0
           ? 'No uncommitted changes.'
@@ -585,12 +589,12 @@ export function registerCodingService(api: ProMainApi): void {
         execFileAsync('git', ['log', '-n', '10', '--oneline'], { cwd: root, timeout: 6000 }).catch(
           () => ({ stdout: '' })
         ),
-        execFileAsync('git', ['status', '--short'], { cwd: root, timeout: 6000 }),
+        execFileAsync('git', ['status', '--porcelain=v1', '-z'], { cwd: root, timeout: 6000 }),
         execFileAsync('git', ['diff'], { cwd: root, timeout: 6000, maxBuffer: 1024 * 1024 }),
         execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 6000 })
       ])
-      const changedFiles = statusRes.stdout.trimEnd().split(/\r?\n/).filter(Boolean)
       const changedFileEntries = parseGitStatusEntries(statusRes.stdout)
+      const changedFiles = changedFileEntries.map((entry) => `${entry.status} ${entry.path}`)
       const commits = logRes.stdout.trim().split(/\r?\n/).filter(Boolean)
       const rawDiff = diffRes.stdout
       const diffTruncated = rawDiff.length > 48_000
@@ -689,7 +693,9 @@ export function registerCodingService(api: ProMainApi): void {
   // Local secret scanner reusing privacy-guard (never returns raw secret values)
   api.registerIpcHandler('pro:coding:scan-secrets', () => {
     const root = getWorkspace()
-    if (!root || !fs.existsSync(root)) return { findings: [] }
+    if (!root || !fs.existsSync(root)) {
+      return { ok: false, findings: [], error: 'Bind a workspace folder first.' }
+    }
     const files = walkWorkspaceFiles(root, 180)
     const findings: Array<{ path: string; line: number; kind: string; preview: string }> = []
     for (const rel of files) {
@@ -709,14 +715,14 @@ export function registerCodingService(api: ProMainApi): void {
               kind: secretFinding.kind,
               preview: res.redacted.trim().slice(0, 140)
             })
-            if (findings.length >= 80) return { findings }
+            if (findings.length >= 80) return { ok: true, findings }
           }
         }
       } catch {
         // skip
       }
     }
-    return { findings }
+    return { ok: true, findings }
   })
 
   // TODO / FIXME / HACK / XXX scanner across workspace
@@ -881,7 +887,14 @@ export function registerCodingService(api: ProMainApi): void {
       if (root && fs.existsSync(root) && payload?.activeFile) {
         try {
           const full = safeWorkspaceFile(root, payload.activeFile)
-          if (fs.existsSync(full)) {
+          if (!fs.existsSync(full)) {
+            if (isReplacementMode) {
+              return {
+                ok: false,
+                error: 'Selected file no longer exists on disk. Reopen a file before running AI Edit or AI Refactor.'
+              }
+            }
+          } else {
             const raw = fs.readFileSync(full, 'utf8')
             if (isReplacementMode) {
               const MAX_WHOLE_FILE_CHARS = 24_000
@@ -898,8 +911,22 @@ export function registerCodingService(api: ProMainApi): void {
               contextParts.push(`File (${payload.activeFile}):\n\`\`\`\n${content}\n\`\`\``)
             }
           }
-        } catch {
-          // ignore
+        } catch (err) {
+          if (isReplacementMode) {
+            return {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : 'Unable to read the selected file for whole-file AI replacement.'
+            }
+          }
+        }
+      }
+      if (isReplacementMode && !sourceVersion) {
+        return {
+          ok: false,
+          error: 'A complete source read is required before running AI Edit or AI Refactor.'
         }
       }
       if (mode === 'commit-msg' || (mode === 'review' && !payload?.activeFile)) {

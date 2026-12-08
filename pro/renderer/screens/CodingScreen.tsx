@@ -281,10 +281,13 @@ export function CodingScreen(): React.JSX.Element {
   const executeWorkspaceCommand = async (cmd: string): Promise<void> => {
     const trimmed = cmd.trim()
     if (!trimmed) return
+    const startEpoch = workspaceEpochRef.current
+    const reqId = ++fileReqSeqRef.current
     setRunCommand(trimmed)
     setCmdHistory((prev) => [trimmed, ...prev.filter((c) => c !== trimmed)].slice(0, 12))
     setBusy(true)
     setActiveFilePath(null)
+    setActiveFileTruncated(false)
     setIsCodeView(false)
     setHighlightLine(null)
     setOutputTitle(`Command: ${trimmed}`)
@@ -296,6 +299,7 @@ export function CodingScreen(): React.JSX.Element {
         stdout?: string
         stderr?: string
       } | null
+      if (startEpoch !== workspaceEpochRef.current || reqId !== fileReqSeqRef.current) return
       const parts = [res?.stdout?.trimEnd(), res?.stderr?.trimEnd()].filter(Boolean)
       const combined =
         parts.length > 0
@@ -308,10 +312,13 @@ export function CodingScreen(): React.JSX.Element {
         const parsed = (await window.api.proInvoke?.('pro:coding:parse-errors', logText)) as {
           errors?: ParsedError[]
         } | null
+        if (startEpoch !== workspaceEpochRef.current || reqId !== fileReqSeqRef.current) return
         setParsedErrors(parsed?.errors ?? [])
       }
     } finally {
-      setBusy(false)
+      if (startEpoch === workspaceEpochRef.current && reqId === fileReqSeqRef.current) {
+        setBusy(false)
+      }
     }
   }
 
@@ -480,8 +487,15 @@ export function CodingScreen(): React.JSX.Element {
               setToolTab('audit')
               try {
                 const res = (await window.api.proInvoke?.('pro:coding:scan-secrets')) as {
+                  ok?: boolean
                   findings?: SecretFinding[]
+                  error?: string
                 } | null
+                if (res?.ok === false) {
+                  setSecretFindings([])
+                  setNotice(res.error ?? 'Secret scan failed.')
+                  return
+                }
                 const list = res?.findings ?? []
                 setSecretFindings(list)
                 setNotice(
@@ -927,8 +941,15 @@ export function CodingScreen(): React.JSX.Element {
                         disabled={busy}
                         onClick={async () => {
                           const res = (await window.api.proInvoke?.('pro:coding:scan-secrets')) as {
+                            ok?: boolean
                             findings?: SecretFinding[]
+                            error?: string
                           } | null
+                          if (res?.ok === false) {
+                            setSecretFindings([])
+                            setNotice(res.error ?? 'Secret scan failed.')
+                            return
+                          }
                           setSecretFindings(res?.findings ?? [])
                         }}
                       >

@@ -1349,6 +1349,7 @@ export class LLMService {
       this.draftModel = path.basename(compatibleSettings.draftModel)
     if (typeof compatibleSettings.speculativeDraftMax === 'number')
       this.speculativeDraftMax = compatibleSettings.speculativeDraftMax
+    let patchLorasEpoch: number | undefined
     if (Array.isArray(compatibleSettings.textLoras)) {
       this.textLoras = compatibleSettings.textLoras
         .filter((l) => l.path.trim().length > 0)
@@ -1357,6 +1358,7 @@ export class LLMService {
           ...(typeof l.scale === 'number' && Number.isFinite(l.scale) ? { scale: l.scale } : {})
         }))
       this.textLorasSaveEpoch += 1
+      patchLorasEpoch = this.textLorasSaveEpoch
     }
     const modeBefore = this.effectiveGatewayMode()
     // A setting the person changes now takes over from a headless launch's flag for it.
@@ -1424,7 +1426,11 @@ export class LLMService {
       this.speculativeDecoding = priorSettings.speculativeDecoding ?? this.speculativeDecoding
       this.speculativeDraftMax = priorSettings.speculativeDraftMax ?? 0
       this.draftModel = priorSettings.draftModel ?? this.draftModel
-      if (snapshot.lorasEpoch === undefined || snapshot.lorasEpoch === this.textLorasSaveEpoch) {
+      if (
+        snapshot.lorasEpoch === undefined ||
+        snapshot.lorasEpoch === this.textLorasSaveEpoch ||
+        (patchLorasEpoch !== undefined && this.textLorasSaveEpoch === patchLorasEpoch)
+      ) {
         this.textLoras = priorSettings.textLoras ?? this.textLoras
       }
       this.gatewayModeSetting = priorSettings.gatewayMode ?? this.gatewayModeSetting
@@ -2619,7 +2625,7 @@ export class LLMService {
       async () => {
         if (remote) {
           let thought = ''
-          const { content } = await this.completeRemote(
+          const { content, finishReason } = await this.completeRemote(
             remote,
             messages,
             (text, kind) => {
@@ -2636,7 +2642,7 @@ export class LLMService {
             }
           )
           const text = thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
-          return { text, truncated: false }
+          return { text, truncated: finishReason === 'length' }
         }
         await this.beginGeneration()
         try {

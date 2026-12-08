@@ -64,6 +64,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+function imageLoraFilename(repoId: string, filePath: string): string {
+  const safe = `${repoId}--${filePath}`.replace(/[^a-zA-Z0-9._-]+/g, '-')
+  return safe.toLowerCase().endsWith('.safetensors') ? safe : `${safe}.safetensors`
+}
+
 function matchesTextLora(entryPath: string, lora: TextLoraItem): boolean {
   const raw = entryPath.trim()
   if (!raw) return false
@@ -204,6 +209,13 @@ export function LorasPanel(): React.JSX.Element {
     const api = window.api as Partial<typeof window.api>
     try {
       await api.setLlmSettings?.({ textLoras: next })
+      if (saveSeq !== saveSeqRef.current) return
+      const accepted = await api.getLlmSettings?.().catch(() => null)
+      if (saveSeq !== saveSeqRef.current) return
+      if (accepted && typeof accepted === 'object' && 'textLoras' in accepted) {
+        const loras = (accepted as { textLoras?: ActiveTextLora[] }).textLoras
+        if (Array.isArray(loras)) setActiveTextLoras(loras)
+      }
     } catch (err) {
       if (saveSeq !== saveSeqRef.current) return
       setTextProgress({
@@ -622,8 +634,7 @@ export function LorasPanel(): React.JSX.Element {
                             .split('/')
                             .map((seg) => encodeURIComponent(seg))
                             .join('/')}`
-                          const base =
-                            item.file.split('/').pop() ?? `${item.id.replace('/', '-')}.safetensors`
+                          const base = imageLoraFilename(item.id, item.file)
                           void downloadImage(url, base)
                         }
                       }}
@@ -672,8 +683,7 @@ export function LorasPanel(): React.JSX.Element {
                             .split('/')
                             .map((seg) => encodeURIComponent(seg))
                             .join('/')}`
-                          const base =
-                            item.file.split('/').pop() ?? `${item.id.replace('/', '-')}.safetensors`
+                          const base = imageLoraFilename(item.id, item.file)
                           void downloadImage(url, base)
                         }
                       }}

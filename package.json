@@ -73,15 +73,23 @@
     "puppeteer": "^26.0.0",
     "puppeteer-core": "^26.0.0",
     "cacache": {
-      "glob": "^14.0.6"
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
     },
     "get-windows": {
-      "glob": "^14.0.6"
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
     },
     "test-exclude": {
-      "glob": "^14.0.6"
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
     },
-    "minimatch": "^11.0.8"
+    "app-builder-lib": {
+      "minimatch": "^11.0.8"
+    },
+    "@electron/universal": {
+      "minimatch": "^11.0.8"
+    }
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

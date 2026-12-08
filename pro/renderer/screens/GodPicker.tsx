@@ -44,7 +44,7 @@ export function GodPicker({
   const value = GOD_IDS.find((id) => GODS[id] === chosen) ?? null
   return (
     <GodModeSelect
-      label="God"
+      label="Assistant"
       current={companion}
       currentIcon={value ? ICONS[value] : UserCircleIcon}
       options={GOD_OPTIONS}

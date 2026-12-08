@@ -92,7 +92,7 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
       setLoadError(false)
       return true
     } catch {
-      setSaveError('Could not save your God Mode settings. Try again.')
+      setSaveError('Could not save your Assistant Mode settings. Try again.')
       return false
     } finally {
       writeInProgress.current = false
@@ -114,7 +114,7 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
   return (
     <PageShell
       fill
-      title="God Mode"
+      title="Assistant Mode"
       actions={
         <>
           <Button size="sm" variant="outline" onClick={() => setStudioOpen(true)}>
@@ -126,7 +126,7 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
             disabled={!settings}
             onClick={() => setSettingsOpen(true)}
           >
-            <GearIcon size={16} /> God Mode settings
+            <GearIcon size={16} /> Assistant Mode settings
           </Button>
         </>
       }
@@ -137,7 +137,7 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
         </p>
       ) : (
         <>
-          <div className="god-control-row" role="group" aria-label="God Mode options">
+          <div className="god-control-row" role="group" aria-label="Assistant Mode options">
             <GodPicker
               companion={companion}
               disabled={saving}

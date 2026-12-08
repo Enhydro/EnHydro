@@ -1041,7 +1041,7 @@ export function SettingsPanel({
                 inline
                 label="Reply sound"
                 controlId="reply-sound-toggle"
-                hint="A soft ding when an answer arrives, here and in God. The same setting in both."
+                hint="A soft ding when an answer arrives, here and in Assistant. The same setting in both."
               >
                 <Switch
                   id="reply-sound-toggle"

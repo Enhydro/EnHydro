@@ -18,7 +18,7 @@ describe('gods', () => {
   it('keeps the choices out of view until the user opens the picker', async () => {
     render(<GodPicker companion="Hermes" disabled={false} onPick={vi.fn()} />)
     const user = userEvent.setup()
-    const trigger = screen.getByRole('combobox', { name: 'God: Hermes' })
+    const trigger = screen.getByRole('combobox', { name: 'Assistant: Hermes' })
     expect(screen.queryByRole('listbox')).toBeNull()
     await user.click(trigger)
     const choices = screen.getByRole('listbox')
@@ -36,7 +36,7 @@ describe('gods', () => {
     render(<GodPicker companion="Jarvis" disabled={false} onPick={onPick} />)
     const user = userEvent.setup()
     await user.tab()
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'God: Jarvis' }))
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Assistant: Jarvis' }))
     await user.keyboard('{Enter}')
     const choices = screen.getByRole('listbox')
     expect(within(choices).queryByRole('option', { selected: true })).toBeNull()

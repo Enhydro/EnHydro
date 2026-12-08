@@ -295,7 +295,7 @@ export function Settings({
             {/* God is Pro: its settings show only where God does. */}
             {isPro && godSettings && (
               <SettingsCard
-                title="God Mode"
+                title="Assistant Mode"
                 summary="Manage life-area personalities, companion guidance, and routines."
                 delay={0.17}
               >

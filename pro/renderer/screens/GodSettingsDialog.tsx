@@ -56,7 +56,7 @@ export function GodSettingsDialog({
         aria-label="God Mode settings"
       >
         <DialogHeader className="shrink-0 space-y-1 pr-8 text-left">
-          <DialogTitle>God Mode settings</DialogTitle>
+          <DialogTitle>Assistant Mode settings</DialogTitle>
           <DialogDescription>
             Customize your companion and manage reusable routines.
           </DialogDescription>
@@ -73,7 +73,7 @@ export function GodSettingsDialog({
         </DialogHeader>
         <div className="shrink-0">
           <Segmented
-            label="God Mode settings section"
+            label="Assistant Mode settings section"
             size="sm"
             value={tab}
             onValueChange={setTab}
@@ -654,7 +654,7 @@ function GodRoutines({ onRun }: { onRun: (prompt: string) => void }): React.JSX.
 
 const routineStatus: Record<NonNullable<GodRoutine['lastScheduledResult']>, string> = {
   running: 'Scheduled reply in progress',
-  completed: 'Scheduled reply saved to God Mode',
+  completed: 'Scheduled reply saved to Assistant Mode',
   'no-local-model': 'Last run skipped. Choose a local chat model.',
   failed: 'Last scheduled reply failed.',
   interrupted: 'Last scheduled reply was interrupted.'

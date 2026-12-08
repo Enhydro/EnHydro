@@ -101,7 +101,14 @@ jobs:
       - name: Install static PCRE2 via vcpkg
         shell: pwsh
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install pcre2:x64-windows-static
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install pcre2:x64-windows-static-md
+          $libDir = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows-static-md\lib"
+          Get-ChildItem $libDir -Filter *.lib | Select-Object Name
+          $staticLib = Join-Path $libDir "pcre2-8-static.lib"
+          $plainLib = Join-Path $libDir "pcre2-8.lib"
+          if (-not (Test-Path $staticLib) -and (Test-Path $plainLib)) {
+            Copy-Item $plainLib $staticLib
+          }
 
       - name: Checkout dialectmaterial/extensa
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -115,7 +122,7 @@ jobs:
         working-directory: extensa
         shell: pwsh
         run: |
-          $pcre2 = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows-static"
+          $pcre2 = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows-static-md"
           python configure.py --models=qwen4_moe --cuda-arch=${{ inputs.cuda_arch }} --portable --pcre2-static --pcre2-dir "$pcre2"
           ninja build/extensa.exe
 

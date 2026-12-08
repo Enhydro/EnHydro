@@ -1,6 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { downloadIntegrityError, isValidJsonFile, sha256IntegrityError } from './download-verify'
+import {
+  downloadIntegrityError,
+  isValidJsonFile,
+  isValidSafetensorsFile,
+  sha256IntegrityError
+} from './download-verify'
 
 export interface SafetensorsFileEntry {
   /** Relative POSIX-style path within the model directory (e.g. "config.json" or "model-00001-of-00010.safetensors"). */
@@ -94,6 +99,9 @@ export async function verifyAndPromoteSafetensorsDir(
     const size = fs.statSync(target).size
     const basicErr = downloadIntegrityError(file.relativePath, size, file.bytes, target)
     if (basicErr) return basicErr
+    if (/\.safetensors$/i.test(file.relativePath) && !isValidSafetensorsFile(target)) {
+      return `${file.relativePath}: downloaded file is not a valid safetensors shard (corrupt or truncated)`
+    }
     if (/\.json$/i.test(file.relativePath) && !isValidJsonFile(target)) {
       return `${file.relativePath}: downloaded JSON metadata is invalid or truncated`
     }

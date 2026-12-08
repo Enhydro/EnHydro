@@ -1,7 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pumpToFile } from './download-pump'
-import { downloadIntegrityError, isValidJsonFile, sha256IntegrityError } from './download-verify'
+import {
+  downloadIntegrityError,
+  isValidJsonFile,
+  isValidSafetensorsFile,
+  sha256IntegrityError
+} from './download-verify'
 import {
   safeModelChildPath,
   validateSafetensorsManifest,
@@ -170,6 +175,10 @@ export async function downloadSafetensorsDir(
     if (basicErr) {
       fs.rmSync(partPath, { force: true })
       throw new Error(basicErr)
+    }
+    if (/\.safetensors$/i.test(file.relativePath) && !isValidSafetensorsFile(partPath)) {
+      fs.rmSync(partPath, { force: true })
+      throw new Error(`${file.relativePath}: downloaded file is not a valid safetensors shard (corrupt or truncated)`)
     }
     if (/\.json$/i.test(file.relativePath) && !isValidJsonFile(partPath)) {
       fs.rmSync(partPath, { force: true })

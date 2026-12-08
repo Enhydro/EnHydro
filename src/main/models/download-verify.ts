@@ -25,9 +25,6 @@ export function downloadIntegrityError(
   if (/\.gguf$/i.test(name) && !isValidGgufFile(partPath, fs)) {
     return `${name}: downloaded file is not a valid GGUF (corrupt or truncated)`
   }
-  if (/\.safetensors$/i.test(name) && !isValidSafetensorsFile(partPath)) {
-    return `${name}: downloaded file is not a valid safetensors shard (corrupt or truncated)`
-  }
   return null
 }
 

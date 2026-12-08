@@ -27,6 +27,7 @@ import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 interface PerformancePackPanelProps {
   onSkip?: () => void
   showUnavailable?: boolean
+  pack?: 'cuda' | 'extensa'
 }
 
 const NVIDIA_DRIVERS_URL = 'https://www.nvidia.com/Download/index.aspx'
@@ -45,22 +46,28 @@ const GPU_COMPONENTS = [
   { name: 'Computer Use', detail: 'NVIDIA grounding and decision engines' }
 ] as const
 
+const EXTENSA_COMPONENTS = [
+  { name: 'MoE safetensors chat', detail: 'High-speed NVFP4 + DFlash2 runtime' }
+] as const
+
 export function PerformancePackPanel({
   onSkip,
-  showUnavailable = false
+  showUnavailable = false,
+  pack = 'cuda'
 }: PerformancePackPanelProps): React.ReactElement | null {
   const [status, setStatus] = useState<PerformancePackStatus | null>(null)
+  const isExtensa = pack === 'extensa'
 
   useEffect(() => {
-    const pack = window.api.performancePack as
-      Partial<typeof window.api.performancePack> | undefined
-    if (typeof pack?.status !== 'function') return
-    void pack
+    const bridge = isExtensa ? window.api.extensaPack : window.api.performancePack
+    const packApi = bridge as Partial<typeof window.api.performancePack> | undefined
+    if (typeof packApi?.status !== 'function') return
+    void packApi
       .status()
       .then(setStatus)
       .catch(() => {})
-    return pack.onChanged?.(setStatus)
-  }, [])
+    return packApi.onChanged?.(setStatus)
+  }, [isExtensa])
 
   if (!status)
     return showUnavailable ? (
@@ -127,7 +134,9 @@ export function PerformancePackPanel({
       : status.phase === 'failed'
         ? 'Try again'
         : 'Download'
-  const action = downloading ? window.api.performancePack.pause : window.api.performancePack.start
+  const bridge = isExtensa ? window.api.extensaPack : window.api.performancePack
+  const action = downloading ? bridge.pause : bridge.start
+  const components = isExtensa ? EXTENSA_COMPONENTS : GPU_COMPONENTS
 
   return (
     <section className="rounded-md border border-neutral-800 bg-neutral-900/40 p-3 font-mono">
@@ -140,10 +149,13 @@ export function PerformancePackPanel({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium text-white">Use your NVIDIA GPU</h3>
+          <h3 className="text-sm font-medium text-white">
+            {isExtensa ? 'Extensa CUDA runtime (beta)' : 'Use your NVIDIA GPU'}
+          </h3>
           <p className="mt-1 text-xs leading-5 text-neutral-400">
-            One download of {formatStorageBytes(status.bytes)} adds GPU support for the model types
-            below.{' '}
+            {isExtensa
+              ? `Optional download of ${formatStorageBytes(status.bytes)} adds Extensa support for large MoE safetensors models (8 GB+ NVIDIA GPU, 32 GB+ RAM recommended).`
+              : `One download of ${formatStorageBytes(status.bytes)} adds GPU support for the model types below.`}{' '}
             {underway
               ? 'It keeps downloading in the background while you use the app.'
               : 'You can use the app during the download or skip this step.'}
@@ -171,7 +183,7 @@ export function PerformancePackPanel({
         </div>
       </div>
       <div className="mt-2.5 divide-y divide-neutral-900">
-        {GPU_COMPONENTS.map((component) => (
+        {components.map((component) => (
           <div key={component.name} className="flex items-center justify-between gap-3 py-2.5">
             <div className="min-w-0">
               <p className="text-xs text-neutral-200">{component.name}</p>

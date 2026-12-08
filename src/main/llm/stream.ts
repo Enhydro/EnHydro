@@ -44,6 +44,7 @@ export interface StreamResult {
 export interface StreamOptions {
   signal?: AbortSignal
   timeoutMs?: number
+  apiKey?: string
   onToolCallStart?: (name?: string) => void
   /** One complete tool call, reported while the rest of the round is still streaming. */
   onToolCallReady?: (call: AssembledToolCall) => void
@@ -208,7 +209,9 @@ export function streamCompletion(
     }
     armIdleTimer()
 
-    const req = http.request(modelRequestOptions(port, Buffer.byteLength(body)), (res) => {
+    const req = http.request(
+      modelRequestOptions(port, Buffer.byteLength(body), '/v1/chat/completions', opts.apiKey),
+      (res) => {
       res.on('error', (error) => {
         cleanup()
         if (!timedOut && !aborted) {

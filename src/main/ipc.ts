@@ -77,6 +77,13 @@ import {
   performancePackStatus,
   startPerformancePack
 } from './performance-pack'
+import {
+  extensaPackStatus,
+  onExtensaPackChanged,
+  pauseExtensaPack,
+  startExtensaPack
+} from './extensa-pack'
+import { evaluateExtensaSupport } from './llm/extensa-runtime'
 import { engineUpdater } from './engine-updates-service'
 import { notifyRagConversationChanged } from './rag-conversation-events'
 import { keepTaskResultsLast } from './tasks/task-result-chat'
@@ -271,6 +278,15 @@ export function setupIPC(): void {
   ipcMain.handle('performance-pack:status', performancePackStatus)
   ipcMain.handle('performance-pack:start', startPerformancePack)
   ipcMain.handle('performance-pack:pause', pausePerformancePack)
+  onExtensaPackChanged((status) => {
+    BrowserWindow.getAllWindows().forEach((window) =>
+      window.webContents.send('extensa-pack:changed', status)
+    )
+  })
+  ipcMain.handle('extensa-pack:status', extensaPackStatus)
+  ipcMain.handle('extensa-pack:start', startExtensaPack)
+  ipcMain.handle('extensa-pack:pause', pauseExtensaPack)
+  ipcMain.handle('extensa:support', evaluateExtensaSupport)
   // Engines published between releases install in the background unless the user turns it off.
   engineUpdater.onChanged((status) => {
     BrowserWindow.getAllWindows().forEach((window) =>

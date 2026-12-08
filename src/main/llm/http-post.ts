@@ -118,7 +118,8 @@ export function serverResponseError(
 export function modelRequestOptions(
   port: number,
   contentLength: number,
-  requestPath = '/v1/chat/completions'
+  requestPath = '/v1/chat/completions',
+  apiKey?: string
 ): http.RequestOptions {
   return {
     hostname: '127.0.0.1',
@@ -131,7 +132,8 @@ export function modelRequestOptions(
     headers: {
       'Content-Type': 'application/json',
       'Content-Length': contentLength,
-      Connection: 'close'
+      Connection: 'close',
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
     }
   }
 }
@@ -146,7 +148,8 @@ export function postCompletionOnce(
   body: string,
   timeoutMs: number | undefined,
   signal?: AbortSignal,
-  requestPath = '/v1/chat/completions'
+  requestPath = '/v1/chat/completions',
+  apiKey?: string
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -180,7 +183,7 @@ export function postCompletionOnce(
           }, timeoutMs)
 
     const req = http.request(
-      modelRequestOptions(port, Buffer.byteLength(body), requestPath),
+      modelRequestOptions(port, Buffer.byteLength(body), requestPath, apiKey),
       (res) => {
         res.on('error', (error) =>
           finish(() =>

@@ -1163,6 +1163,62 @@ async function downloadModelInner(
       onProgress?.(p)
     })
   }
+  const { getExtensaModelManifest } = await import('./models/extensa-catalog')
+  const extensaManifest = getExtensaModelManifest(modelId)
+  if (extensaManifest) {
+    const storageError = modelStorageError()
+    if (storageError) return publishRefusal(modelId, storageError, onProgress)
+    if (downloadQueue.has(modelId)) {
+      return { success: false, error: 'already downloading' }
+    }
+    const emit = (patch: Partial<DownloadProgress>): void => {
+      const progress: DownloadProgress = {
+        modelId,
+        modelName: modelId,
+        percent: 0,
+        status: 'downloading',
+        ...patch
+      }
+      recordDownloadProgress(progress)
+      onProgress?.(progress)
+    }
+    return downloadQueue.enqueue(
+      modelId,
+      async (signal) => {
+        try {
+          const { downloadSafetensorsDir } = await import('./models/safetensors-download')
+          await downloadSafetensorsDir(
+            extensaManifest,
+            llm.getModelsDir(),
+            (p) =>
+              emit({
+                downloadedBytes: p.downloadedBytes,
+                totalBytes: p.totalBytes,
+                percent: p.totalBytes > 0 ? Math.round((p.downloadedBytes / p.totalBytes) * 100) : 0,
+                status: 'downloading'
+              }),
+            signal
+          )
+          settingsChanged()
+          emit({ percent: 100, status: 'completed' })
+          return { success: true }
+        } catch (err) {
+          if (signal.aborted) {
+            const interrupted = signal.reason === DOWNLOAD_INTERRUPTED_ERROR
+            const error = interrupted ? DOWNLOAD_INTERRUPTED_ERROR : 'cancelled'
+            emit(interrupted ? { status: 'failed', error } : { status: 'cancelled' })
+            return { success: false, error }
+          }
+          const error = downloadFailureMessage(err)
+          emit({ status: 'failed', error })
+          return { success: false, error }
+        }
+      },
+      (state) => {
+        if (state === 'queued') emit({ status: 'queued' })
+      }
+    )
+  }
   const { resolveHuggingFaceModel } = await import('@offgrid/models')
   const CATALOG = await desktopCatalog()
   const inCatalog = CATALOG.find((m) => m.id === modelId)

@@ -1,17 +1,22 @@
+export type PerformancePackKind = 'cuda' | 'extensa'
+
 export interface PerformancePackAsset {
   url: string
   sha256: string
   bytes: number
   version: string
-  /** Lowest NVIDIA driver the pack's CUDA 12 engines run on (shared NVIDIA_DRIVER_FLOORS otherwise). */
+  /** Lowest NVIDIA driver the pack's CUDA engines run on (shared NVIDIA_DRIVER_FLOORS otherwise). */
   minDriver?: string
   /** Size once extracted; twice the archive when absent. */
   extractedBytes?: number
+  /** Expected SHA-256 of the main engine executable inside the pack, when known. */
+  binarySha256?: string
 }
 
 export interface PerformancePackManifest {
   schemaVersion: 1
   cuda: Partial<Record<'win32' | 'linux', PerformancePackAsset>>
+  extensa?: Partial<Record<'win32' | 'linux', PerformancePackAsset>>
 }
 
 type PerformancePackPhase =
@@ -44,13 +49,15 @@ export interface PerformancePackStatus {
 }
 
 const PACK_ORIGIN = 'https://runtime.getoffgridai.co'
+const ENHYDRO_ORIGIN = 'https://github.com'
 const SHA256 = /^[a-f0-9]{64}$/i
 const SAFE_VERSION = /^[a-zA-Z0-9._-]+$/
 
-/** The CUDA pack for `platform`, or null when it is malformed or not served from the runtime store. */
+/** The pack for `platform` and `kind`, or null when it is malformed or not served from the trusted store. */
 export function parsePerformancePackAsset(
   value: unknown,
-  platform: 'win32' | 'linux'
+  platform: 'win32' | 'linux',
+  kind: PerformancePackKind = 'cuda'
 ): PerformancePackAsset | null {
   const asset = value as Partial<PerformancePackAsset> | null
   if (!asset || typeof asset.url !== 'string' || typeof asset.version !== 'string') return null
@@ -59,7 +66,15 @@ export function parsePerformancePackAsset(
   if (!Number.isSafeInteger(asset.bytes) || (asset.bytes as number) <= 0) return null
   try {
     const url = new URL(asset.url)
-    if (url.origin !== PACK_ORIGIN || url.pathname !== `/desktop/cuda/${platform}/${asset.version}.tar.gz`) return null
+    if (kind === 'extensa') {
+      const escapedVer = asset.version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const releasePathRe = new RegExp(
+        `^/Enhydro/EnHydro/releases/download/[a-zA-Z0-9._-]+/extensa-${platform}-${escapedVer}\\.tar\\.gz$`
+      )
+      if (url.origin !== ENHYDRO_ORIGIN || !releasePathRe.test(url.pathname)) return null
+    } else if (url.origin !== PACK_ORIGIN || url.pathname !== `/desktop/cuda/${platform}/${asset.version}.tar.gz`) {
+      return null
+    }
   } catch {
     return null
   }
@@ -73,6 +88,9 @@ export function parsePerformancePackAsset(
       : {}),
     ...(Number.isSafeInteger(asset.extractedBytes) && (asset.extractedBytes as number) > 0
       ? { extractedBytes: asset.extractedBytes as number }
+      : {}),
+    ...(typeof asset.binarySha256 === 'string' && SHA256.test(asset.binarySha256)
+      ? { binarySha256: asset.binarySha256.toLowerCase() }
       : {})
   }
 }

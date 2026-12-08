@@ -835,6 +835,18 @@ const offGridApi = {
       return unsubscribe('performance-pack:changed', subscription)
     }
   },
+  extensaPack: {
+    status: (): Promise<PerformancePackStatus> => ipcRenderer.invoke('extensa-pack:status'),
+    start: (): Promise<PerformancePackStatus> => ipcRenderer.invoke('extensa-pack:start'),
+    pause: (): Promise<PerformancePackStatus> => ipcRenderer.invoke('extensa-pack:pause'),
+    support: (): Promise<unknown> => ipcRenderer.invoke('extensa:support'),
+    onChanged: (callback: (status: PerformancePackStatus) => void): (() => void) => {
+      const subscription = (_event: unknown, status: PerformancePackStatus): void =>
+        callback(status)
+      ipcRenderer.on('extensa-pack:changed', subscription)
+      return unsubscribe('extensa-pack:changed', subscription)
+    }
+  },
   engineUpdates: {
     status: (): Promise<EngineUpdateStatus> => ipcRenderer.invoke('engine-updates:status'),
     check: (): Promise<EngineUpdateStatus> => ipcRenderer.invoke('engine-updates:check'),

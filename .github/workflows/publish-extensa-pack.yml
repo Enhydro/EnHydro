@@ -1,0 +1,194 @@
+name: Build & publish Extensa CUDA pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Immutable pack version, e.g. 2026-12-08-r1'
+        type: string
+        required: true
+        default: '2026-12-08-r1'
+      extensa_ref:
+        description: 'Pinned commit SHA of dialectmaterial/extensa'
+        type: string
+        required: true
+        default: 'c289e9a815559659f33681abd814049a9f3cb252'
+      cuda_arch:
+        description: 'CUDA SM architecture (120a, 89, 86)'
+        type: string
+        required: true
+        default: '120a'
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Extensa (linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build liburing-dev libpcre2-dev python3
+
+      - name: Install CUDA Toolkit 13.0
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '13.0.0'
+          sub-packages: '["cuda-compiler-13-0", "cuda-libraries-dev-13-0"]'
+
+      - name: Checkout dialectmaterial/extensa
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: dialectmaterial/extensa
+          ref: ${{ inputs.extensa_ref }}
+          path: extensa
+          persist-credentials: false
+
+      - name: Configure and build Extensa
+        working-directory: extensa
+        run: |
+          python3 configure.py --models=qwen4_moe --cuda-arch=${{ inputs.cuda_arch }} --portable
+          ninja build/extensa
+
+      - name: Package tarball and metadata
+        run: |
+          mkdir -p stage/bin
+          cp extensa/build/extensa stage/bin/extensa
+          chmod +x stage/bin/extensa
+          cp extensa/LICENSE stage/LICENSE
+          TAR_NAME="extensa-linux-${{ inputs.version }}.tar.gz"
+          tar --sort=name --owner=0 --group=0 --numeric-owner -czf "$TAR_NAME" -C stage bin LICENSE
+          SHA256=$(sha256sum "$TAR_NAME" | awk '{print $1}')
+          BYTES=$(stat -c%s "$TAR_NAME")
+          BIN_SHA256=$(sha256sum stage/bin/extensa | awk '{print $1}')
+          cat <<EOF > extensa-linux.json
+          {
+            "url": "https://github.com/${{ github.repository }}/releases/download/extensa-${{ inputs.version }}/$TAR_NAME",
+            "sha256": "$SHA256",
+            "bytes": $BYTES,
+            "version": "${{ inputs.version }}",
+            "binarySha256": "$BIN_SHA256"
+          }
+          EOF
+
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        with:
+          name: extensa-linux
+          path: |
+            extensa-linux-${{ inputs.version }}.tar.gz
+            extensa-linux.json
+
+  build-win32:
+    name: Build Extensa (win32 x64)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Install Ninja
+        run: choco install ninja -y
+
+      - name: Setup MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install CUDA Toolkit 13.0
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '13.0.0'
+          sub-packages: '["cuda-compiler-13-0", "cuda-libraries-dev-13-0"]'
+
+      - name: Install static PCRE2 via vcpkg
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install pcre2:x64-windows-static
+
+      - name: Checkout dialectmaterial/extensa
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: dialectmaterial/extensa
+          ref: ${{ inputs.extensa_ref }}
+          path: extensa
+          persist-credentials: false
+
+      - name: Configure and build Extensa
+        working-directory: extensa
+        shell: pwsh
+        run: |
+          $pcre2 = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows-static"
+          python configure.py --models=qwen4_moe --cuda-arch=${{ inputs.cuda_arch }} --portable --pcre2-static --pcre2-dir "$pcre2"
+          ninja build/extensa.exe
+
+      - name: Package tarball and metadata
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path stage\bin | Out-Null
+          Copy-Item extensa\build\extensa.exe stage\bin\extensa.exe
+          Copy-Item extensa\LICENSE stage\LICENSE
+          $tarName = "extensa-win32-${{ inputs.version }}.tar.gz"
+          $bsdtar = Join-Path $env:SystemRoot "System32\tar.exe"
+          & $bsdtar -czf $tarName -C stage bin LICENSE
+          $sha256 = (Get-FileHash $tarName -Algorithm SHA256).Hash.ToLower()
+          $bytes = (Get-Item $tarName).Length
+          $binSha256 = (Get-FileHash stage\bin\extensa.exe -Algorithm SHA256).Hash.ToLower()
+          @{
+            url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/extensa-${{ inputs.version }}/$tarName"
+            sha256 = $sha256
+            bytes = $bytes
+            version = "${{ inputs.version }}"
+            binarySha256 = $binSha256
+          } | ConvertTo-Json | Set-Content -Encoding UTF8 extensa-win32.json
+
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        with:
+          name: extensa-win32
+          path: |
+            extensa-win32-${{ inputs.version }}.tar.gz
+            extensa-win32.json
+
+  publish:
+    name: Publish GitHub Release & update performance-packs.json
+    needs: [build-linux, build-win32]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+
+      - name: Create GitHub Release with Extensa packs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="extensa-${{ inputs.version }}"
+          gh release create "$TAG" \
+            "dist/extensa-win32/extensa-win32-${{ inputs.version }}.tar.gz" \
+            "dist/extensa-linux/extensa-linux-${{ inputs.version }}.tar.gz" \
+            --title "Extensa CUDA Pack ${{ inputs.version }}" \
+            --notes "Built from dialectmaterial/extensa@${{ inputs.extensa_ref }} (cuda-arch=${{ inputs.cuda_arch }}, portable AVX2)."
+
+      - name: Update resources/performance-packs.json
+        run: |
+          python3 - <<'PY'
+          import json
+          with open('resources/performance-packs.json', 'r', encoding='utf-8') as f:
+              manifest = json.load(f)
+          with open('dist/extensa-win32/extensa-win32.json', 'r', encoding='utf-8-sig') as f:
+              win32 = json.load(f)
+          with open('dist/extensa-linux/extensa-linux.json', 'r', encoding='utf-8-sig') as f:
+              linux = json.load(f)
+          manifest['extensa'] = {'win32': win32, 'linux': linux}
+          with open('resources/performance-packs.json', 'w', encoding='utf-8') as f:
+              json.dump(manifest, f, indent=2)
+              f.write('\n')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add resources/performance-packs.json
+          git commit -m "chore(packs): publish Extensa CUDA pack ${{ inputs.version }}"
+          git push origin HEAD:main

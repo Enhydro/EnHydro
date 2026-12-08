@@ -245,6 +245,7 @@ export function Settings({
               delay={0.135}
             >
               <PerformancePackPanel showUnavailable />
+              <PerformancePackPanel pack="extensa" />
               <EngineUpdatesSection />
             </SettingsCard>
 

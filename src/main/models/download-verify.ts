@@ -25,7 +25,47 @@ export function downloadIntegrityError(
   if (/\.gguf$/i.test(name) && !isValidGgufFile(partPath, fs)) {
     return `${name}: downloaded file is not a valid GGUF (corrupt or truncated)`
   }
+  if (/\.safetensors$/i.test(name) && !isValidSafetensorsFile(partPath)) {
+    return `${name}: downloaded file is not a valid safetensors shard (corrupt or truncated)`
+  }
   return null
+}
+
+const MAX_SAFETENSORS_HEADER_BYTES = 100 * 1024 * 1024
+
+/** Verify the 8-byte little-endian header length and JSON header of a .safetensors file. */
+export function isValidSafetensorsFile(filePath: string): boolean {
+  try {
+    const stat = fs.statSync(filePath)
+    if (stat.size < 10) return false
+    const fd = fs.openSync(filePath, 'r')
+    try {
+      const lenBuf = Buffer.alloc(8)
+      if (fs.readSync(fd, lenBuf, 0, 8, 0) !== 8) return false
+      const headerLenBig = lenBuf.readBigUInt64LE(0)
+      if (headerLenBig < 2n || headerLenBig > BigInt(MAX_SAFETENSORS_HEADER_BYTES)) return false
+      const headerLen = Number(headerLenBig)
+      if (8 + headerLen > stat.size) return false
+      const headerBuf = Buffer.alloc(headerLen)
+      if (fs.readSync(fd, headerBuf, 0, headerLen, 8) !== headerLen) return false
+      const parsed: unknown = JSON.parse(headerBuf.toString('utf8'))
+      return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return false
+  }
+}
+
+/** Verify a downloaded JSON file parses cleanly. */
+export function isValidJsonFile(filePath: string): boolean {
+  try {
+    JSON.parse(fs.readFileSync(filePath, 'utf8'))
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Stream a file through SHA-256 and return the lowercase hex digest. */

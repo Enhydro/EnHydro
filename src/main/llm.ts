@@ -103,6 +103,13 @@ import { engineCandidates, nativeLadder } from './backend-facts'
 import { modelStartupQuietLimit, startupStalled } from './llm/startup-timeout'
 import { waitForEngineResumeHealth } from './engine-resume-health'
 import { getBackendPreference } from './backend-preferences'
+import { dataDir } from './runtime-env'
+import {
+  buildExtensaLaunchArgs,
+  classifyExtensaError,
+  resolveVerifiedExtensaExecutable,
+  writeExtensaApiKeyFile
+} from './llm/extensa-runtime'
 import { streamCompletion, type StreamResult } from './llm/stream'
 import type { AssembledToolCall } from './llm/sse-stream'
 import {
@@ -464,6 +471,7 @@ export class LLMService {
   private recoveryPromise: Promise<void> | null = null
   private recoveryModel: { path: string; mmproj: string } | null = null
   private currentBackend: NativeBackend | undefined
+  private extensaApiKey: string | undefined
   // Launch-setting restarts are serialized and last-wins. A slider drag or a fast
   // sequence of settings writes used to call stop()+init() once per change, so several
   // spawns raced and an EARLIER one could win and leave the engine running arguments the
@@ -1816,6 +1824,13 @@ export class LLMService {
       this.mmProjPath = ''
     }
 
+    // Extensa safetensors-dir models (verified directory containing `.extensa-verified.json`)
+    if (fs.existsSync(path.join(this.modelPath, '.extensa-verified.json'))) {
+      await this.launchExtensaServer(generation)
+      return
+    }
+    this.extensaApiKey = undefined
+
     // Bonsai 2 and 2.5's packed ternary weights require PrismML's llama.cpp fork. Never
     // fall through to the stock server: it may accept a Q2_0 pack but produce
     // incorrect output without the fork's Hadamard activation runtime.
@@ -1914,6 +1929,58 @@ export class LLMService {
       'All model engines failed to load the model.'
     this.invalidateHealth()
     throw new Error(this.lastErrorMsg)
+  }
+
+  private async launchExtensaServer(generation: number): Promise<void> {
+    const extensaExe = await resolveVerifiedExtensaExecutable()
+    if (!extensaExe) {
+      throw new Error('Extensa CUDA runtime pack is not installed or failed verification.')
+    }
+    const keyFile = path.join(dataDir(), 'extensa-api.key')
+    this.extensaApiKey = writeExtensaApiKeyFile(keyFile)
+    const siblingDrafter = path.join(path.dirname(this.modelPath), 'qwen4-35b-a3b-dflash2')
+    const drafterDir = fs.existsSync(path.join(siblingDrafter, '.extensa-verified.json'))
+      ? siblingDrafter
+      : undefined
+
+    if (this.server) {
+      try {
+        this.server.kill('SIGKILL')
+      } catch {
+        /* ignore */
+      }
+      this.server = null
+    }
+    await this.prepareModelPort()
+    if (generation !== this.launchGeneration) return
+
+    this.currentBackend = 'cuda'
+    const baseOpts = {
+      modelDir: this.modelPath,
+      ...(drafterDir ? { drafterDir } : {}),
+      port: this.port,
+      ctx: this.ctxSize,
+      idleSleepSec: 300,
+      apiKeyFile: keyFile,
+      modelName: path.basename(this.modelPath)
+    }
+    let started = await this.launchServer(extensaExe, buildExtensaLaunchArgs(baseOpts))
+    if (!started && generation === this.launchGeneration) {
+      const classified = classifyExtensaError(this.stderrTail.join('\n'))
+      if (classified.suggestBufferedPle) {
+        await this.prepareModelPort()
+        started = await this.launchServer(
+          extensaExe,
+          buildExtensaLaunchArgs({ ...baseOpts, bufferedPle: true })
+        )
+      }
+    }
+    if (!started) {
+      const classified = classifyExtensaError(this.stderrTail.join('\n'))
+      this.lastErrorMsg = classified.message
+      this.invalidateHealth()
+      throw new Error(classified.message)
+    }
   }
 
   /** Try all accelerated engines before CPU at the selected context. */
@@ -2354,7 +2421,14 @@ export class LLMService {
     timeoutMs: number | undefined,
     signal?: AbortSignal
   ): Promise<string> {
-    return postCompletionOnce(this.port, body, timeoutMs, withJobSignal(signal))
+    return postCompletionOnce(
+      this.port,
+      body,
+      timeoutMs,
+      withJobSignal(signal),
+      '/v1/chat/completions',
+      this.extensaApiKey
+    )
   }
 
   /** Score one typed decision with the resident Decision model. The raw completion
@@ -2867,7 +2941,8 @@ export class LLMService {
           log.useRuntime(this.runtimeBackend())
           const result = await streamCompletion(this.port, body, onDelta, {
             signal: opts.signal,
-            timeoutMs
+            timeoutMs,
+            apiKey: this.extensaApiKey
           })
           return {
             ...withContextMetrics(result, messages, {
@@ -2988,6 +3063,7 @@ export class LLMService {
           const result = await streamCompletion(this.port, body, onDelta, {
             signal: opts.signal,
             timeoutMs,
+            apiKey: this.extensaApiKey,
             onToolCallStart: opts.onToolCallStart,
             onToolCallReady: opts.onToolCallReady
           })

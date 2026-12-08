@@ -48,7 +48,7 @@ const SETTINGS_SECTION_TITLES: Record<string, string> = {
   'computer-use': 'Computer use',
   remote: 'Remote model server',
   'ai-activity': 'AI activity',
-  'god-twin': 'God Mode',
+  'god-twin': 'Assistant Mode',
   sync: FEATURE_NAMES.sync,
   identity: 'You',
   secretary: 'What EnHydro has learned',

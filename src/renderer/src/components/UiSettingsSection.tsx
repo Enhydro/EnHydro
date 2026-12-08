@@ -18,14 +18,20 @@ import { setBeeTheme, useBeeTheme } from '../lib/labels'
 
 const MOD = isMac() ? '⌘' : 'Ctrl'
 
+type ZoomApi = Partial<typeof window.api.zoom>
+
+function getZoomApi(): ZoomApi | undefined {
+  return (window.api as { zoom?: ZoomApi } | undefined)?.zoom
+}
+
 /** The saved zoom level, kept current when the keys, the wheel or the menu change it. */
 function useZoomLevel(): number {
   const [level, setLevel] = useState(0)
   useEffect(() => {
-    const zoomApi = window.api?.zoom
-    if (!zoomApi?.get || !zoomApi?.onChange) return
-    void zoomApi.get().then(setLevel)
-    return zoomApi.onChange(setLevel)
+    const api = getZoomApi()
+    if (!api?.get || !api.onChange) return
+    void api.get().then(setLevel)
+    return api.onChange(setLevel)
   }, [])
   return level
 }
@@ -41,7 +47,7 @@ function SizeControl(): React.JSX.Element {
           size="icon-sm"
           aria-label="Smaller"
           disabled={level <= ZOOM_MIN_LEVEL}
-          onClick={() => void window.api?.zoom?.step?.(-1)}
+          onClick={() => void getZoomApi()?.step?.(-1)}
         >
           <Minus aria-hidden />
         </Button>
@@ -51,7 +57,7 @@ function SizeControl(): React.JSX.Element {
           type="button"
           aria-label={`Size ${zoomPercent(level)}%. Reset to 100%`}
           className="w-14 rounded-md py-1 text-center font-mono text-xs tabular-nums text-neutral-300 hover:bg-neutral-800"
-          onClick={() => void window.api?.zoom?.step?.(0)}
+          onClick={() => void getZoomApi()?.step?.(0)}
         >
           {zoomPercent(level)}%
         </button>
@@ -62,7 +68,7 @@ function SizeControl(): React.JSX.Element {
           size="icon-sm"
           aria-label="Larger"
           disabled={level >= ZOOM_MAX_LEVEL}
-          onClick={() => void window.api?.zoom?.step?.(1)}
+          onClick={() => void getZoomApi()?.step?.(1)}
         >
           <Plus aria-hidden />
         </Button>

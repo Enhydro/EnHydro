@@ -38,6 +38,24 @@ describe('privacy-guard', () => {
     expect(res.redacted).toBe(clean)
   })
 
+  it('redacts secret assignments inside nonsecret values and short quoted secrets without over-counting', () => {
+    const sample = [
+      'note: password=abcd',
+      'secret="xy", password="real_secret_value"',
+      'username="alice_dev", label=plain_text'
+    ].join('\n')
+
+    const res = redactText(sample)
+    expect(res.redacted).not.toContain('abcd')
+    expect(res.redacted).not.toContain('"xy"')
+    expect(res.redacted).not.toContain('real_secret_value')
+    expect(res.redacted).toContain('note: password=[REDACTED]')
+    expect(res.redacted).toContain('secret="[REDACTED]", password="[REDACTED]"')
+    expect(res.redacted).toContain('username="alice_dev", label=plain_text')
+    expect(res.findings).toEqual([{ kind: 'Secret assignment', count: 3 }])
+    expect(res.totalRedactions).toBe(3)
+  })
+
   it('blacks out bounding boxes on an image via sharp', async () => {
     const whitePng = await sharp({
       create: {

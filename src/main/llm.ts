@@ -1843,20 +1843,25 @@ export class LLMService {
       console.warn('[LLMService] Clearing incompatible text LoRAs and retrying engine launch.')
       const prevLoras = this.textLoras
       const beforeRetry = this.getSettings()
-      this.textLoras = []
+      const clearedLoras: TextLoraConfig[] = []
+      this.textLoras = clearedLoras
       if (await this.launchWithFallback(serverPaths, generation)) {
-        try {
-          this.persist()
-        } catch (error) {
-          console.error('[LLMService] could not save cleared text LoRAs:', error)
+        if (this.textLoras === clearedLoras) {
+          try {
+            this.persist()
+          } catch (error) {
+            console.error('[LLMService] could not save cleared text LoRAs:', error)
+          }
+          emitChangedLlmSettings(
+            beforeRetry as Record<string, unknown>,
+            this.getSettings() as Record<string, unknown>
+          )
         }
-        emitChangedLlmSettings(
-          beforeRetry as Record<string, unknown>,
-          this.getSettings() as Record<string, unknown>
-        )
         return
       }
-      this.textLoras = prevLoras
+      if (this.textLoras === clearedLoras) {
+        this.textLoras = prevLoras
+      }
       if (generation !== this.launchGeneration) return
     }
     this.lastErrorMsg =

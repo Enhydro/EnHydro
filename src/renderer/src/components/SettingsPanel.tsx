@@ -1481,9 +1481,15 @@ export function SettingsPanel({
                   <div className="space-y-2">
                     {textLorasList.map((lora) => {
                       const matchesLora = (entryPath: string): boolean => {
-                        if (entryPath === lora.filename || entryPath === lora.path) return true
-                        if (entryPath.includes('/') || entryPath.includes('\\')) return false
-                        return entryPath === lora.filename
+                        const raw = entryPath.trim()
+                        if (!raw) return false
+                        if (raw === lora.filename || raw === lora.path) return true
+                        const isAbsolute =
+                          raw.startsWith('/') || raw.startsWith('\\') || /^[a-zA-Z]:[\\/]/.test(raw)
+                        if (isAbsolute) return false
+                        const parts = raw.split(/[\\/]/)
+                        if (parts.includes('..')) return false
+                        return parts[parts.length - 1] === lora.filename
                       }
                       const activeList = s.textLoras ?? []
                       const activeEntry = activeList.find((a) => matchesLora(a.path))

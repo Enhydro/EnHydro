@@ -30,6 +30,38 @@ interface RedactRule {
   replace: string | ((match: string, ...groups: string[]) => string)
 }
 
+const SECRET_KEY_RE =
+  /(?:password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)/i
+
+function redactSecretAssignments(input: string): { output: string; count: number } {
+  const keyPattern = /(["']?)\b([a-zA-Z0-9_.-]+)\b\1(\s*[:=]\s*)/g
+  let out = ''
+  let lastPos = 0
+  let count = 0
+  let m: RegExpExecArray | null
+
+  while ((m = keyPattern.exec(input)) !== null) {
+    const [, keyQuote = '', key = '', sep = ''] = m
+    if (!key || !SECRET_KEY_RE.test(key)) {
+      // Advance only past `key:=`, never consuming nonsecret values that may embed a secret.
+      continue
+    }
+    const valStart = keyPattern.lastIndex
+    const rest = input.slice(valStart)
+    const valMatch = /^(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s'"\r\n]{4,}))/.exec(rest)
+    if (!valMatch) continue
+
+    const q = valMatch[1] !== undefined ? '"' : valMatch[2] !== undefined ? "'" : ''
+    out += input.slice(lastPos, m.index) + `${keyQuote}${key}${keyQuote}${sep}${q}[REDACTED]${q}`
+    lastPos = valStart + valMatch[0].length
+    keyPattern.lastIndex = lastPos
+    count += 1
+  }
+
+  if (count === 0) return { output: input, count: 0 }
+  return { output: out + input.slice(lastPos), count }
+}
+
 const REDACT_RULES: RedactRule[] = [
   {
     kind: 'Private key',
@@ -56,18 +88,6 @@ const REDACT_RULES: RedactRule[] = [
     kind: 'Connection secret',
     pattern: /([a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)([^@\s/]+)(@)/gi,
     replace: '$1[REDACTED]$3'
-  },
-  {
-    kind: 'Secret assignment',
-    pattern:
-      /(["']?)\b([a-zA-Z0-9_.-]+)\b\1\s*([:=])\s*(?:(['"])([^\r\n]{4,}?)\4|([^\s'"\r\n]{4,}))/g,
-    replace: (match, keyQuote, key, sep, valQuote: string | undefined) => {
-      if (!/(?:password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)/i.test(key)) {
-        return match
-      }
-      const q = valQuote ?? ''
-      return `${keyQuote}${key}${keyQuote}${sep}${q}[REDACTED]${q}`
-    }
   },
   {
     kind: 'Email',
@@ -98,14 +118,25 @@ export function redactText(input: string): RedactTextResult {
   for (const rule of REDACT_RULES) {
     let matches = 0
     redacted = redacted.replace(rule.pattern, (...args) => {
-      matches += 1
-      if (typeof rule.replace === 'function') {
-        return rule.replace(...(args as [string, ...string[]]))
+      const original = args[0] as string
+      const replacement =
+        typeof rule.replace === 'function'
+          ? rule.replace(...(args as [string, ...string[]]))
+          : rule.replace.replace(/\$(\d+)/g, (_g, idx) => String(args[Number(idx)] ?? ''))
+      if (replacement !== original) {
+        matches += 1
       }
-      return rule.replace.replace(/\$(\d+)/g, (_g, idx) => String(args[Number(idx)] ?? ''))
+      return replacement
     })
     if (matches > 0) {
       counts.set(rule.kind, (counts.get(rule.kind) ?? 0) + matches)
+    }
+    if (rule.kind === 'Connection secret') {
+      const secretRes = redactSecretAssignments(redacted)
+      redacted = secretRes.output
+      if (secretRes.count > 0) {
+        counts.set('Secret assignment', (counts.get('Secret assignment') ?? 0) + secretRes.count)
+      }
     }
   }
 

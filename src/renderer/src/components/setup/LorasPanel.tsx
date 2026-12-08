@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconDownload,
   IconFolderOpen,
@@ -84,6 +84,8 @@ export function LorasPanel(): React.JSX.Element {
   const [hfResults, setHfResults] = useState<HfLoraEntry[]>([])
   const [hfLoading, setHfLoading] = useState(false)
   const [hfError, setHfError] = useState<string | null>(null)
+  const browseSeqRef = useRef(0)
+  const saveSeqRef = useRef(0)
 
   const [textLorasList, setTextLorasList] = useState<TextLoraItem[]>([])
   const [activeTextLoras, setActiveTextLoras] = useState<ActiveTextLora[]>([])
@@ -117,12 +119,28 @@ export function LorasPanel(): React.JSX.Element {
       const loras = (llmSettings as { textLoras?: ActiveTextLora[] }).textLoras
       if (Array.isArray(loras)) setActiveTextLoras(loras)
     }
-    if (Array.isArray(imgList)) setImageLorasList(imgList)
+    if (Array.isArray(imgList)) {
+      const normalized = imgList
+        .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+        .map((item) => {
+          const rawFile = String(item.file ?? item.filename ?? '')
+          const filename = rawFile.split(/[\\/]/).pop() || String(item.name ?? 'lora')
+          const name = String(item.label ?? item.name ?? filename)
+          return {
+            id: rawFile || filename,
+            name,
+            filename,
+            sizeBytes: Number(item.sizeBytes ?? 0)
+          }
+        })
+      setImageLorasList(normalized)
+    }
   }, [])
 
   const browseHuggingFace = useCallback(async (targetKind: LoraKind, q: string): Promise<void> => {
     const api = window.api as Partial<typeof window.api>
     if (!api.browseHfLoras) return
+    const reqSeq = ++browseSeqRef.current
     setHfLoading(true)
     setHfError(null)
     try {
@@ -131,12 +149,16 @@ export function LorasPanel(): React.JSX.Element {
         items?: HfLoraEntry[]
         error?: string
       } | null
+      if (reqSeq !== browseSeqRef.current) return
       setHfResults(res?.items ?? [])
       if (res && !res.ok && res.error) setHfError(res.error)
     } catch (err) {
+      if (reqSeq !== browseSeqRef.current) return
       setHfError(err instanceof Error ? err.message : 'Failed to browse Hugging Face.')
     } finally {
-      setHfLoading(false)
+      if (reqSeq === browseSeqRef.current) {
+        setHfLoading(false)
+      }
     }
   }, [])
 
@@ -166,16 +188,31 @@ export function LorasPanel(): React.JSX.Element {
   }, [refreshInstalled])
 
   useEffect(() => {
+    browseSeqRef.current += 1
     const timer = window.setTimeout(() => {
       void browseHuggingFace(kind, query)
     }, 220)
-    return () => window.clearTimeout(timer)
+    return () => {
+      browseSeqRef.current += 1
+      window.clearTimeout(timer)
+    }
   }, [kind, query, browseHuggingFace])
 
   const updateActiveTextLoras = async (next: ActiveTextLora[]): Promise<void> => {
+    const saveSeq = ++saveSeqRef.current
     setActiveTextLoras(next)
     const api = window.api as Partial<typeof window.api>
-    await api.setLlmSettings?.({ textLoras: next })
+    try {
+      await api.setLlmSettings?.({ textLoras: next })
+    } catch (err) {
+      if (saveSeq !== saveSeqRef.current) return
+      setTextProgress({
+        filename: 'textLoras',
+        progress: 0,
+        error: err instanceof Error ? err.message : 'Failed to save active LoRAs.'
+      })
+      await refreshInstalled()
+    }
   }
 
   const downloadText = async (target: string): Promise<void> => {
@@ -487,12 +524,6 @@ export function LorasPanel(): React.JSX.Element {
                           onClick={async () => {
                             const api = window.api as Partial<typeof window.api>
                             await api.deleteTextLora?.(lora.filename)
-                            const next = activeTextLoras.filter(
-                              (a) => !matchesTextLora(a.path, lora)
-                            )
-                            if (next.length !== activeTextLoras.length) {
-                              await updateActiveTextLoras(next)
-                            }
                             await refreshInstalled()
                           }}
                         >

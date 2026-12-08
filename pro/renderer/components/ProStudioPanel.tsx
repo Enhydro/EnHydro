@@ -274,6 +274,9 @@ export function ProStudioPanel({
               <span className="text-xs text-neutral-400">
                 Document Editor · {canvasHistory.length} saved versions
               </span>
+              <span className="text-[11px] text-neutral-500">
+                · Workspace tools live in Coding Mode → Bind folder
+              </span>
               <div className="flex rounded-lg border border-neutral-800 bg-neutral-950 p-0.5 text-[11px]">
                 {(
                   [
@@ -385,7 +388,8 @@ export function ProStudioPanel({
               </div>
               {workspaceFiles.length === 0 ? (
                 <p className="text-neutral-500">
-                  No `.md` or `.txt` files found in bound workspace.
+                  No `.md` or `.txt` files found. Open Work → Coding Mode → Bind folder to select a
+                  workspace first.
                 </p>
               ) : (
                 <div className="flex max-h-28 flex-wrap gap-1.5 overflow-auto">

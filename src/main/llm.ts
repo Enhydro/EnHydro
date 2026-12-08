@@ -2578,7 +2578,7 @@ export class LLMService {
         await this.beginGeneration()
         try {
           this.assertImageInputSupported(images)
-          return await this.completeMessages(messages, timeoutMs, maxTokens, opts)
+          return (await this.completeMessagesWithMeta(messages, timeoutMs, maxTokens, opts)).text
         } finally {
           this.finishGeneration()
         }
@@ -2586,8 +2586,8 @@ export class LLMService {
     )
   }
 
-  /** Send an exact OpenAI-style message history for model-family policy adapters. */
-  async chatMessages(
+  /** Send an exact OpenAI-style message history and also report whether output hit maxTokens. */
+  async chatMessagesWithMeta(
     messages: ChatMessage[],
     timeoutMs?: number,
     maxTokens?: number,
@@ -2606,7 +2606,7 @@ export class LLMService {
       keepThought?: boolean
       signal?: AbortSignal
     } = {}
-  ): Promise<string> {
+  ): Promise<{ text: string; truncated: boolean }> {
     const remote = this.activeRemoteTextModel()
     return recordAIRequest(
       {
@@ -2635,7 +2635,8 @@ export class LLMService {
               responseFormat: opts.responseFormat
             }
           )
-          return thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
+          const text = thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
+          return { text, truncated: false }
         }
         await this.beginGeneration()
         try {
@@ -2645,7 +2646,8 @@ export class LLMService {
               message.content.some((part) => part.type === 'image_url')
           )
           this.assertImageInputSupported(hasImages ? ['message-image'] : [])
-          return await this.completeMessages(messages, timeoutMs, maxTokens, opts)
+          const res = await this.completeMessagesWithMeta(messages, timeoutMs, maxTokens, opts)
+          return { text: res.text, truncated: res.finishReason === 'length' }
         } finally {
           this.finishGeneration()
         }
@@ -2653,7 +2655,32 @@ export class LLMService {
     )
   }
 
-  private async completeMessages(
+  /** Send an exact OpenAI-style message history for model-family policy adapters. */
+  async chatMessages(
+    messages: ChatMessage[],
+    timeoutMs?: number,
+    maxTokens?: number,
+    opts: {
+      responseFormat?: unknown
+      temperature?: number
+      topP?: number
+      topK?: number
+      minP?: number
+      presencePenalty?: number
+      repeatPenalty?: number
+      enableThinking?: boolean
+      disableThinking?: boolean
+      separateReasoning?: boolean
+      /** Return a thought the server split out, as <think>…</think>, even with thinking off. */
+      keepThought?: boolean
+      signal?: AbortSignal
+    } = {}
+  ): Promise<string> {
+    const res = await this.chatMessagesWithMeta(messages, timeoutMs, maxTokens, opts)
+    return res.text
+  }
+
+  private async completeMessagesWithMeta(
     messages: ChatMessage[],
     timeoutMs: number | undefined,
     maxTokens: number | undefined,
@@ -2672,7 +2699,7 @@ export class LLMService {
       signal?: AbortSignal
       shared?: boolean
     }
-  ): Promise<string> {
+  ): Promise<{ text: string; finishReason: string | null }> {
     await this.ensureReady()
     const exclusive = <T>(fn: () => Promise<T>): Promise<T> =>
       opts.shared ? fn() : runExclusiveAbortable(this.chatMutex, fn, withJobSignal(opts.signal))
@@ -2727,7 +2754,10 @@ export class LLMService {
         currentAIRequest()?.update({ response: JSON.parse(raw) })
         const data = JSON.parse(raw) as {
           usage?: { total_tokens?: number }
-          choices?: { message?: { content?: string; reasoning_content?: string } }[]
+          choices?: {
+            finish_reason?: string | null
+            message?: { content?: string; reasoning_content?: string }
+          }[]
         }
         console.log('[LLMService] LLM request completed')
         // Best-effort fleet audit: record the local model call if enrolled in a
@@ -2740,13 +2770,15 @@ export class LLMService {
         } catch {
           /* audit is never load-bearing */
         }
-        const message = data.choices?.[0]?.message
+        const choice = data.choices?.[0]
+        const message = choice?.message
+        const finishReason = choice?.finish_reason ?? null
         const content = message?.content ?? ''
         const reasoning = message?.reasoning_content?.trim() ?? ''
         if ((opts.enableThinking || opts.keepThought) && reasoning && !/<think\b[^>]*>/i.test(content)) {
-          return `<think>${reasoning}</think>\n${content}`
+          return { text: `<think>${reasoning}</think>\n${content}`, finishReason }
         }
-        return content
+        return { text: content, finishReason }
       } catch (e: unknown) {
         console.error('[LLMService] Chat error:', e instanceof Error ? e.message : e)
         throw e

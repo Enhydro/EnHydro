@@ -175,11 +175,26 @@ export function registerCodingService(api: ProMainApi): void {
   const editPlans = new Map<string, StoredEditPlan>()
   const getWorkspace = (): string => getProKv<string>(api, WORKSPACE_KEY, '')
 
+  const parseGitStatusEntries = (stdout: string): Array<{ status: string; path: string }> =>
+    stdout
+      .trimEnd()
+      .split(/\r?\n/)
+      .filter((line) => line.length >= 4)
+      .map((line) => {
+        const status = line.slice(0, 2)
+        const rawPath = line.slice(3).trim()
+        const arrowIdx = rawPath.lastIndexOf(' -> ')
+        const destPath = arrowIdx >= 0 ? rawPath.slice(arrowIdx + 4).trim() : rawPath
+        return { status, path: destPath }
+      })
+
   api.registerIpcHandler('pro:coding:workspace:get', () => ({ root: getWorkspace() }))
 
   api.registerIpcHandler('pro:coding:workspace:set', (_e, dir: unknown) => {
-    const clean = String(dir ?? '').trim()
-    if (!clean || !fs.existsSync(clean)) return { ok: false, error: 'Folder does not exist.' }
+    const clean = typeof dir === 'string' ? path.resolve(dir.trim()) : ''
+    if (!clean || !fs.existsSync(clean) || !fs.statSync(clean).isDirectory()) {
+      return { ok: false, root: getWorkspace(), error: 'Folder does not exist.' }
+    }
     setProKv(api, WORKSPACE_KEY, clean)
     return { ok: true, root: clean }
   })
@@ -291,17 +306,19 @@ export function registerCodingService(api: ProMainApi): void {
         execFileAsync('git', ['status', '--short'], { cwd: root, timeout: 6000 }),
         execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 6000 })
       ])
-      const changedFiles = statusRes.stdout.trim().split(/\r?\n/).filter(Boolean)
+      const changedFiles = statusRes.stdout.trimEnd().split(/\r?\n/).filter(Boolean)
+      const changedFileEntries = parseGitStatusEntries(statusRes.stdout)
       const draftCommit =
         changedFiles.length === 0
           ? 'No uncommitted changes.'
-          : `chore: update ${changedFiles.length} file${changedFiles.length === 1 ? '' : 's'} (${changedFiles
+          : `chore: update ${changedFiles.length} file${changedFiles.length === 1 ? '' : 's'} (${changedFileEntries
               .slice(0, 3)
-              .map((l) => l.slice(3))
+              .map((entry) => entry.path)
               .join(', ')})`
       return {
         ok: true,
         changedFiles,
+        changedFileEntries,
         diffStat: diffRes.stdout.trim(),
         draftCommit
       }
@@ -353,9 +370,19 @@ export function registerCodingService(api: ProMainApi): void {
   // Multi-file atomic edit plan: preview / apply-all / revert-all
   api.registerIpcHandler(
     'pro:coding:plan-edits',
-    (_e, edits?: Array<{ relPath: string; proposed: string } | null> | null) => {
+    (
+      _e,
+      edits?: Array<{ relPath: string; proposed: string } | null> | null,
+      options?: { workspace?: string; expectedVersion?: string } | null
+    ) => {
       const root = getWorkspace()
       if (!root) return { ok: false, error: 'Bind a workspace folder first.' }
+      if (options?.workspace && path.resolve(options.workspace) !== path.resolve(root)) {
+        return {
+          ok: false,
+          error: 'Workspace changed since this edit was generated. Re-run in the active workspace.'
+        }
+      }
       const ops: EditOperation[] = []
       const seen = new Set<string>()
       for (const ed of edits ?? []) {
@@ -373,6 +400,16 @@ export function registerCodingService(api: ProMainApi): void {
         seen.add(key)
         const existed = fs.existsSync(full)
         const original = existed ? fs.readFileSync(full, 'utf8') : ''
+        if (options?.expectedVersion && (edits?.length ?? 0) === 1) {
+          const actualVersion = crypto.createHash('sha256').update(original, 'utf8').digest('hex')
+          if (actualVersion !== options.expectedVersion) {
+            return {
+              ok: false,
+              error:
+                'Source file changed on disk since AI read it. Regenerate the edit before staging.'
+            }
+          }
+        }
         ops.push({
           relPath: ed.relPath,
           original,
@@ -552,7 +589,8 @@ export function registerCodingService(api: ProMainApi): void {
         execFileAsync('git', ['diff'], { cwd: root, timeout: 6000, maxBuffer: 1024 * 1024 }),
         execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 6000 })
       ])
-      const changedFiles = statusRes.stdout.trim().split(/\r?\n/).filter(Boolean)
+      const changedFiles = statusRes.stdout.trimEnd().split(/\r?\n/).filter(Boolean)
+      const changedFileEntries = parseGitStatusEntries(statusRes.stdout)
       const commits = logRes.stdout.trim().split(/\r?\n/).filter(Boolean)
       const rawDiff = diffRes.stdout
       const diffTruncated = rawDiff.length > 48_000
@@ -561,6 +599,7 @@ export function registerCodingService(api: ProMainApi): void {
         branch: branchRes.stdout.trim(),
         commits,
         changedFiles,
+        changedFileEntries,
         diffStat: statRes.stdout.trim(),
         diff: diffTruncated ? rawDiff.slice(0, 48_000) : rawDiff,
         diffTruncated
@@ -828,6 +867,14 @@ export function registerCodingService(api: ProMainApi): void {
       const root = getWorkspace()
       const contextParts: string[] = []
 
+      const isReplacementMode = mode === 'edit-file' || mode === 'refactor'
+      let sourceVersion: string | undefined
+      if (isReplacementMode && (!root || !fs.existsSync(root) || !payload?.activeFile)) {
+        return {
+          ok: false,
+          error: 'Open a file in the bound workspace before running AI Edit or AI Refactor.'
+        }
+      }
       if (payload?.instruction?.trim()) {
         contextParts.push(`Instruction: ${payload.instruction.trim()}`)
       }
@@ -835,8 +882,21 @@ export function registerCodingService(api: ProMainApi): void {
         try {
           const full = safeWorkspaceFile(root, payload.activeFile)
           if (fs.existsSync(full)) {
-            const content = fs.readFileSync(full, 'utf8').slice(0, 14_000)
-            contextParts.push(`File (${payload.activeFile}):\n\`\`\`\n${content}\n\`\`\``)
+            const raw = fs.readFileSync(full, 'utf8')
+            if (isReplacementMode) {
+              const MAX_WHOLE_FILE_CHARS = 24_000
+              if (raw.length > MAX_WHOLE_FILE_CHARS) {
+                return {
+                  ok: false,
+                  error: `File is too large for whole-file AI replacement (${raw.length.toLocaleString()} chars; max ${MAX_WHOLE_FILE_CHARS.toLocaleString()}).`
+                }
+              }
+              sourceVersion = crypto.createHash('sha256').update(raw, 'utf8').digest('hex')
+              contextParts.push(`File (${payload.activeFile}):\n\`\`\`\n${raw}\n\`\`\``)
+            } else {
+              const content = raw.slice(0, 14_000)
+              contextParts.push(`File (${payload.activeFile}):\n\`\`\`\n${content}\n\`\`\``)
+            }
           }
         } catch {
           // ignore
@@ -845,13 +905,27 @@ export function registerCodingService(api: ProMainApi): void {
       if (mode === 'commit-msg' || (mode === 'review' && !payload?.activeFile)) {
         if (root && fs.existsSync(root)) {
           try {
-            const { stdout } = await execFileAsync('git', ['diff'], {
-              cwd: root,
-              timeout: 6000,
-              maxBuffer: 512 * 1024
-            })
-            if (stdout.trim()) {
-              contextParts.push(`Git Diff:\n\`\`\`diff\n${stdout.slice(0, 12_000)}\n\`\`\``)
+            const [stagedRes, unstagedRes] = await Promise.all([
+              mode === 'commit-msg'
+                ? execFileAsync('git', ['diff', '--cached'], {
+                    cwd: root,
+                    timeout: 6000,
+                    maxBuffer: 512 * 1024
+                  }).catch(() => ({ stdout: '' }))
+                : Promise.resolve({ stdout: '' }),
+              execFileAsync('git', ['diff'], {
+                cwd: root,
+                timeout: 6000,
+                maxBuffer: 512 * 1024
+              }).catch(() => ({ stdout: '' }))
+            ])
+            const staged = stagedRes.stdout.trim()
+            const unstaged = unstagedRes.stdout.trim()
+            if (staged) {
+              contextParts.push(`Staged Git Diff:\n\`\`\`diff\n${staged.slice(0, 10_000)}\n\`\`\``)
+            }
+            if (unstaged) {
+              contextParts.push(`Unstaged Git Diff:\n\`\`\`diff\n${unstaged.slice(0, 8_000)}\n\`\`\``)
             }
           } catch {
             // ignore
@@ -870,21 +944,32 @@ export function registerCodingService(api: ProMainApi): void {
       }
 
       try {
-        const reply = await api.llm.chatMessages(
+        const res = await api.llm.chatMessagesWithMeta(
           [
             { role: 'system', content: AI_SYSTEM_PROMPTS[mode] },
             { role: 'user', content: contextParts.join('\n\n') }
           ],
           60_000,
           3_072,
-          { temperature: mode === 'edit-file' || mode === 'refactor' || mode === 'fix-error' ? 0.15 : 0.3 }
+          { temperature: isReplacementMode || mode === 'fix-error' ? 0.15 : 0.3 }
         )
-        const trimmed = reply.trim()
-        const stripped =
-          mode === 'edit-file' || mode === 'refactor'
-            ? trimmed.replace(/^```[a-zA-Z0-9_-]*\r?\n/, '').replace(/\r?\n```$/, '')
-            : trimmed
-        return { ok: true, mode, output: stripped }
+        if (isReplacementMode && res.truncated) {
+          return {
+            ok: false,
+            error:
+              'AI replacement stopped at the token limit and may be incomplete. Try a smaller file or narrower instruction.'
+          }
+        }
+        const trimmed = res.text.trim()
+        const stripped = isReplacementMode
+          ? trimmed.replace(/^```[a-zA-Z0-9_-]*\r?\n/, '').replace(/\r?\n```$/, '')
+          : trimmed
+        return {
+          ok: true,
+          mode,
+          output: stripped,
+          ...(sourceVersion ? { sourceVersion, workspace: root } : {})
+        }
       } catch (err) {
         return {
           ok: false,

@@ -67,6 +67,7 @@ interface GitDetails {
   branch?: string
   commits?: string[]
   changedFiles?: string[]
+  changedFileEntries?: Array<{ status: string; path: string }>
   diffStat?: string
   diff?: string
   diffTruncated?: boolean
@@ -118,6 +119,9 @@ export function CodingScreen(): React.JSX.Element {
   const [workspaceFiles, setWorkspaceFiles] = useState<string[]>([])
   const [fileFilter, setFileFilter] = useState('')
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null)
+  const [activeFileTruncated, setActiveFileTruncated] = useState(false)
+  const fileReqSeqRef = useRef(0)
+  const workspaceEpochRef = useRef(0)
 
   const [symbolQuery, setSymbolQuery] = useState('')
   const [symbolHits, setSymbolHits] = useState<SymbolHit[]>([])
@@ -149,7 +153,17 @@ export function CodingScreen(): React.JSX.Element {
   const [includeGitDiff, setIncludeGitDiff] = useState(true)
   const [includeErrors, setIncludeErrors] = useState(false)
 
+  const copyText = async (text: string, successNotice: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setNotice(successNotice)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to copy to clipboard.')
+    }
+  }
+
   const runAiAssist = async (mode: CodingAiMode): Promise<void> => {
+    const startEpoch = workspaceEpochRef.current
     setBusy(true)
     const targetFile = activeFilePath
     try {
@@ -158,7 +172,14 @@ export function CodingScreen(): React.JSX.Element {
         instruction: aiInstruction,
         activeFile: targetFile,
         errorLog
-      })) as { ok?: boolean; output?: string; error?: string } | null
+      })) as {
+        ok?: boolean
+        output?: string
+        sourceVersion?: string
+        workspace?: string
+        error?: string
+      } | null
+      if (startEpoch !== workspaceEpochRef.current) return
       if (!res?.ok || !res.output) {
         setNotice(res?.error ?? 'AI Coding Mode request failed.')
         return
@@ -166,12 +187,19 @@ export function CodingScreen(): React.JSX.Element {
       if ((mode === 'edit-file' || mode === 'refactor') && targetFile) {
         setPlanPath(targetFile)
         setPlanContent(res.output)
-        const planned = (await window.api.proInvoke?.('pro:coding:plan-edits', [
-          { relPath: targetFile, proposed: res.output }
-        ])) as { ok?: boolean; plan?: EditPlan; error?: string } | null
+        const planned = (await window.api.proInvoke?.(
+          'pro:coding:plan-edits',
+          [{ relPath: targetFile, proposed: res.output }],
+          {
+            workspace: res.workspace ?? workspace,
+            ...(res.sourceVersion ? { expectedVersion: res.sourceVersion } : {})
+          }
+        )) as { ok?: boolean; plan?: EditPlan; error?: string } | null
+        if (startEpoch !== workspaceEpochRef.current) return
         if (planned?.ok && planned.plan) {
           setActivePlan(planned.plan)
           setActiveFilePath(null)
+          setActiveFileTruncated(false)
           setIsCodeView(false)
           setHighlightLine(null)
           setOutputTitle(`AI ${mode === 'refactor' ? 'Refactor' : 'Edit'} Diff: ${targetFile}`)
@@ -180,14 +208,19 @@ export function CodingScreen(): React.JSX.Element {
           setNotice('AI patch staged in Edit Planner. Review diff and click Apply or Revert.')
           return
         }
+        setNotice(planned?.error ?? 'Unable to stage AI patch.')
+        return
       }
       setActiveFilePath(null)
+      setActiveFileTruncated(false)
       setIsCodeView(false)
       setHighlightLine(null)
       setOutputTitle(`AI: ${mode}`)
       setOutput(res.output)
     } finally {
-      setBusy(false)
+      if (startEpoch === workspaceEpochRef.current) {
+        setBusy(false)
+      }
     }
   }
 
@@ -210,6 +243,8 @@ export function CodingScreen(): React.JSX.Element {
   }, [highlightLine, output])
 
   const openWorkspaceFile = async (relPath: string, targetLine?: number): Promise<void> => {
+    const reqId = ++fileReqSeqRef.current
+    const startEpoch = workspaceEpochRef.current
     setBusy(true)
     try {
       const res = (await window.api.proInvoke?.('pro:coding:read-file', relPath)) as {
@@ -219,22 +254,27 @@ export function CodingScreen(): React.JSX.Element {
         truncated?: boolean
         error?: string
       } | null
+      if (reqId !== fileReqSeqRef.current || startEpoch !== workspaceEpochRef.current) return
       if (res?.ok) {
         const resolved = res.path ?? relPath
         setActiveFilePath(resolved)
+        setActiveFileTruncated(Boolean(res.truncated))
         setIsCodeView(true)
         setHighlightLine(targetLine ?? null)
         setOutputTitle(`File: ${resolved}${res.truncated ? ' (truncated)' : ''}`)
         setOutput(res.content ?? '')
       } else {
         setActiveFilePath(null)
+        setActiveFileTruncated(false)
         setIsCodeView(false)
         setHighlightLine(null)
         setOutputTitle(`File: ${relPath}`)
         setOutput(res?.error ?? 'Unable to open file.')
       }
     } finally {
-      setBusy(false)
+      if (reqId === fileReqSeqRef.current && startEpoch === workspaceEpochRef.current) {
+        setBusy(false)
+      }
     }
   }
 
@@ -325,8 +365,19 @@ export function CodingScreen(): React.JSX.Element {
                 title: 'Bind Coding Workspace'
               })
               if (typeof chosen === 'string' && chosen) {
-                await window.api.proInvoke?.('pro:coding:workspace:set', chosen)
-                setWorkspace(chosen)
+                const res = (await window.api.proInvoke?.('pro:coding:workspace:set', chosen)) as {
+                  ok?: boolean
+                  root?: string
+                  error?: string
+                } | null
+                if (!res?.ok || !res.root) {
+                  setNotice(res?.error ?? 'Failed to bind workspace folder.')
+                  return
+                }
+                workspaceEpochRef.current += 1
+                fileReqSeqRef.current += 1
+                setBusy(false)
+                setWorkspace(res.root)
                 setWorkspaceFiles([])
                 setSearchHits([])
                 setSymbolHits([])
@@ -338,11 +389,12 @@ export function CodingScreen(): React.JSX.Element {
                 setParsedErrors([])
                 setActivePlan(null)
                 setActiveFilePath(null)
+                setActiveFileTruncated(false)
                 setIsCodeView(false)
                 setHighlightLine(null)
                 setOutput('')
                 setOutputTitle('Output & Code Viewer')
-                setNotice(`Bound workspace: ${chosen}`)
+                setNotice(`Bound workspace: ${res.root}`)
               }
             }}
           >
@@ -787,22 +839,20 @@ export function CodingScreen(): React.JSX.Element {
                       Refresh
                     </Button>
                   </div>
-                  {gitDetails?.changedFiles && gitDetails.changedFiles.length > 0 ? (
+                  {gitDetails?.changedFileEntries && gitDetails.changedFileEntries.length > 0 ? (
                     <ul className="max-h-36 space-y-1 overflow-auto pr-1">
-                      {gitDetails.changedFiles.map((entry) => {
-                        const rel = entry.slice(3).trim()
-                        return (
-                          <li key={entry}>
-                            <button
-                              type="button"
-                              onClick={() => void openWorkspaceFile(rel)}
-                              className="w-full truncate rounded border border-neutral-800/80 bg-neutral-950/70 px-2 py-1 text-left font-mono text-[11px] text-neutral-300 hover:border-emerald-500/40 hover:text-emerald-300"
-                            >
-                              {entry}
-                            </button>
-                          </li>
-                        )
-                      })}
+                      {gitDetails.changedFileEntries.map((entry) => (
+                        <li key={`${entry.status}:${entry.path}`}>
+                          <button
+                            type="button"
+                            onClick={() => void openWorkspaceFile(entry.path)}
+                            className="w-full truncate rounded border border-neutral-800/80 bg-neutral-950/70 px-2 py-1 text-left font-mono text-[11px] text-neutral-300 hover:border-emerald-500/40 hover:text-emerald-300"
+                          >
+                            <span className="mr-2 text-emerald-400">{entry.status}</span>
+                            {entry.path}
+                          </button>
+                        </li>
+                      ))}
                     </ul>
                   ) : (
                     <p className="text-xs text-neutral-500">
@@ -1088,7 +1138,7 @@ export function CodingScreen(): React.JSX.Element {
                   </div>
                   <textarea
                     rows={3}
-                    placeholder="Describe the coding task (supports @path/to/file mentions)…"
+                    placeholder="Describe the coding task (supports @file:src/main.ts mentions)…"
                     value={promptTask}
                     onChange={(e) => setPromptTask(e.target.value)}
                     className="w-full rounded-lg border border-neutral-800 bg-neutral-950 p-2 text-xs text-neutral-200 focus:border-emerald-500/40 focus:outline-none"
@@ -1156,8 +1206,7 @@ export function CodingScreen(): React.JSX.Element {
                         setOutputTitle(`Assembled Prompt (~${tokens} tokens)`)
                         setOutput(text)
                         if (text) {
-                          void navigator.clipboard.writeText(text)
-                          setNotice(`Assembled & copied (~${tokens} tokens).`)
+                          await copyText(text, `Assembled & copied (~${tokens} tokens).`)
                         }
                       }}
                     >
@@ -1192,7 +1241,18 @@ export function CodingScreen(): React.JSX.Element {
                   <Button
                     size="sm"
                     variant="secondary"
+                    disabled={activeFileTruncated}
+                    title={
+                      activeFileTruncated
+                        ? 'Truncated preview cannot be seeded into Edit Planner.'
+                        : undefined
+                    }
                     onClick={() => {
+                      if (activeFileTruncated) {
+                        setNotice('Truncated preview cannot be seeded into Edit Planner.')
+                        return
+                      }
+                      setActivePlan(null)
                       setPlanPath(activeFilePath)
                       setPlanContent(output)
                       setToolTab('audit')
@@ -1209,8 +1269,7 @@ export function CodingScreen(): React.JSX.Element {
                   disabled={!output}
                   onClick={() => {
                     if (!output) return
-                    void navigator.clipboard.writeText(output)
-                    setNotice('Copied output.')
+                    void copyText(output, 'Copied output.')
                   }}
                 >
                   <Copy className="h-3.5 w-3.5" />

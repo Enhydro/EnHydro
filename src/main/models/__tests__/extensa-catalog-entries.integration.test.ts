@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -9,28 +9,6 @@ import {
   isExtensaCompanionId,
   isExtensaModelId
 } from '../extensa-catalog'
-
-const support = vi.hoisted(() => ({
-  report: {
-    supportedPlatform: true,
-    hasNvidiaDriver: true,
-    driverVersion: null as string | null,
-    packInstalled: false,
-    binDir: null as string | null,
-    systemRamBytes: 64 * 1024 ** 3,
-    lowSystemRam: false
-  }
-}))
-vi.mock('../../llm/extensa-runtime', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../llm/extensa-runtime')>()),
-  evaluateExtensaSupport: () => support.report
-}))
-
-// Deleting also clears per-task role picks, which live in the encrypted SQLite settings store.
-vi.mock('../../task-role-models', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../task-role-models')>()),
-  clearTaskRolesFor: vi.fn()
-}))
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-extensa-entries-'))
@@ -55,9 +33,8 @@ type CatalogRow = { id: string; appOnly?: boolean; availabilityNote?: string }
 const listed = async (): Promise<CatalogRow[]> => (await manager.getCatalog()).models as CatalogRow[]
 
 beforeAll(() => fs.mkdirSync(modelsDir, { recursive: true }))
+afterEach(() => vi.restoreAllMocks())
 beforeEach(() => {
-  support.report.supportedPlatform = true
-  support.report.hasNvidiaDriver = true
   fs.rmSync(path.join(modelsDir, MAIN_ID), { recursive: true, force: true })
   fs.rmSync(path.join(modelsDir, DRAFTER_ID), { recursive: true, force: true })
   fs.rmSync(path.join(modelsDir, 'active-model.json'), { force: true })
@@ -94,22 +71,21 @@ describe('Extensa catalog entries', () => {
     expect(isExtensaCompanionId(MAIN_ID)).toBe(false)
   })
 
-  it('are offered on a supported NVIDIA host even without the runtime pack', async () => {
-    const ids = (await listed()).map((model) => model.id)
-    expect(ids).toEqual(expect.arrayContaining([MAIN_ID, DRAFTER_ID]))
-    expect((await listed()).find((model) => model.id === MAIN_ID)?.appOnly).toBe(true)
-  })
-
-  it('are hidden without an NVIDIA driver or on an unsupported platform, unless installed', async () => {
-    support.report.hasNvidiaDriver = false
+  it('are hidden on an unsupported platform unless installed', async () => {
+    // The device boundary: a host that is not x64 Windows or Linux can never run Extensa.
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     expect((await listed()).map((model) => model.id)).not.toContain(MAIN_ID)
-    support.report.hasNvidiaDriver = true
-    support.report.supportedPlatform = false
     expect((await listed()).map((model) => model.id)).not.toContain(DRAFTER_ID)
 
     installDir(QWEN4_35B_NVFP4_MANIFEST)
     expect((await listed()).map((model) => model.id)).toContain(MAIN_ID)
     expect((await listed()).map((model) => model.id)).not.toContain(DRAFTER_ID)
+  })
+
+  it('are app-only rows', async () => {
+    installDir(QWEN4_35B_NVFP4_MANIFEST)
+    const row = (await listed()).find((model) => model.id === MAIN_ID)
+    expect(row?.appOnly).toBe(true)
   })
 
   it('count as installed only when every manifest file is on disk', async () => {

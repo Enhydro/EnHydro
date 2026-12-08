@@ -17,6 +17,12 @@ import {
   type SkillTrigger
 } from './skills-parse'
 import { STARTER_SKILLS } from './starter-skills'
+import { extractJsonObject } from './json-extract'
+
+export interface SkillChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
 
 // Re-export the pure types so existing importers of './skills' are unchanged.
 export type { Skill }
@@ -350,4 +356,105 @@ export function getSkill(name: string): Skill | null {
     if (s && s.name.toLowerCase() === target) return s
   }
   return null
+}
+
+export interface DistilledSkillDraft {
+  name: string
+  description: string
+  instructions: string
+}
+
+const SKILL_DRAFT_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    description: { type: 'string' },
+    instructions: { type: 'string' }
+  },
+  required: ['name', 'description', 'instructions'],
+  additionalProperties: false
+} as const
+
+function uniqueSkillName(baseName: string, existingNames: Set<string>): string {
+  const base = slugify(baseName).slice(0, 50) || 'custom-skill'
+  if (!existingNames.has(base)) return base
+  for (let i = 2; i <= 99; i++) {
+    const candidate = `${base}-${i}`
+    if (!existingNames.has(candidate)) return candidate
+  }
+  return `${base}-${Date.now().toString(36).slice(-4)}`
+}
+
+/** Distill a reusable `/skill` draft from a conversation without saving or adding triggers. */
+export async function distillSkillDraftFromChat(
+  history: Array<{ role: string; content: string }>,
+  chatFn: (
+    messages: SkillChatMessage[],
+    timeoutMs?: number,
+    maxTokens?: number,
+    opts?: {
+      responseFormat?: unknown
+      temperature?: number
+      disableThinking?: boolean
+    }
+  ) => Promise<string>,
+  existingNames: string[] = listSkills().map((s) => s.name)
+): Promise<DistilledSkillDraft> {
+  const turns = history
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim())
+    .slice(-10)
+    .map((m) => {
+      const label = m.role === 'user' ? 'User' : 'Assistant'
+      const body = m.content.trim().slice(0, 700)
+      return `${label}: ${body}`
+    })
+
+  if (turns.length === 0) {
+    throw new Error('Conversation has no messages to turn into a skill.')
+  }
+
+  let transcript = turns.join('\n\n')
+  if (transcript.length > 4000) transcript = transcript.slice(-4000)
+
+  const taken = new Set(existingNames.map((n) => slugify(n)))
+  const raw = await chatFn(
+    [
+      {
+        role: 'system',
+        content:
+          'You distill a successful chat workflow into a reusable local /skill instruction pack. ' +
+          'Return ONLY JSON with keys: name (lowercase kebab-case slug, max 40 chars, not in taken list), ' +
+          'description (one concise sentence <= 160 chars), and instructions (clear reusable prompt steps; ' +
+          'replace one-off dates, file paths, names, or literals with {{placeholders}}).'
+      },
+      {
+        role: 'user',
+        content: `Existing skill names to avoid: ${Array.from(taken).slice(0, 40).join(', ') || 'none'}\n\n<conversation>\n${transcript}\n</conversation>`
+      }
+    ],
+    45_000,
+    360,
+    {
+      responseFormat: SKILL_DRAFT_SCHEMA,
+      temperature: 0.2,
+      disableThinking: true
+    }
+  )
+
+  const parsed = extractJsonObject(raw) as Partial<DistilledSkillDraft> | null
+  const name = uniqueSkillName(typeof parsed?.name === 'string' ? parsed.name : 'workflow', taken)
+  const description =
+    typeof parsed?.description === 'string' && parsed.description.trim()
+      ? parsed.description.trim().slice(0, 200)
+      : 'Reusable workflow distilled from chat.'
+  const instructions =
+    typeof parsed?.instructions === 'string' && parsed.instructions.trim()
+      ? parsed.instructions.trim().slice(0, 8000)
+      : turns
+          .filter((t) => t.startsWith('User: '))
+          .map((t) => t.slice(6))
+          .join('\n\n')
+          .slice(0, 8000)
+
+  return { name, description, instructions }
 }

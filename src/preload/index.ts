@@ -1086,6 +1086,8 @@ const offGridApi = {
   }) => ipcRenderer.invoke('skills:save', input),
   deleteSkill: (name: string) => ipcRenderer.invoke('skills:delete', name),
   skillsDir: () => ipcRenderer.invoke('skills:dir'),
+  draftSkillFromChat: (conversationId: string) =>
+    ipcRenderer.invoke('skills:draft-from-chat', conversationId),
   pickLocalFolder: (input?: { title?: string; defaultPath?: string }) =>
     ipcRenderer.invoke('filesystem:pick-folder', input),
 

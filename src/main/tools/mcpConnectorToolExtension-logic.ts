@@ -17,11 +17,15 @@ export function isActionTool(tool: string): boolean {
   return !/^(list|get|search|read|fetch|whoami|describe)[_-]/i.test(tool)
 }
 
-/** Classify a connector tool for the shared approval seam. MCP gives us only the
- *  tool name, so read-verb tools are reads and everything else is a mutate — we
- *  cannot tell an irreversible connector call from a recoverable one by name, so
- *  we gate conservatively as mutate rather than guessing 'irreversible'. */
-export function riskOf(tool: string): ActionRisk {
+/** Classify a connector tool for the shared approval seam. Respects MCP tool
+ *  annotations when present (`destructiveHint` -> irreversible, `readOnlyHint` -> read)
+ *  and falls back to conservative verb heuristics otherwise. */
+export function riskOf(
+  tool: string,
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }
+): ActionRisk {
+  if (annotations?.destructiveHint === true) return 'irreversible'
+  if (annotations?.readOnlyHint === true) return 'read'
   return isActionTool(tool) ? 'mutate' : 'read'
 }
 

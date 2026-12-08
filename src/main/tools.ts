@@ -117,6 +117,8 @@ export function setToolEnabled(name: string, enabled: boolean): void {
 // excludes the current conversation so it can't cite itself).
 export interface ToolContext {
   conversationId?: string
+  /** Cancellation signal for stopping in-flight tool execution. */
+  signal?: AbortSignal
   /** Trusted request boundary; never read from model arguments. */
   origin?: ToolOrigin
   /** Trusted request mode; never read from model arguments. */
@@ -283,7 +285,9 @@ function projectChatHit(message: ProjectConversationMessage): RecordHit {
 // --- HTML helpers for the web tools live in ./tools-parsers (pure, unit-tested).
 // Fetch a URL and return its readable text (shared by the read_url tool and the
 // deterministic "read this URL, then build" flow). Works for localhost too.
-export async function readUrlText(url: string): Promise<string> {
+const READ_URL_TIMEOUT_MS = 15_000
+
+export async function readUrlText(url: string, signal?: AbortSignal): Promise<string> {
   let u = url.trim()
   while (u.length > 0 && '"\'<> '.includes(u[u.length - 1]!)) u = u.slice(0, -1)
   while (u.length > 0 && '"\'<> '.includes(u[0]!)) u = u.slice(1)
@@ -292,7 +296,9 @@ export async function readUrlText(url: string): Promise<string> {
   if (scheme && !/^https?$/i.test(scheme))
     throw new Error(`Invalid URL: unsupported scheme ${scheme}`)
   if (!/^https?:\/\//i.test(u)) u = `https://${u}`
-  const res = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' } })
+  const timeoutSignal = AbortSignal.timeout(READ_URL_TIMEOUT_MS)
+  const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+  const res = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: fetchSignal })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return htmlToText(await res.text())
 }
@@ -410,11 +416,11 @@ const TOOLS: ToolDef[] = [
       properties: { url: { type: 'string', description: 'the page URL' } },
       required: ['url']
     },
-    run: async (a) => {
+    run: async (a, ctx) => {
       const url = String(a.url ?? '').trim()
       if (!url) return 'Error: empty url.'
       try {
-        const text = await readUrlText(url)
+        const text = await readUrlText(url, ctx.signal)
         return text ? text.slice(0, 6000) : 'No readable text on the page.'
       } catch (e) {
         return `Error: could not fetch — ${(e as Error).message}`
@@ -658,6 +664,9 @@ function asToolResult(r: string | ToolResult): ToolResult {
   if (typeof r !== 'string') return r
   const exitMatch = /^Exit code:\s*(\d+)/.exec(r)
   if (exitMatch && Number(exitMatch[1]) !== 0) {
+    return { text: r, status: 'failed' }
+  }
+  if (/^Error:/i.test(r)) {
     return { text: r, status: 'failed' }
   }
   return { text: r }
@@ -1071,6 +1080,7 @@ export async function toolChat(
   const onDelta = opts.onDelta ?? ((): void => {})
   const toolContext: ToolContext = {
     conversationId: opts.conversationId,
+    signal: opts.signal,
     startTab: opts.startTab,
     origin: opts.origin,
     acting: opts.assistantOnly,

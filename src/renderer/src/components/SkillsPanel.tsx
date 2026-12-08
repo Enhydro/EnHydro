@@ -92,11 +92,13 @@ function buildTrigger(
 export function SkillsPanel({
   onClose,
   onChanged,
-  initialSkillName
+  initialSkillName,
+  initialDraft
 }: {
   onClose: () => void
   onChanged?: () => void
   initialSkillName?: string
+  initialDraft?: { name: string; description: string; instructions: string } | null
 }): React.JSX.Element {
   // Skill automation (triggers) is Pro; the free build shows manual packs only.
   const { isPro: isProBuild } = useRendererEntitlement()
@@ -125,8 +127,17 @@ export function SkillsPanel({
   }, [])
 
   useEffect(() => {
-    if (initialSkillName) void openSkill(initialSkillName)
-  }, [initialSkillName, openSkill])
+    if (initialSkillName) {
+      void openSkill(initialSkillName)
+    } else if (initialDraft) {
+      setDraft({
+        ...BLANK,
+        name: initialDraft.name,
+        description: initialDraft.description,
+        instructions: initialDraft.instructions
+      })
+    }
+  }, [initialSkillName, initialDraft, openSkill])
 
   const save = async (): Promise<void> => {
     if (!draft || !draft.name.trim()) return

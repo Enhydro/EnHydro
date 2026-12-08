@@ -313,8 +313,8 @@ interface ToolArgumentProblem {
     received?: string;
 }
 /**
- * Parse JSON the way small models write it: strict first, then with unquoted object keys quoted
- * (`{expression: "2+2"}`). Throws when neither reads, so a caller can try another call format.
+ * Parse JSON the way small models write it: strict first, then lenient repair (unquoted keys,
+ * trailing commas, curly quotes, truncated closing braces).
  */
 declare function parseLenientJson(text: string): unknown;
 /**

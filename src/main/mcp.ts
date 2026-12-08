@@ -529,6 +529,24 @@ export async function withConnector<T>(
   }
 }
 
+const CALL_TOOL_TIMEOUT_MS = 30_000
+
+function callWithTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+    promise.then(
+      (val) => {
+        clearTimeout(timer)
+        resolve(val)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      }
+    )
+  })
+}
+
 /** Call a tool on a connector (used by the approval-execution path). */
 export async function callConnectorTool(
   id: number,
@@ -543,12 +561,19 @@ export async function callConnectorTool(
     const source = connectorToolSource(c)
     if (source) return await source.callTool(tool, args)
     const { client, close } = await connect(c, false) // background → saved tokens only
-    const result = await client.callTool({
-      name: tool,
-      arguments: (args ?? {}) as Record<string, unknown>
-    })
-    await close()
-    return { ok: true, result }
+    try {
+      const result = await callWithTimeout(
+        client.callTool({
+          name: tool,
+          arguments: (args ?? {}) as Record<string, unknown>
+        }),
+        CALL_TOOL_TIMEOUT_MS,
+        `connector tool ${tool}`
+      )
+      return { ok: true, result }
+    } finally {
+      await close().catch(() => {})
+    }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

@@ -201,7 +201,23 @@ export function repeatedToolCallDecision(
   for (let index = previous.length - 1; index >= 0 && previous[index]!.key === key; index--) {
     streak.push(previous[index]!)
   }
-  if (!streak.length) return { action: 'run' }
+  if (!streak.length) {
+    // Also catch A -> B -> A -> B alternating loops across the last 4 calls.
+    if (
+      previous.length >= 3 &&
+      previous[previous.length - 2]!.key === key &&
+      previous[previous.length - 3]!.key === previous[previous.length - 1]!.key &&
+      previous[previous.length - 2]!.key !== previous[previous.length - 1]!.key
+    ) {
+      const priorMatch = previous[previous.length - 2]!
+      if (priorMatch.outcome === 'repeated') return { action: 'stop' }
+      return {
+        action: 'skip',
+        note: `You are alternating between ${name} and another tool with the exact same arguments. Break the loop: change arguments, use a different approach, or answer the user with what you have.`
+      }
+    }
+    return { action: 'run' }
+  }
   if (streak.some((record) => record.outcome === 'repeated')) return { action: 'stop' }
   if (streak.every((record) => record.outcome === 'failed')) {
     if (streak.length < 2) return { action: 'run' }
@@ -287,6 +303,11 @@ interface ArgumentSchema {
   properties?: Readonly<Record<string, ArgumentSchema>>
   required?: readonly string[]
   items?: ArgumentSchema
+  enum?: readonly unknown[]
+  minLength?: number
+  maxLength?: number
+  minimum?: number
+  maximum?: number
 }
 
 /** One thing wrong with a call's arguments, named by its field path (`query`, `items[0].id`). */
@@ -304,15 +325,48 @@ function unquotedKeysQuoted(json: string): string {
   return json.replace(/([{,]\s*)([a-zA-Z_]\w*)(\s*):/g, '$1"$2"$3:')
 }
 
+function repairLenientJson(raw: string): string {
+  // Normalize smart quotes and strip trailing commas before closing brackets/braces.
+  const normalized = raw
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/,(?=\s*[}\]])/g, '')
+  let repaired = unquotedKeysQuoted(normalized).trim()
+  // Close unclosed braces/brackets when small models truncate at EOS.
+  const stack: string[] = []
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < repaired.length; i++) {
+    const ch = repaired[i]!
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '{') stack.push('}')
+    else if (ch === '[') stack.push(']')
+    else if ((ch === '}' || ch === ']') && stack[stack.length - 1] === ch) stack.pop()
+  }
+  if (inString) repaired += '"'
+  while (stack.length > 0) repaired += stack.pop()
+  return repaired
+}
+
 /**
- * Parse JSON the way small models write it: strict first, then with unquoted object keys quoted
- * (`{expression: "2+2"}`). Throws when neither reads, so a caller can try another call format.
+ * Parse JSON the way small models write it: strict first, then lenient repair (unquoted keys,
+ * trailing commas, curly quotes, truncated closing braces).
  */
 export function parseLenientJson(text: string): unknown {
   try {
     return JSON.parse(text)
   } catch {
-    return JSON.parse(unquotedKeysQuoted(text))
+    return JSON.parse(repairLenientJson(text))
   }
 }
 
@@ -425,6 +479,55 @@ function checkValue(
       return value
     }
     current = match.value
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.includes(current)) {
+    problems.push({
+      field,
+      problem: 'wrong_type',
+      expected: `one of: ${schema.enum.map((v) => JSON.stringify(v)).join(', ')}`,
+      received: JSON.stringify(current),
+    })
+    return current
+  }
+  if (typeof current === 'string') {
+    if (typeof schema.minLength === 'number' && current.length < schema.minLength) {
+      problems.push({
+        field,
+        problem: 'wrong_type',
+        expected: `string of length >= ${schema.minLength}`,
+        received: `length ${current.length}`,
+      })
+      return current
+    }
+    if (typeof schema.maxLength === 'number' && current.length > schema.maxLength) {
+      problems.push({
+        field,
+        problem: 'wrong_type',
+        expected: `string of length <= ${schema.maxLength}`,
+        received: `length ${current.length}`,
+      })
+      return current
+    }
+  }
+  if (typeof current === 'number') {
+    if (typeof schema.minimum === 'number' && current < schema.minimum) {
+      problems.push({
+        field,
+        problem: 'wrong_type',
+        expected: `number >= ${schema.minimum}`,
+        received: String(current),
+      })
+      return current
+    }
+    if (typeof schema.maximum === 'number' && current > schema.maximum) {
+      problems.push({
+        field,
+        problem: 'wrong_type',
+        expected: `number <= ${schema.maximum}`,
+        received: String(current),
+      })
+      return current
+    }
   }
   if (Array.isArray(current) && schema.items) {
     return current.map((item, index) =>

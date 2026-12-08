@@ -17,13 +17,20 @@ function broadcast(channel: string, payload: unknown): void {
   }
 }
 
+function isTrustedAppSender(event: Electron.IpcMainInvokeEvent): boolean {
+  const frameUrl = event.senderFrame?.url ?? ''
+  if (!frameUrl) return true // Electron unit tests / headless invocations without senderFrame
+  return frameUrl.startsWith('file://') || frameUrl.startsWith('http://localhost:') || frameUrl.startsWith('http://127.0.0.1:')
+}
+
 export function registerActionsIpc(): void {
   const runtime = getActionsRuntime()
   runtime.onOutcome(({ outcome, undoable }) => {
     broadcast('actions:outcome', { ...outcome, undoable })
   })
 
-  ipcMain.handle('actions:resolve-gate', (_event, actionId: unknown, decision: unknown) => {
+  ipcMain.handle('actions:resolve-gate', (event, actionId: unknown, decision: unknown) => {
+    if (!isTrustedAppSender(event)) return false
     const parsed = parseGateDecision(decision)
     if (typeof actionId !== 'string' || !parsed) {
       return false
@@ -31,7 +38,10 @@ export function registerActionsIpc(): void {
     return resolveActionGate(actionId, parsed)
   })
 
-  ipcMain.handle('actions:undo', async (_event, record: unknown) => {
+  ipcMain.handle('actions:undo', async (event, record: unknown) => {
+    if (!isTrustedAppSender(event)) {
+      return { ok: false, detail: 'untrusted sender' }
+    }
     const parsed = parseActionRecord(record)
     if (!parsed.ok) {
       return { ok: false, detail: 'not a valid action record' }

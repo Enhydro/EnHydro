@@ -2005,6 +2005,19 @@ export function setupIPC(): void {
     const { skillsDir } = await import('./skills')
     return skillsDir()
   })
+  ipcMain.handle('skills:draft-from-chat', async (_e, conversationId: string) => {
+    if (typeof conversationId !== 'string' || !conversationId.trim()) {
+      throw new Error('Select a conversation first.')
+    }
+    const [{ distillSkillDraftFromChat }, { llm }] = await Promise.all([
+      import('./skills'),
+      import('./llm')
+    ])
+    const rows = getRagMessages(conversationId)
+    return distillSkillDraftFromChat(rows, (messages, timeoutMs, maxTokens, opts) =>
+      llm.chatMessages(messages, timeoutMs, maxTokens, opts)
+    )
+  })
   ipcMain.handle(
     'filesystem:pick-folder',
     async (_event, input?: { title?: string; defaultPath?: string }) => {

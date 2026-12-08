@@ -460,6 +460,9 @@ interface RendererAPIOverrides {
   }) => Promise<{ name: string; description: string; instructions: string }>
   deleteSkill: (name: string) => Promise<boolean>
   skillsDir: () => Promise<string>
+  draftSkillFromChat?: (
+    conversationId: string
+  ) => Promise<{ name: string; description: string; instructions: string }>
 
   // User Profile
   getUserProfile: () => Promise<UserProfile | null>

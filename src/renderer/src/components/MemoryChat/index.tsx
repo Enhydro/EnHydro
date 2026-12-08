@@ -1158,6 +1158,12 @@ export function MemoryChat({
   const [canvasMessageId, setCanvasMessageId] = useState<string | null>(null)
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [selectedSkillName, setSelectedSkillName] = useState<string | undefined>()
+  const [skillDraft, setSkillDraft] = useState<{
+    name: string
+    description: string
+    instructions: string
+  } | null>(null)
+  const [skillDistilling, setSkillDistilling] = useState(false)
   const [showGallery, setShowGallery] = useState(false)
   /** The open artifact came from the Gallery, so its canvas offers a way back to it. */
   const [canvasFromGallery, setCanvasFromGallery] = useState(false)
@@ -6279,11 +6285,39 @@ export function MemoryChat({
                                 <DropdownMenuItem
                                   onSelect={() => {
                                     closePanels()
+                                    setSkillDraft(null)
                                     setSkillsOpen(true)
                                   }}
                                 >
                                   <Lightning /> Skills
                                 </DropdownMenuItem>
+                                {activeConversationId &&
+                                  messages.length > 0 &&
+                                  window.api.draftSkillFromChat && (
+                                    <DropdownMenuItem
+                                      disabled={skillDistilling}
+                                      onSelect={() => {
+                                        if (!activeConversationId || !window.api.draftSkillFromChat)
+                                          return
+                                        setSkillDistilling(true)
+                                        void window.api
+                                          .draftSkillFromChat(activeConversationId)
+                                          .then((draft) => {
+                                            closePanels()
+                                            setSelectedSkillName(undefined)
+                                            setSkillDraft(draft)
+                                            setSkillsOpen(true)
+                                          })
+                                          .catch((err) => {
+                                            console.error('[skills] draft from chat failed', err)
+                                          })
+                                          .finally(() => setSkillDistilling(false))
+                                      }}
+                                    >
+                                      <Lightning />{' '}
+                                      {skillDistilling ? 'Distilling /skill…' : 'Save as /skill'}
+                                    </DropdownMenuItem>
+                                  )}
                                 {/* God is the Assistant, always on. */}
                                 {!god && (
                                   <DropdownMenuItem
@@ -6927,11 +6961,13 @@ export function MemoryChat({
           {/* Skills — view / create / edit reusable instruction packs */}
           {skillsOpen && (
             <SkillsPanel
-              key={`skills-${selectedSkillName ?? 'list'}`}
+              key={`skills-${selectedSkillName ?? skillDraft?.name ?? 'list'}`}
               initialSkillName={selectedSkillName}
+              initialDraft={skillDraft}
               onClose={() => {
                 setSkillsOpen(false)
                 setSelectedSkillName(undefined)
+                setSkillDraft(null)
               }}
               onChanged={() =>
                 window.api

@@ -11,8 +11,6 @@ import {
   GitBranch,
   MagnifyingGlass,
   Package,
-  Play,
-  PushPin,
   ShieldWarning,
   Sparkle,
   Wrench
@@ -20,7 +18,7 @@ import {
 import { PageShell } from '@renderer/components/PageShell'
 import { Button } from '@renderer/components/ui/button'
 
-type ToolTab = 'files' | 'symbols' | 'runner' | 'git' | 'audit' | 'ai'
+type ToolTab = 'files' | 'symbols' | 'errors' | 'git' | 'audit' | 'ai'
 type CodingAiMode =
   | 'explain'
   | 'review'
@@ -117,14 +115,6 @@ export function CodingScreen(): React.JSX.Element {
   const [symbolQuery, setSymbolQuery] = useState('')
   const [symbolHits, setSymbolHits] = useState<SymbolHit[]>([])
 
-  const [runCommand, setRunCommand] = useState('git status -sb')
-  const [cmdHistory, setCmdHistory] = useState<string[]>([])
-  const [pinnedCmds, setPinnedCmds] = useState<string[]>([
-    'git status -sb',
-    'npm test',
-    'npm run typecheck',
-    'git diff --stat'
-  ])
   const [errorLog, setErrorLog] = useState('')
   const [parsedErrors, setParsedErrors] = useState<ParsedError[]>([])
 
@@ -264,50 +254,6 @@ export function CodingScreen(): React.JSX.Element {
     }
   }
 
-  const executeWorkspaceCommand = async (cmd: string): Promise<void> => {
-    const trimmed = cmd.trim()
-    if (!trimmed) return
-    const startEpoch = workspaceEpochRef.current
-    const reqId = ++fileReqSeqRef.current
-    setRunCommand(trimmed)
-    setCmdHistory((prev) => [trimmed, ...prev.filter((c) => c !== trimmed)].slice(0, 12))
-    setBusy(true)
-    setActiveFilePath(null)
-    setActiveFileTruncated(false)
-    setIsCodeView(false)
-    setHighlightLine(null)
-    setOutputTitle(`Command: ${trimmed}`)
-    setOutput(`Running \`${trimmed}\`…`)
-    try {
-      const res = (await window.api.proInvoke?.('pro:coding:run', trimmed)) as {
-        ok?: boolean
-        exitCode?: number
-        stdout?: string
-        stderr?: string
-      } | null
-      if (startEpoch !== workspaceEpochRef.current || reqId !== fileReqSeqRef.current) return
-      const parts = [res?.stdout?.trimEnd(), res?.stderr?.trimEnd()].filter(Boolean)
-      const combined =
-        parts.length > 0
-          ? `$ ${trimmed} (exit ${res?.exitCode ?? 0})\n\n${parts.join('\n\n')}`
-          : `$ ${trimmed} (exit ${res?.exitCode ?? 0}) — no output.`
-      setOutput(combined)
-      if ((res?.exitCode ?? 0) !== 0 && parts.length > 0) {
-        const logText = parts.join('\n')
-        setErrorLog(logText)
-        const parsed = (await window.api.proInvoke?.('pro:coding:parse-errors', logText)) as {
-          errors?: ParsedError[]
-        } | null
-        if (startEpoch !== workspaceEpochRef.current || reqId !== fileReqSeqRef.current) return
-        setParsedErrors(parsed?.errors ?? [])
-      }
-    } finally {
-      if (startEpoch === workspaceEpochRef.current && reqId === fileReqSeqRef.current) {
-        setBusy(false)
-      }
-    }
-  }
-
   const loadGitAndPkg = async (): Promise<void> => {
     setBusy(true)
     try {
@@ -347,7 +293,7 @@ export function CodingScreen(): React.JSX.Element {
   return (
     <PageShell
       title="Coding Mode"
-      description="Local codebase explorer, symbol finder, command runner with auto-parsed errors, unified git diff, secret & TODO scanner, prompt assembler, and atomic edit planner."
+      description="Local codebase explorer, symbol finder, error log parser, unified git diff, secret scanner, and atomic edit planner."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -461,7 +407,7 @@ export function CodingScreen(): React.JSX.Element {
                 [
                   ['files', 'Files & Search', FileText],
                   ['symbols', 'Symbols', Code],
-                  ['runner', 'Run & Errors', Play],
+                  ['errors', 'Error Parser', Bug],
                   ['git', 'Git & Scripts', GitBranch],
                   ['audit', 'Security & Plan', Wrench],
                   ['ai', 'AI Assistant', Sparkle]
@@ -635,75 +581,8 @@ export function CodingScreen(): React.JSX.Element {
               </div>
             ) : null}
 
-            {toolTab === 'runner' ? (
+            {toolTab === 'errors' ? (
               <div className="space-y-3">
-                <div className="space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-medium text-neutral-200">Command Runner</div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={!runCommand.trim()}
-                      onClick={() => {
-                        const cmd = runCommand.trim()
-                        if (!cmd || pinnedCmds.includes(cmd)) return
-                        setPinnedCmds((prev) => [cmd, ...prev].slice(0, 8))
-                      }}
-                    >
-                      <PushPin className="h-3.5 w-3.5" />
-                      Pin
-                    </Button>
-                  </div>
-                  <form
-                    className="flex gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void executeWorkspaceCommand(runCommand)
-                    }}
-                  >
-                    <input
-                      type="text"
-                      placeholder="Run command in workspace (e.g. npm test)…"
-                      value={runCommand}
-                      onChange={(e) => setRunCommand(e.target.value)}
-                      className="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 font-mono text-xs text-neutral-100 focus:border-emerald-500/40 focus:outline-none"
-                    />
-                    <Button type="submit" size="sm" disabled={busy}>
-                      <Play className="h-3.5 w-3.5" />
-                      Run
-                    </Button>
-                  </form>
-                  <div className="flex flex-wrap gap-1.5">
-                    {pinnedCmds.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void executeWorkspaceCommand(preset)}
-                        className="rounded-md border border-neutral-800 bg-neutral-950 px-2 py-0.5 font-mono text-[11px] text-neutral-300 hover:border-emerald-500/40 hover:text-emerald-300"
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  {cmdHistory.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-1.5 border-t border-neutral-800/70 pt-2 text-[11px] text-neutral-500">
-                      <span>Recent:</span>
-                      {cmdHistory.slice(0, 5).map((cmd) => (
-                        <button
-                          key={cmd}
-                          type="button"
-                          onClick={() => setRunCommand(cmd)}
-                          className="rounded bg-neutral-950 px-1.5 py-0.5 font-mono text-neutral-400 hover:text-emerald-300"
-                        >
-                          {cmd}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-
                 <div className="space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-xs font-medium text-neutral-200">Error Log Parser</div>
@@ -726,7 +605,7 @@ export function CodingScreen(): React.JSX.Element {
                   </div>
                   <textarea
                     rows={3}
-                    placeholder="Paste compiler or test stack trace (auto-populated on failed commands)…"
+                    placeholder="Paste compiler or test stack trace…"
                     value={errorLog}
                     onChange={(e) => setErrorLog(e.target.value)}
                     className="w-full rounded-lg border border-neutral-800 bg-neutral-950 p-2 font-mono text-[11px] text-neutral-200 focus:border-emerald-500/40 focus:outline-none"
@@ -830,18 +709,12 @@ export function CodingScreen(): React.JSX.Element {
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {Object.keys(pkgInfo.scripts ?? {}).map((scriptName) => (
-                          <button
+                          <span
                             key={scriptName}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setToolTab('runner')
-                              void executeWorkspaceCommand(`npm run ${scriptName}`)
-                            }}
-                            className="rounded-md border border-neutral-800 bg-neutral-950 px-2 py-1 font-mono text-[11px] text-emerald-300 hover:border-emerald-500/40"
+                            className="rounded-md border border-neutral-800 bg-neutral-950 px-2 py-1 font-mono text-[11px] text-emerald-300"
                           >
-                            ▶ {scriptName}
-                          </button>
+                            {scriptName}
+                          </span>
                         ))}
                       </div>
                     </div>
@@ -1151,7 +1024,7 @@ export function CodingScreen(): React.JSX.Element {
             ) : (
               <pre className="min-h-[34rem] max-h-[42rem] flex-1 overflow-auto whitespace-pre-wrap rounded-lg border border-neutral-800 bg-neutral-950 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
                 {output ||
-                  'Bind a workspace to search files, inspect symbols, run commands, review Git diffs, scan secrets/TODOs, assemble prompts, or preview atomic edits.'}
+                  'Bind a workspace to search files, inspect symbols, parse error logs, review Git diffs, scan secrets, or preview atomic edits.'}
               </pre>
             )}
           </div>

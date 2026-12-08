@@ -9,8 +9,6 @@ import {
   FileText,
   FolderOpen,
   GitBranch,
-  Graph,
-  ListChecks,
   MagnifyingGlass,
   Package,
   Play,
@@ -53,13 +51,6 @@ interface SecretFinding {
   line: number
   kind: string
   preview: string
-}
-
-interface TodoItem {
-  path: string
-  line: number
-  tag: string
-  text: string
 }
 
 interface GitDetails {
@@ -141,17 +132,12 @@ export function CodingScreen(): React.JSX.Element {
   const [pkgInfo, setPkgInfo] = useState<PackageJsonInfo | null>(null)
 
   const [secretFindings, setSecretFindings] = useState<SecretFinding[]>([])
-  const [todoItems, setTodoItems] = useState<TodoItem[]>([])
 
   const [planPath, setPlanPath] = useState('')
   const [planContent, setPlanContent] = useState('')
   const [activePlan, setActivePlan] = useState<EditPlan | null>(null)
 
-  const [promptTask, setPromptTask] = useState('')
   const [aiInstruction, setAiInstruction] = useState('')
-  const [includeRules, setIncludeRules] = useState(true)
-  const [includeGitDiff, setIncludeGitDiff] = useState(true)
-  const [includeErrors, setIncludeErrors] = useState(false)
 
   const copyText = async (text: string, successNotice: string): Promise<void> => {
     try {
@@ -389,7 +375,6 @@ export function CodingScreen(): React.JSX.Element {
                 setSearchHits([])
                 setSymbolHits([])
                 setSecretFindings([])
-                setTodoItems([])
                 setGitDetails(null)
                 setPkgInfo(null)
                 setErrorLog('')
@@ -407,64 +392,6 @@ export function CodingScreen(): React.JSX.Element {
           >
             <FolderOpen className="h-3.5 w-3.5" />
             Bind folder
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true)
-              setActiveFilePath(null)
-              setIsCodeView(false)
-              setHighlightLine(null)
-              try {
-                const [map, rules] = await Promise.all([
-                  window.api.proInvoke?.('pro:coding:repo-map', 80),
-                  window.api.proInvoke?.('pro:coding:repo-rules')
-                ])
-                const mapText =
-                  map && typeof map === 'object' && 'mapText' in map
-                    ? String((map as { mapText: string }).mapText)
-                    : ''
-                const rulesText =
-                  rules && typeof rules === 'object' && 'combined' in rules
-                    ? String((rules as { combined: string }).combined)
-                    : ''
-                setOutputTitle('Repo Map & Rules')
-                setOutput(
-                  [mapText, rulesText].filter(Boolean).join('\n\n') ||
-                    'Bind a workspace folder with source files first.'
-                )
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <Code className="h-3.5 w-3.5" />
-            Repo Map
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true)
-              setActiveFilePath(null)
-              setIsCodeView(false)
-              setHighlightLine(null)
-              try {
-                const res = (await window.api.proInvoke?.('pro:coding:diagram')) as {
-                  mermaid?: string
-                } | null
-                setOutputTitle('Architecture Diagram (Mermaid)')
-                setOutput(res?.mermaid ?? 'No diagram available.')
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <Graph className="h-3.5 w-3.5" />
-            Architecture
           </Button>
           <Button
             size="sm"
@@ -536,8 +463,8 @@ export function CodingScreen(): React.JSX.Element {
                   ['symbols', 'Symbols', Code],
                   ['runner', 'Run & Errors', Play],
                   ['git', 'Git & Scripts', GitBranch],
-                  ['audit', 'Audit & Plan', Wrench],
-                  ['ai', 'AI & Prompts', Sparkle]
+                  ['audit', 'Security & Plan', Wrench],
+                  ['ai', 'AI Assistant', Sparkle]
                 ] as const
               ).map(([id, label, Icon]) => (
                 <button
@@ -932,45 +859,29 @@ export function CodingScreen(): React.JSX.Element {
                 <div className="space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-medium text-neutral-200">
-                      Secret & TODO Scanner
+                      Secret Scanner
                     </div>
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={async () => {
-                          const res = (await window.api.proInvoke?.('pro:coding:scan-secrets')) as {
-                            ok?: boolean
-                            findings?: SecretFinding[]
-                            error?: string
-                          } | null
-                          if (res?.ok === false) {
-                            setSecretFindings([])
-                            setNotice(res.error ?? 'Secret scan failed.')
-                            return
-                          }
-                          setSecretFindings(res?.findings ?? [])
-                        }}
-                      >
-                        <ShieldWarning className="h-3.5 w-3.5" />
-                        Scan Secrets
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={async () => {
-                          const res = (await window.api.proInvoke?.('pro:coding:scan-todos')) as {
-                            items?: TodoItem[]
-                          } | null
-                          setTodoItems(res?.items ?? [])
-                        }}
-                      >
-                        <ListChecks className="h-3.5 w-3.5" />
-                        Scan TODOs
-                      </Button>
-                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={async () => {
+                        const res = (await window.api.proInvoke?.('pro:coding:scan-secrets')) as {
+                          ok?: boolean
+                          findings?: SecretFinding[]
+                          error?: string
+                        } | null
+                        if (res?.ok === false) {
+                          setSecretFindings([])
+                          setNotice(res.error ?? 'Secret scan failed.')
+                          return
+                        }
+                        setSecretFindings(res?.findings ?? [])
+                      }}
+                    >
+                      <ShieldWarning className="h-3.5 w-3.5" />
+                      Scan Secrets
+                    </Button>
                   </div>
                   {secretFindings.length > 0 ? (
                     <ul className="max-h-32 space-y-1 overflow-auto pr-1">
@@ -987,24 +898,6 @@ export function CodingScreen(): React.JSX.Element {
                             <div className="truncate font-mono text-[10px] text-neutral-300">
                               {f.preview}
                             </div>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {todoItems.length > 0 ? (
-                    <ul className="max-h-36 space-y-1 overflow-auto pr-1">
-                      {todoItems.map((item, idx) => (
-                        <li key={`${item.path}-${item.line}-${idx}`}>
-                          <button
-                            type="button"
-                            onClick={() => void openWorkspaceFile(item.path, item.line)}
-                            className="w-full rounded border border-neutral-800 bg-neutral-950/70 px-2 py-1 text-left text-[11px] hover:border-emerald-500/40"
-                          >
-                            <span className="font-mono text-emerald-300">
-                              {item.tag} {item.path}:{item.line}
-                            </span>
-                            <span className="ml-2 text-neutral-400">{item.text}</span>
                           </button>
                         </li>
                       ))}
@@ -1109,132 +1002,46 @@ export function CodingScreen(): React.JSX.Element {
             ) : null}
 
             {toolTab === 'ai' ? (
-              <div className="space-y-3">
-                <div className="space-y-2.5 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-medium text-neutral-200">
-                      Local AI Coding Assistant
-                    </div>
-                    <span className="truncate font-mono text-[10px] text-neutral-400">
-                      {activeFilePath ? `Target: ${activeFilePath}` : 'No file open (uses git diff/errors)'}
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Instruction for AI Edit / Review / Fix (optional)…"
-                    value={aiInstruction}
-                    onChange={(e) => setAiInstruction(e.target.value)}
-                    className="w-full rounded-lg border border-neutral-800 bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-100 focus:border-emerald-500/40 focus:outline-none"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        ['explain', 'Explain File'],
-                        ['review', 'Security & Bug Review'],
-                        ['fix-error', 'Fix Errors'],
-                        ['gen-tests', 'Generate Tests'],
-                        ['commit-msg', 'Commit Msg (Diff)'],
-                        ['edit-file', 'AI Edit → Stage Diff'],
-                        ['refactor', 'AI Refactor → Stage Diff']
-                      ] as const
-                    ).map(([mode, label]) => (
-                      <Button
-                        key={mode}
-                        type="button"
-                        size="sm"
-                        variant={mode === 'edit-file' || mode === 'refactor' ? 'default' : 'secondary'}
-                        disabled={busy}
-                        onClick={() => void runAiAssist(mode)}
-                      >
-                        <Sparkle className="h-3.5 w-3.5" />
-                        {label}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2.5 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
+              <div className="space-y-2.5 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
+                <div className="flex items-center justify-between gap-2">
                   <div className="text-xs font-medium text-neutral-200">
-                    Context-Aware Prompt Assembler (@file + rules + diff)
+                    Local AI Coding Assistant
                   </div>
-                  <textarea
-                    rows={3}
-                    placeholder="Describe the coding task (supports @file:src/main.ts mentions)…"
-                    value={promptTask}
-                    onChange={(e) => setPromptTask(e.target.value)}
-                    className="w-full rounded-lg border border-neutral-800 bg-neutral-950 p-2 text-xs text-neutral-200 focus:border-emerald-500/40 focus:outline-none"
-                  />
-                  <div className="flex flex-wrap gap-3 text-xs text-neutral-300">
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={includeRules}
-                        onChange={(e) => setIncludeRules(e.target.checked)}
-                      />
-                      Repo rules
-                    </label>
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={includeGitDiff}
-                        onChange={(e) => setIncludeGitDiff(e.target.checked)}
-                      />
-                      Git diff
-                    </label>
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={includeErrors}
-                        onChange={(e) => setIncludeErrors(e.target.checked)}
-                      />
-                      Last error log
-                    </label>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
+                  <span className="truncate font-mono text-[10px] text-neutral-400">
+                    {activeFilePath ? `Target: ${activeFilePath}` : 'No file open (uses git diff/errors)'}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Instruction for AI Edit / Review / Fix (optional)…"
+                  value={aiInstruction}
+                  onChange={(e) => setAiInstruction(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-800 bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-100 focus:border-emerald-500/40 focus:outline-none"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['explain', 'Explain File'],
+                      ['review', 'Security & Bug Review'],
+                      ['fix-error', 'Fix Errors'],
+                      ['gen-tests', 'Generate Tests'],
+                      ['commit-msg', 'Commit Msg (Diff)'],
+                      ['edit-file', 'AI Edit → Stage Diff'],
+                      ['refactor', 'AI Refactor → Stage Diff']
+                    ] as const
+                  ).map(([mode, label]) => (
                     <Button
+                      key={mode}
                       type="button"
                       size="sm"
+                      variant={mode === 'edit-file' || mode === 'refactor' ? 'default' : 'secondary'}
                       disabled={busy}
-                      onClick={async () => {
-                        const [assembledRes, mentionRes] = await Promise.all([
-                          window.api.proInvoke?.('pro:coding:assemble-prompt', {
-                            task: promptTask,
-                            activeFile: activeFilePath,
-                            includeRules,
-                            includeGitDiff,
-                            errorLog: includeErrors ? errorLog : ''
-                          }) as Promise<{ prompt?: string; approxTokens?: number } | null>,
-                          /@[a-zA-Z0-9_./-]+/.test(promptTask)
-                            ? (window.api.proInvoke?.(
-                                'pro:coding:resolve-mentions',
-                                promptTask
-                              ) as Promise<{
-                                mentions?: Array<{ tag: string; kind: string; content: string }>
-                              } | null>)
-                            : Promise.resolve(null)
-                        ])
-                        const mentionBlock =
-                          mentionRes?.mentions
-                            ?.map((m) => `## Mention: ${m.tag} (${m.kind})\n${m.content}`)
-                            .join('\n\n') ?? ''
-                        const text = [assembledRes?.prompt, mentionBlock]
-                          .filter(Boolean)
-                          .join('\n\n')
-                        const tokens = Math.ceil(text.length / 4)
-                        setActiveFilePath(null)
-                        setIsCodeView(false)
-                        setHighlightLine(null)
-                        setOutputTitle(`Assembled Prompt (~${tokens} tokens)`)
-                        setOutput(text)
-                        if (text) {
-                          await copyText(text, `Assembled & copied (~${tokens} tokens).`)
-                        }
-                      }}
+                      onClick={() => void runAiAssist(mode)}
                     >
                       <Sparkle className="h-3.5 w-3.5" />
-                      Assemble & Copy
+                      {label}
                     </Button>
-                  </div>
+                  ))}
                 </div>
               </div>
             ) : null}

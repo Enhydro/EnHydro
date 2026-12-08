@@ -539,12 +539,26 @@ async function runWithAlwaysAskGate(
     try {
       if (decision.kind === 'approve') {
         const res = await execute(args, pinnedCtx)
-        callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'completed' })
+        const failed =
+          res.startsWith('Error:') ||
+          res.startsWith('Rejected by user:') ||
+          /^Exit code:\s*[1-9]\d*/.test(res)
+        callHook(HOOKS.actionsObserveTaskResult, {
+          id: actionId,
+          status: failed ? 'failed' : 'completed'
+        })
         return res
       }
       if (decision.kind === 'edit') {
         const res = await execute(decision.args, pinnedCtx)
-        callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'completed' })
+        const failed =
+          res.startsWith('Error:') ||
+          res.startsWith('Rejected by user:') ||
+          /^Exit code:\s*[1-9]\d*/.test(res)
+        callHook(HOOKS.actionsObserveTaskResult, {
+          id: actionId,
+          status: failed ? 'failed' : 'completed'
+        })
         return res
       }
       callHook(HOOKS.actionsObserveTaskResult, { id: actionId, status: 'failed' })

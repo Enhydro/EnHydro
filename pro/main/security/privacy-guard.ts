@@ -60,8 +60,11 @@ const REDACT_RULES: RedactRule[] = [
   {
     kind: 'Secret assignment',
     pattern:
-      /(["']?)\b([a-z0-9_.-]*(?:password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)[a-z0-9_.-]*)\b\1\s*([:=])\s*(?:(['"])([^\r\n]{4,}?)\4|([^\s'"\r\n]{4,}))/gi,
-    replace: (_m, keyQuote, key, sep, valQuote: string | undefined) => {
+      /(["']?)\b([a-zA-Z0-9_.-]+)\b\1\s*([:=])\s*(?:(['"])([^\r\n]{4,}?)\4|([^\s'"\r\n]{4,}))/g,
+    replace: (match, keyQuote, key, sep, valQuote: string | undefined) => {
+      if (!/(?:password|passwd|secret|api_key|apikey|access_token|auth_token|private_key)/i.test(key)) {
+        return match
+      }
       const q = valQuote ?? ''
       return `${keyQuote}${key}${keyQuote}${sep}${q}[REDACTED]${q}`
     }

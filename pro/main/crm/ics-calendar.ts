@@ -69,11 +69,12 @@ function zonedWallTimeToUtcMs(
       hour12: false
     })
     const targetUtc = Date.UTC(year, monthZeroIndexed, day, hour, minute, second)
-    let candidate = targetUtc
-    for (let i = 0; i < 2; i += 1) {
-      const parts = Object.fromEntries(fmt.formatToParts(new Date(candidate)).map((p) => [p.type, p.value]))
+    const zonedAsUtc = (utcMs: number): number => {
+      const parts = Object.fromEntries(
+        fmt.formatToParts(new Date(utcMs)).map((p) => [p.type, p.value])
+      )
       const localHour = Number(parts.hour) === 24 ? 0 : Number(parts.hour)
-      const zonedAsUtc = Date.UTC(
+      return Date.UTC(
         Number(parts.year),
         Number(parts.month) - 1,
         Number(parts.day),
@@ -81,9 +82,15 @@ function zonedWallTimeToUtcMs(
         Number(parts.minute),
         Number(parts.second)
       )
-      candidate += targetUtc - zonedAsUtc
     }
-    return Number.isFinite(candidate) ? candidate : null
+    const offsetAt = (utcMs: number): number => zonedAsUtc(utcMs) - utcMs
+    const guess = targetUtc - offsetAt(targetUtc)
+    // RFC 5545 §3.3.5: pick first occurrence for ambiguous overlaps, pre-gap offset for gaps.
+    const t1 = targetUtc - offsetAt(guess - 3 * 3_600_000)
+    if (zonedAsUtc(t1) === targetUtc) return Number.isFinite(t1) ? t1 : null
+    const t2 = targetUtc - offsetAt(guess + 3 * 3_600_000)
+    if (zonedAsUtc(t2) === targetUtc) return Number.isFinite(t2) ? t2 : null
+    return Number.isFinite(t1) ? t1 : null
   } catch {
     return null
   }

@@ -14,9 +14,9 @@ import {
 import { withdrawActionApproval } from '../actions/approval'
 import {
   gateHost,
+  onActionParked,
   rejectActionGatesFrom,
-  resolveActionGate,
-  whenActionParked
+  resolveActionGate
 } from '../actions/gate-host'
 import { productionToolAutonomy, runsWithoutAsking } from '../actions/tool-autonomy'
 import { getActionsRuntime } from '../actions/use-runtime'
@@ -286,10 +286,14 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       }
     })
     pendingBuiltins.set(actionId, decisionPromise)
+    let unsubParked: (() => void) | undefined
+    const parkedPromise = new Promise<'parked'>((resolve) => {
+      unsubParked = onActionParked(actionId, () => resolve('parked'))
+    })
     const outcome = await Promise.race([
       decisionPromise,
-      whenActionParked(actionId).then(() => 'parked' as const)
-    ])
+      parkedPromise
+    ]).finally(() => unsubParked?.())
     if (outcome === 'parked') {
       void decisionPromise.catch(() => {})
       return {
@@ -350,13 +354,11 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
       return outcome ? settled(outcome) : null
     },
     decline(actionId, reason) {
-      pendingBuiltins.delete(actionId)
       boundary.rejectGate(actionId, reason)
       boundary.withdrawApproval(actionId, reason)
     },
     declineAllFrom(sourceRef, reason) {
       for (const actionId of boundary.rejectGatesFrom(sourceRef, reason)) {
-        pendingBuiltins.delete(actionId)
         boundary.withdrawApproval(actionId, reason)
       }
     }

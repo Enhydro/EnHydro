@@ -1481,8 +1481,9 @@ export function SettingsPanel({
                   <div className="space-y-2">
                     {textLorasList.map((lora) => {
                       const matchesLora = (entryPath: string): boolean => {
-                        const base = entryPath.split(/[\\/]/).pop() ?? entryPath
-                        return entryPath === lora.filename || entryPath === lora.path || base === lora.filename
+                        if (entryPath === lora.filename || entryPath === lora.path) return true
+                        if (entryPath.includes('/') || entryPath.includes('\\')) return false
+                        return entryPath === lora.filename
                       }
                       const activeList = s.textLoras ?? []
                       const activeEntry = activeList.find((a) => matchesLora(a.path))

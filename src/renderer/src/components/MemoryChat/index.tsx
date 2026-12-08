@@ -2811,7 +2811,7 @@ export function MemoryChat({
       const tr = await window.api
         .toolChat(modelQuery, fullHistory.slice(0, -1), {
           assistantOnly: assistantForTurn,
-          connectors: god ? connectorsOn && god.useAllTools !== false : connectorsOn,
+          connectors: god && god.useAllTools !== false ? true : connectorsOn,
           conversationId: convId,
           // Memory scope drives which memory tools the model gets: a project offers its
           // knowledge base; "All memory" offers search_memory; "No memory" offers neither.
@@ -4386,6 +4386,7 @@ export function MemoryChat({
           data.text &&
           cid === voiceConversation.current &&
           rendererOwnsRun(cid) &&
+          !cancelledRef.current.has(cid) &&
           !silencedStreams.current.has(data.streamId)
         ) {
           spokenWhileStreaming.current.add(data.streamId)

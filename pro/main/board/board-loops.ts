@@ -308,7 +308,10 @@ export function createBoardLoops(dependencies: BoardLoopDependencies): BoardLoop
       if (!signal.aborted) recordFailure(run.id, error)
     } finally {
       if (signal.aborted) {
-        tools.declineAllFrom(`board:${run.id}`, 'The board run was stopped.')
+        ;(tools as BoardTools | undefined)?.declineAllFrom(
+          `board:${run.id}`,
+          'The board run was stopped.'
+        )
       }
       active.delete(run.id)
       changed(run.id)

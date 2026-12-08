@@ -43,6 +43,7 @@ describe('privacy-guard', () => {
       'note: password=abcd',
       'secret="xy", password="real_secret_value"',
       'api_key="foo\\"bar", label=plain_text',
+      "password='C:\\'",
       'username="alice_dev"'
     ].join('\n')
 
@@ -52,12 +53,14 @@ describe('privacy-guard', () => {
     expect(res.redacted).not.toContain('real_secret_value')
     expect(res.redacted).not.toContain('foo\\"bar')
     expect(res.redacted).not.toContain('bar"')
+    expect(res.redacted).not.toContain("C:\\")
     expect(res.redacted).toContain('note: password=[REDACTED]')
     expect(res.redacted).toContain('secret="[REDACTED]", password="[REDACTED]"')
     expect(res.redacted).toContain('api_key="[REDACTED]", label=plain_text')
+    expect(res.redacted).toContain("password='[REDACTED]'")
     expect(res.redacted).toContain('username="alice_dev"')
-    expect(res.findings).toEqual([{ kind: 'Secret assignment', count: 4 }])
-    expect(res.totalRedactions).toBe(4)
+    expect(res.findings).toEqual([{ kind: 'Secret assignment', count: 5 }])
+    expect(res.totalRedactions).toBe(5)
   })
 
   it('blacks out bounding boxes on an image via sharp', async () => {

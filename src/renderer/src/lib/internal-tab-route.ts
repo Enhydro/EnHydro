@@ -40,6 +40,7 @@ const ROUTES: Record<InternalTabView, readonly InternalTabRoute[]> = {
     { id: 'voice', slug: 'voice', label: modelKindLabel('voice') },
     { id: 'transcription', slug: 'transcription', label: modelKindLabel('transcription') },
     { id: 'embedding', slug: 'embedding', label: modelKindLabel('embedding') },
+    { id: 'loras', slug: 'loras', label: 'LoRAs' },
     { id: 'storage', slug: 'storage', label: 'Storage' }
   ],
   notifications: [

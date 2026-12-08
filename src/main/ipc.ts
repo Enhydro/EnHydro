@@ -1737,6 +1737,64 @@ export function setupIPC(): void {
     }
     return removed
   })
+  ipcMain.handle(
+    'loras:browse-hf',
+    async (_e, payload?: { kind?: 'text' | 'image'; query?: string } | null) => {
+      const kind = payload?.kind === 'image' ? 'image' : 'text'
+      const q = String(payload?.query ?? '').trim()
+      const params = new URLSearchParams({
+        limit: '16',
+        sort: 'downloads',
+        direction: '-1',
+        full: 'true'
+      })
+      if (kind === 'text') {
+        params.set('filter', 'gguf')
+        params.set('search', q ? `${q} lora` : 'lora')
+      } else {
+        params.set('filter', 'lora')
+        if (q) params.set('search', q)
+      }
+      try {
+        const res = await fetch(`https://huggingface.co/api/models?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(10_000)
+        })
+        if (!res.ok) {
+          return { ok: false, items: [], error: `Hugging Face returned ${res.status}` }
+        }
+        const raw = (await res.json()) as Array<{
+          id?: string
+          author?: string
+          downloads?: number
+          likes?: number
+          siblings?: Array<{ rfilename?: string }>
+        }>
+        const targetExt = kind === 'text' ? '.gguf' : '.safetensors'
+        const items = (Array.isArray(raw) ? raw : [])
+          .map((m) => {
+            const file = m.siblings?.find(
+              (s) => typeof s.rfilename === 'string' && s.rfilename.toLowerCase().endsWith(targetExt)
+            )?.rfilename
+            return {
+              id: String(m.id ?? ''),
+              author: String(m.author ?? ''),
+              downloads: Number(m.downloads ?? 0),
+              likes: Number(m.likes ?? 0),
+              ...(file ? { file } : {})
+            }
+          })
+          .filter((m) => Boolean(m.id) && (kind === 'text' || Boolean(m.file)))
+        return { ok: true, items }
+      } catch (err) {
+        return {
+          ok: false,
+          items: [],
+          error: err instanceof Error ? err.message : 'Failed to query Hugging Face.'
+        }
+      }
+    }
+  )
   ipcMain.handle('vision:remote-server:get', async () => {
     const { getRemoteVisionServerSettings } = await import('./vision/remote-vision-server')
     return getRemoteVisionServerSettings()

@@ -58,7 +58,7 @@ import { DEFAULT_EMBEDDER } from './embedding-models'
 import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
-import { llm, type LlmSettings } from './llm'
+import { isValidTextLorasInput, llm, type LlmSettings } from './llm'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
 import { isPortFreeOnAll, pickFreePort, preferredPort } from './free-port'
 import { isPackagedHost } from './runtime-env'
@@ -2827,6 +2827,17 @@ export async function startModelServer(
       }
       return void (async () => {
         const patch = (await readJson(req)) as LlmSettings
+        if (patch.textLoras !== undefined && !isValidTextLorasInput(patch.textLoras)) {
+          json(
+            res,
+            400,
+            errBody(
+              'textLoras must be an array of { path: string, scale?: number } entries.',
+              'invalid_request_error'
+            )
+          )
+          return
+        }
         await llm.setSettings(patch)
         json(res, 200, { success: true, settings: llm.getSettings() })
       })().catch((e) =>

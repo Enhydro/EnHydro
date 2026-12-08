@@ -352,6 +352,8 @@ const offGridApi = {
   downloadTextLora: (urlOrRepo: string, filename?: string) =>
     ipcRenderer.invoke('llm:download-text-lora', urlOrRepo, filename),
   deleteTextLora: (filename: string) => ipcRenderer.invoke('llm:delete-text-lora', filename),
+  browseHfLoras: (payload: { kind: 'text' | 'image'; query?: string }) =>
+    ipcRenderer.invoke('loras:browse-hf', payload),
   onTextLoraProgress: (
     callback: (progress: {
       filename: string
@@ -979,6 +981,7 @@ const offGridApi = {
       performanceMode?: 'conservative' | 'balanced' | 'extreme'
       gatewayMode?: 'single' | 'team'
       gatewayClients?: number | null
+      textLoras?: Array<{ path: string; scale?: number }>
     },
     modelReference?: string
   ) => ipcRenderer.invoke('llm:set-settings', s, modelReference),

@@ -177,6 +177,19 @@ export interface LlmSettings {
   textLoras?: TextLoraConfig[] // GGUF LoRA adapters applied via --lora / --lora-scaled
 }
 
+export function isValidTextLorasInput(input: unknown): input is TextLoraConfig[] {
+  if (!Array.isArray(input)) return false
+  for (const item of input) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) return false
+    const record = item as Record<string, unknown>
+    if (typeof record.path !== 'string') return false
+    if (record.scale !== undefined && (typeof record.scale !== 'number' || !Number.isFinite(record.scale))) {
+      return false
+    }
+  }
+  return true
+}
+
 export interface LlmSettingsUpdateOptions {
   /** Remote sync applies the winning value without creating a new local op. */
   emitSync?: boolean
@@ -423,6 +436,7 @@ export class LLMService {
   private speculativeDraftMax = 0
   private draftModel = ''
   private textLoras: TextLoraConfig[] = []
+  private textLorasSaveEpoch = 0
   private gatewayModeSetting: GatewayMode = 'single'
   /** Team mode's manual "requests at once"; null = Auto. */
   private gatewayClientsSetting: number | null = null
@@ -463,7 +477,11 @@ export class LLMService {
   // The settings the engine last launched with successfully, kept across a chain of queued launch
   // changes. A save that arrives mid-restart sees the engine stopped, so its own "before" is not a
   // working launch; a failure at the end of the chain restores this instead.
-  private lastWorkingLaunch: { settings: LlmSettings; explicit: Set<PresetField> } | null = null
+  private lastWorkingLaunch: {
+    settings: LlmSettings
+    explicit: Set<PresetField>
+    lorasEpoch?: number
+  } | null = null
   // Last ~50 stderr lines from llama-server, so we can explain WHY it died on
   // load (unknown arch / OOM / OS-too-old) instead of a blank "Down".
   private stderrTail: string[] = []
@@ -1211,6 +1229,9 @@ export class LLMService {
     ) {
       throw new Error('Draft token limit must be Auto (0) or a whole number from 1 to 16.')
     }
+    if (s.textLoras !== undefined && !isValidTextLorasInput(s.textLoras)) {
+      throw new Error('textLoras must be an array of { path: string, scale?: number } entries.')
+    }
     this.ensureLoaded()
     this.resolveModel()
     const priorSettings = this.getSettings()
@@ -1335,6 +1356,7 @@ export class LLMService {
           path: l.path.trim(),
           ...(typeof l.scale === 'number' && Number.isFinite(l.scale) ? { scale: l.scale } : {})
         }))
+      this.textLorasSaveEpoch += 1
     }
     const modeBefore = this.effectiveGatewayMode()
     // A setting the person changes now takes over from a headless launch's flag for it.
@@ -1370,9 +1392,10 @@ export class LLMService {
     // Quantized KV cache requires FlashAttention — auto-enable it so the pair is valid.
     if (this.kvCacheType !== 'f16' && !this.flashAttn) this.flashAttn = true
     const restorePrior = (
-      snapshot: { settings: LlmSettings; explicit: Set<PresetField> } = {
+      snapshot: { settings: LlmSettings; explicit: Set<PresetField>; lorasEpoch?: number } = {
         settings: priorSettings,
-        explicit: priorExplicit
+        explicit: priorExplicit,
+        lorasEpoch: this.textLorasSaveEpoch
       }
     ): void => {
       const priorSettings = snapshot.settings
@@ -1401,7 +1424,9 @@ export class LLMService {
       this.speculativeDecoding = priorSettings.speculativeDecoding ?? this.speculativeDecoding
       this.speculativeDraftMax = priorSettings.speculativeDraftMax ?? 0
       this.draftModel = priorSettings.draftModel ?? this.draftModel
-      this.textLoras = priorSettings.textLoras ?? this.textLoras
+      if (snapshot.lorasEpoch === undefined || snapshot.lorasEpoch === this.textLorasSaveEpoch) {
+        this.textLoras = priorSettings.textLoras ?? this.textLoras
+      }
       this.gatewayModeSetting = priorSettings.gatewayMode ?? this.gatewayModeSetting
       this.gatewayClientsSetting = priorSettings.gatewayClients ?? null
       this.userExplicit.clear()
@@ -1430,7 +1455,7 @@ export class LLMService {
       // launch change is already queued, which then owns the engine and its settings.
       if (this.launchRestartsPending === 0) {
         this.lastWorkingLaunch = this.initialized
-          ? { settings: priorSettings, explicit: priorExplicit }
+          ? { settings: priorSettings, explicit: priorExplicit, lorasEpoch: this.textLorasSaveEpoch }
           : null
       }
       // Held until this save's restart AND any recovery it triggers have settled, so a save that
@@ -1921,7 +1946,11 @@ export class LLMService {
         const args = this.launchArgsFor(at.ctxSize, at.gpuLayers, serverPath, cpuOnly)
         // Captured in the same step as the arguments: a save can land during init's earlier awaits,
         // so only this matches what actually ran. A successful spawn makes it the working launch.
-        const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
+        const launchedWith = {
+          settings: this.getSettings(),
+          explicit: new Set(this.userExplicit),
+          lorasEpoch: this.textLorasSaveEpoch
+        }
         if (await this.launchServer(serverPath, args)) {
           this.lastWorkingLaunch = launchedWith
           if (a > 0) {
@@ -1951,7 +1980,11 @@ export class LLMService {
             serverPath,
             cpuOnly
           )
-          const retriedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
+          const retriedWith = {
+            settings: this.getSettings(),
+            explicit: new Set(this.userExplicit),
+            lorasEpoch: this.textLorasSaveEpoch
+          }
           if (await this.launchServer(serverPath, retryArgs)) {
             this.lastWorkingLaunch = retriedWith
             return true

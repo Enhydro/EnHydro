@@ -29,6 +29,7 @@ export const VIEW_MODES = [
   'devices',
   'video',
   'scribe',
+  'coding',
   'notes',
   'guide'
 ] as const

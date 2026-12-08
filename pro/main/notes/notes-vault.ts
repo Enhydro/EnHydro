@@ -30,6 +30,20 @@ export function safeNotePath(rootDir: string, relPath: string): string {
     throw new Error('Note path escapes vault directory.')
   }
   const realRoot = fs.existsSync(rootResolved) ? fs.realpathSync(rootResolved) : rootResolved
+  let cursor = resolved
+  while (cursor !== rootResolved) {
+    try {
+      const st = fs.lstatSync(cursor)
+      if (st.isSymbolicLink() && !fs.existsSync(cursor)) {
+        throw new Error('Note path escapes vault directory via dangling symlink.')
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+    const parent = path.dirname(cursor)
+    if (parent === cursor) break
+    cursor = parent
+  }
   let ancestor = resolved
   while (!fs.existsSync(ancestor)) {
     const parent = path.dirname(ancestor)

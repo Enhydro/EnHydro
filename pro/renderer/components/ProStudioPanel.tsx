@@ -1,21 +1,17 @@
-import { availableDesktopApi } from '../available-desktop-api'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Brain,
-  Code,
   Copy,
   Eye,
   FloppyDisk,
   FolderOpen,
-  GitBranch,
   MagnifyingGlass,
   NotePencil,
-  Play,
   Sparkle
 } from '@phosphor-icons/react'
 import { Button } from '@renderer/components/ui/button'
 
-export type StudioTab = 'coding' | 'canvas' | 'research'
+export type StudioTab = 'canvas' | 'research'
 type EditorViewMode = 'edit' | 'split' | 'preview'
 type HumanizerVariant = 'Q4_K_M' | 'IQ3_XXS-QAT' | 'IQ2_XS-QAT'
 
@@ -122,17 +118,6 @@ export function ProStudioPanel({
   activeTab: StudioTab
   onTabChange: (tab: StudioTab) => void
 }): React.JSX.Element {
-  // Coding Mode state
-  const [workspace, setWorkspace] = useState('')
-  const [codingOutputTitle, setCodingOutputTitle] = useState('Output & File Viewer')
-  const [codingOutput, setCodingOutput] = useState('')
-  const [codingBusy, setCodingBusy] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchHits, setSearchHits] = useState<
-    Array<{ path: string; score: number; snippet: string }>
-  >([])
-  const [runCommand, setRunCommand] = useState('git status -sb')
-
   // Document Editor state
   const [canvasDoc, setCanvasDoc] = useState(
     '# Draft Document\n\nWrite, format, humanize, or polish your draft locally.'
@@ -161,15 +146,7 @@ export function ProStudioPanel({
   } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  const loadWorkspace = useCallback(async (): Promise<void> => {
-    const ws = await window.api.proInvoke?.('pro:coding:workspace:get').catch(() => null)
-    if (ws && typeof ws === 'object' && 'root' in ws) {
-      setWorkspace(String((ws as { root: string }).root))
-    }
-  }, [])
-
   useEffect(() => {
-    void loadWorkspace()
     void window.api
       .proInvoke?.('scribe:humanizer:status')
       .then((res) => {
@@ -190,54 +167,7 @@ export function ProStudioPanel({
     return () => {
       if (typeof off === 'function') off()
     }
-  }, [loadWorkspace])
-
-  const openWorkspaceFile = async (relPath: string): Promise<void> => {
-    setCodingBusy(true)
-    try {
-      const res = (await window.api.proInvoke?.('pro:coding:read-file', relPath)) as {
-        ok?: boolean
-        path?: string
-        content?: string
-        truncated?: boolean
-        error?: string
-      } | null
-      if (res?.ok) {
-        setCodingOutputTitle(`File: ${res.path ?? relPath}${res.truncated ? ' (truncated)' : ''}`)
-        setCodingOutput(res.content ?? '')
-      } else {
-        setCodingOutputTitle(`File: ${relPath}`)
-        setCodingOutput(res?.error ?? 'Unable to open file.')
-      }
-    } finally {
-      setCodingBusy(false)
-    }
-  }
-
-  const executeWorkspaceCommand = async (cmd: string): Promise<void> => {
-    const trimmed = cmd.trim()
-    if (!trimmed) return
-    setRunCommand(trimmed)
-    setCodingBusy(true)
-    setCodingOutputTitle(`Command: ${trimmed}`)
-    setCodingOutput(`Running \`${trimmed}\`…`)
-    try {
-      const res = (await window.api.proInvoke?.('pro:coding:run', trimmed)) as {
-        ok?: boolean
-        exitCode?: number
-        stdout?: string
-        stderr?: string
-      } | null
-      const parts = [res?.stdout?.trimEnd(), res?.stderr?.trimEnd()].filter(Boolean)
-      setCodingOutput(
-        parts.length > 0
-          ? `$ ${trimmed} (exit ${res?.exitCode ?? 0})\n\n${parts.join('\n\n')}`
-          : `$ ${trimmed} (exit ${res?.exitCode ?? 0}) — no output.`
-      )
-    } finally {
-      setCodingBusy(false)
-    }
-  }
+  }, [])
 
   const applyFormatting = (prefix: string, suffix = ''): void => {
     const el = editorRef.current
@@ -307,7 +237,6 @@ export function ProStudioPanel({
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              ['coding', 'Coding Mode', Code],
               ['canvas', 'Document Editor', NotePencil],
               ['research', 'Deep Research', Brain]
             ] as const
@@ -338,235 +267,7 @@ export function ProStudioPanel({
         </div>
       ) : null}
 
-      {activeTab === 'coding' ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-800/80 bg-neutral-900/40 px-3.5 py-2.5">
-            <div className="min-w-0 text-xs text-neutral-300">
-              Bound workspace:{' '}
-              <span className="font-mono text-emerald-300">{workspace || 'None selected'}</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={async () => {
-                  const chosen = await availableDesktopApi().pickLocalFolder?.({
-                    title: 'Bind Coding Workspace'
-                  })
-                  if (typeof chosen === 'string' && chosen) {
-                    await window.api.proInvoke?.('pro:coding:workspace:set', chosen)
-                    setWorkspace(chosen)
-                    setNotice(`Bound workspace: ${chosen}`)
-                  }
-                }}
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                Bind folder
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={codingBusy}
-                onClick={async () => {
-                  setCodingBusy(true)
-                  try {
-                    const [map, rules] = await Promise.all([
-                      window.api.proInvoke?.('pro:coding:repo-map', 80),
-                      window.api.proInvoke?.('pro:coding:repo-rules')
-                    ])
-                    const mapText =
-                      map && typeof map === 'object' && 'mapText' in map
-                        ? String((map as { mapText: string }).mapText)
-                        : ''
-                    const rulesText =
-                      rules && typeof rules === 'object' && 'combined' in rules
-                        ? String((rules as { combined: string }).combined)
-                        : ''
-                    setCodingOutputTitle('Repo Map & Rules')
-                    setCodingOutput(
-                      [mapText, rulesText].filter(Boolean).join('\n\n') ||
-                        'Bind a workspace folder with source files first.'
-                    )
-                  } finally {
-                    setCodingBusy(false)
-                  }
-                }}
-              >
-                Repo Map & Rules
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={codingBusy}
-                onClick={async () => {
-                  setCodingBusy(true)
-                  try {
-                    const res = (await window.api.proInvoke?.('pro:coding:git-review')) as {
-                      ok?: boolean
-                      draftCommit?: string
-                      diffStat?: string
-                      error?: string
-                    } | null
-                    setCodingOutputTitle('Git Diff Review')
-                    setCodingOutput(
-                      res?.ok
-                        ? `Draft commit: ${res.draftCommit}\n\n${res.diffStat || 'Working tree clean.'}`
-                        : res?.error || 'Git review unavailable.'
-                    )
-                  } finally {
-                    setCodingBusy(false)
-                  }
-                }}
-              >
-                <GitBranch className="h-3.5 w-3.5" />
-                Git Diff Review
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="space-y-3">
-              <div className="space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
-                <div className="text-xs font-medium text-neutral-200">Workspace Search</div>
-                <form
-                  className="flex gap-2"
-                  onSubmit={async (e) => {
-                    e.preventDefault()
-                    if (!window.api.proInvoke) return
-                    try {
-                      const res = (await window.api.proInvoke('pro:coding:search', searchQuery)) as {
-                        hits?: typeof searchHits
-                      } | null
-                      setSearchHits(res?.hits ?? [])
-                    } catch (err) {
-                      setNotice(err instanceof Error ? err.message : 'Workspace search failed.')
-                    }
-                  }}
-                >
-                  <input
-                    type="text"
-                    placeholder="Search files & symbols…"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-100 focus:border-emerald-500/40 focus:outline-none"
-                  />
-                  <Button type="submit" size="sm" variant="secondary">
-                    <MagnifyingGlass className="h-3.5 w-3.5" />
-                    Search
-                  </Button>
-                </form>
-                {searchHits.length > 0 ? (
-                  <ul className="max-h-36 space-y-1 overflow-auto pr-1">
-                    {searchHits.map((hit) => (
-                      <li key={hit.path}>
-                        <button
-                          type="button"
-                          onClick={() => void openWorkspaceFile(hit.path)}
-                          className="w-full rounded-lg border border-neutral-800/80 bg-neutral-950/70 px-2.5 py-1.5 text-left transition-colors hover:border-emerald-500/40"
-                        >
-                          <div className="truncate font-mono text-[11px] text-emerald-300">
-                            {hit.path}
-                          </div>
-                          <div className="truncate text-[11px] text-neutral-400">{hit.snippet}</div>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-
-              <div className="space-y-2 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
-                <div className="text-xs font-medium text-neutral-200">Command Runner</div>
-                <form
-                  className="flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    void executeWorkspaceCommand(runCommand)
-                  }}
-                >
-                  <input
-                    type="text"
-                    placeholder="Run command in workspace (e.g. npm test)…"
-                    value={runCommand}
-                    onChange={(e) => setRunCommand(e.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 font-mono text-xs text-neutral-100 focus:border-emerald-500/40 focus:outline-none"
-                  />
-                  <Button type="submit" size="sm" disabled={codingBusy}>
-                    <Play className="h-3.5 w-3.5" />
-                    Run
-                  </Button>
-                </form>
-                <div className="flex flex-wrap gap-1.5">
-                  {(['git status -sb', 'npm test', 'npm run typecheck', 'git diff --stat'] as const).map(
-                    (preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        disabled={codingBusy}
-                        onClick={() => void executeWorkspaceCommand(preset)}
-                        className="rounded-md border border-neutral-800 bg-neutral-950 px-2 py-0.5 font-mono text-[11px] text-neutral-300 hover:border-emerald-500/40 hover:text-emerald-300"
-                      >
-                        {preset}
-                      </button>
-                    )
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900/40 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="truncate text-xs font-medium text-neutral-200">
-                  {codingOutputTitle}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!codingOutput}
-                    onClick={() => {
-                      if (!codingOutput) return
-                      void navigator.clipboard.writeText(codingOutput)
-                      setNotice('Copied coding output.')
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!codingOutput}
-                    onClick={() => {
-                      if (!codingOutput) return
-                      setCanvasHistory((h) => [canvasDoc, ...h].slice(0, 10))
-                      setCanvasDoc(codingOutput)
-                      onTabChange('canvas')
-                    }}
-                  >
-                    Send to Canvas
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!codingOutput}
-                    onClick={() => {
-                      setCodingOutput('')
-                      setCodingOutputTitle('Output & File Viewer')
-                    }}
-                  >
-                    Clear
-                  </Button>
-                </div>
-              </div>
-              <pre className="h-[26rem] overflow-auto whitespace-pre-wrap rounded-lg border border-neutral-800 bg-neutral-950 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
-                {codingOutput ||
-                  'Bind a workspace and search files, run commands, inspect files, or generate a Repo Map / Git Diff Review.'}
-              </pre>
-            </div>
-          </div>
-        </div>
-      ) : activeTab === 'canvas' ? (
+      {activeTab === 'canvas' ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">

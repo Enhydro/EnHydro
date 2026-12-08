@@ -58,7 +58,7 @@ export function GodScreenSlot({ chat }: { readonly chat?: MemoryChatProps }): Re
   const [saving, setSaving] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [studioOpen, setStudioOpen] = useState(false)
-  const [studioTab, setStudioTab] = useState<StudioTab>('coding')
+  const [studioTab, setStudioTab] = useState<StudioTab>('canvas')
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [voiceMode, setVoiceMode] = useState(false)
   const [request, setRequest] = useState<GodChatRequest>({ count: 0 })

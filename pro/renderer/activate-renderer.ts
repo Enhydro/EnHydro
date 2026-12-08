@@ -6,6 +6,7 @@ import {
   ChatsCircle,
   CheckSquare,
   ClipboardText,
+  Code,
   Devices as DevicesIcon,
   FilmStrip,
   Graph,
@@ -42,6 +43,7 @@ import { DevicesScreen } from './screens/DevicesScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
 import { NotesScreen } from './screens/NotesScreen'
 import { ScribeScreen } from './screens/ScribeScreen'
+import { CodingScreen } from './screens/CodingScreen'
 import { VideoScreen } from './screens/VideoScreen'
 import { BoardScreen } from './screens/BoardScreen'
 import { BoardSettingsSection } from './board/BoardSettingsPanel'
@@ -120,6 +122,8 @@ export function renderProRouteView(viewMode: string, ctx: ProViewContext): React
       return createElement(VideoScreen)
     case 'scribe':
       return createElement(ScribeScreen)
+    case 'coding':
+      return createElement(CodingScreen)
     case 'notes':
       return createElement(NotesScreen, { ctx })
     case 'board':
@@ -147,6 +151,7 @@ export function activateRenderer(api: ProRendererApi): void {
     { route: 'notifications', label: 'Notifications', icon: Broadcast, order: 135 },
     { route: 'voice', label: 'Voice', icon: Waveform, order: 140 },
     { route: 'scribe', label: 'Scribe', icon: PenNib, order: 145 },
+    { route: 'coding', label: 'Coding Mode', icon: Code, order: 147 },
     { route: 'notes', label: 'Notes', icon: Notebook, order: 150 },
     { route: 'vault', label: 'Vault', icon: ShieldCheck, order: 155 },
     { route: 'clipboard', label: 'Clipboard', icon: ClipboardText, order: 160 },

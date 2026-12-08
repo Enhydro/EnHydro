@@ -154,6 +154,7 @@ const LAUNCH_VIEWS: Record<string, ViewMode> = {
   '/devices': 'devices',
   '/video': 'video',
   '/scribe': 'scribe',
+  '/coding': 'coding',
   '/notes': 'notes',
   '/board': 'board',
   '/guide': 'guide'
@@ -227,6 +228,7 @@ function routePath(
     devices: '/devices',
     video: '/video',
     scribe: '/scribe',
+    coding: '/coding',
     notes: '/notes',
     board: '/board',
     guide: '/guide'
@@ -1122,6 +1124,7 @@ function AppContent(): React.JSX.Element {
   const navItems = (...items: Array<NavItem | null>): NavItem[] =>
     items.filter((item): item is NavItem => item !== null)
   const boardEntry = getRegisteredNav().find((entry) => entry.route === 'board')
+  const codingEntry = getRegisteredNav().find((entry) => entry.route === 'coding')
   const featureGroups = [
     {
       label: 'Discover',
@@ -1164,6 +1167,13 @@ function AppContent(): React.JSX.Element {
         proItem('tasks'),
         proItem('voice'),
         proItem('scribe'),
+        codingEntry
+          ? {
+              label: codingEntry.label,
+              icon: <codingEntry.icon className="h-5 w-5 shrink-0" />,
+              view: 'coding' as const
+            }
+          : null,
         proItem('video')
       )
     },

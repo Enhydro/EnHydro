@@ -432,6 +432,7 @@ else { __ogShow('No React component found — define a component named App or a 
       }
     }
     const onMessage = (event: MessageEvent): void => {
+      if (event.origin !== 'null' && event.origin !== window.location.origin) return
       if (event.source !== previewFrameRef.current?.contentWindow) return
       const message = event.data as
         { __ogComicTts?: string; text?: unknown; voice?: unknown; model?: unknown } | undefined

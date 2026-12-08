@@ -2516,8 +2516,8 @@ let startingGateway = false
 /** A request from this machine. The gateway listens on every interface (phones reach the models),
  *  so a route that changes settings checks this itself: nothing else stands in front of it. */
 function isLocalCaller(req: http.IncomingMessage): boolean {
-  const remote = req.socket.remoteAddress
-  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
+  const addr = req.socket.remoteAddress?.replace(/^::ffff:/, '')
+  return addr === '127.0.0.1' || addr === '::1'
 }
 
 /** Routes a website must never reach: tool and file access over /mcp, search, settings writes, and model

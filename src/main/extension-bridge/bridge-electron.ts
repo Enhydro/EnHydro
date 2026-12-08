@@ -191,7 +191,8 @@ export async function confirmPairing(
   const win = BrowserWindow.getAllWindows()[0]
   win?.show()
   win?.focus()
-  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peerAddress)
+  const addr = peerAddress.replace(/^::ffff:/, '')
+  const local = addr === '127.0.0.1' || addr === '::1'
   // The browser's features are part of Pro: say so before pairing, not after.
   const pro = proEnabled()
   const controller = new AbortController()

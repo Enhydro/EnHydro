@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { execFile } from 'node:child_process'
 
 // A strict snap reaches the microphone and camera only through plugs. Until Snapcraft approves
@@ -12,12 +13,20 @@ export function isSnapMediaPlug(plug: unknown): plug is SnapMediaPlug {
   return SNAP_MEDIA_PLUGS.includes(plug as SnapMediaPlug)
 }
 
+function snapctlBinary(): string {
+  if (fs.existsSync('/usr/bin/snapctl')) return '/usr/bin/snapctl'
+  if (fs.existsSync('/snap/bin/snapctl')) return '/snap/bin/snapctl'
+  return '/usr/bin/snapctl'
+}
+
 /** `snapctl is-connected` exits 0 when the plug is connected and 1 when it is not. */
 export type PlugConnected = (plug: SnapMediaPlug) => Promise<boolean | null>
 
 const snapctlIsConnected: PlugConnected = (plug) =>
   new Promise((resolve) => {
-    execFile('snapctl', ['is-connected', plug], { timeout: 5_000 }, (error) => {
+    if (!isSnapMediaPlug(plug)) return resolve(null)
+    const allowedPlug: SnapMediaPlug = plug === 'audio-record' ? 'audio-record' : 'camera'
+    execFile(snapctlBinary(), ['is-connected', allowedPlug], { timeout: 5_000 }, (error) => {
       if (!error) return resolve(true)
       const code: unknown = (error as { code?: unknown }).code
       // Any other failure (no snapctl, an old snapd) says nothing about the plug.

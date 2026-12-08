@@ -80,8 +80,9 @@ export function denormalize(nx: number, ny: number, bounds: Bounds): Point {
 type CoordinateMapper = (x: number, y: number, bounds: Bounds) => Point | null
 
 function extractPoint(raw: string, bounds: Bounds, map: CoordinateMapper): Point | null {
-  const pointTag = raw.match(/<point>\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*<\/point>/i)
-  const paren = raw.match(/\(?\s*(-?\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(-?\d+(?:\.\d+)?)/)
+  const pointTag = /<point>\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*<\/point>/i.exec(raw)
+  const trimmed = raw.replace(/^\(\s*/, '')
+  const paren = /(-?\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(-?\d+(?:\.\d+)?)/.exec(trimmed)
   const match = pointTag ?? paren
   if (!match) {
     return null

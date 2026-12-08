@@ -50,8 +50,15 @@ export function artifactTitle(kind: ArtifactKindContract, code: string): string 
   }
   if (kind === 'text') {
     for (const line of code.split(/\r?\n/)) {
-      const heading = /^[ \t]{0,3}#{1,3}[ \t]+(.+)$/.exec(line)?.[1]?.trim()
-      if (heading) return heading.slice(0, 80)
+      const leading = line.length - line.replace(/^[ \t]+/, '').length
+      if (leading > 3) continue
+      const rest = line.slice(leading)
+      let hashes = 0
+      while (hashes < 3 && rest[hashes] === '#') hashes++
+      if (hashes >= 1 && (rest[hashes] === ' ' || rest[hashes] === '\t')) {
+        const heading = rest.slice(hashes + 1).trim()
+        if (heading) return heading.slice(0, 80)
+      }
     }
   }
   if (kind === 'react') {

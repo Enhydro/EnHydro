@@ -1757,24 +1757,24 @@ export function setupIPC(): void {
     'loras:browse-hf',
     async (_e, payload?: { kind?: 'text' | 'image'; query?: string } | null) => {
       const kind = payload?.kind === 'image' ? 'image' : 'text'
-      const q = String(payload?.query ?? '').trim()
-      const params = new URLSearchParams({
-        limit: '40',
-        sort: 'downloads',
-        direction: '-1',
-        full: 'true'
-      })
+      const rawQuery = typeof payload?.query === 'string' ? payload.query : ''
+      const q = rawQuery.replace(/[\r\n\0]/g, ' ').trim().slice(0, 120)
+      const url = new URL('https://huggingface.co/api/models')
+      url.searchParams.set('limit', '40')
+      url.searchParams.set('sort', 'downloads')
+      url.searchParams.set('direction', '-1')
+      url.searchParams.set('full', 'true')
       if (kind === 'text') {
-        params.set('pipeline_tag', 'text-generation')
-        params.set('filter', 'gguf')
-        params.set('search', q ? `${q} lora` : 'lora')
+        url.searchParams.set('pipeline_tag', 'text-generation')
+        url.searchParams.set('filter', 'gguf')
+        url.searchParams.set('search', q ? `${q} lora` : 'lora')
       } else {
-        params.set('pipeline_tag', 'text-to-image')
-        params.set('filter', 'lora')
-        if (q) params.set('search', q)
+        url.searchParams.set('pipeline_tag', 'text-to-image')
+        url.searchParams.set('filter', 'lora')
+        if (q) url.searchParams.set('search', q)
       }
       try {
-        const res = await fetch(`https://huggingface.co/api/models?${params.toString()}`, {
+        const res = await fetch(url, {
           headers: { Accept: 'application/json' },
           signal: AbortSignal.timeout(10_000)
         })

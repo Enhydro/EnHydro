@@ -25,8 +25,8 @@ import { MAX_SEALED_REQUEST_BYTES } from './bridge-limits'
 
 function isPrivatePeer(req: http.IncomingMessage): boolean {
   const remote = req.socket.remoteAddress
-  if (remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1') return true
   const host = remote?.replace(/^::ffff:/, '')
+  if (host === '127.0.0.1' || host === '::1') return true
   // The same route policy that Sync uses: LAN and Tailscale peers, never public IPs.
   return ['lan', 'tailscale'].some(
     (kind) => validatePairingQrRoute({ kind, host, port: GATEWAY_PORT }) !== undefined

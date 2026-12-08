@@ -34,10 +34,9 @@ jobs:
           sudo apt-get install -y ninja-build liburing-dev libpcre2-dev python3
 
       - name: Install CUDA Toolkit 13.0
-        uses: Jimver/cuda-toolkit@v0.2.21
+        uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: '13.0.0'
-          sub-packages: '["cuda-compiler-13-0", "cuda-libraries-dev-13-0"]'
 
       - name: Checkout dialectmaterial/extensa
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -95,10 +94,9 @@ jobs:
           arch: x64
 
       - name: Install CUDA Toolkit 13.0
-        uses: Jimver/cuda-toolkit@v0.2.21
+        uses: Jimver/cuda-toolkit@v0.2.36
         with:
           cuda: '13.0.0'
-          sub-packages: '["cuda-compiler-13-0", "cuda-libraries-dev-13-0"]'
 
       - name: Install static PCRE2 via vcpkg
         shell: pwsh

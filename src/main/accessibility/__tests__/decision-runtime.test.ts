@@ -17,12 +17,12 @@ import {
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
 import {
-  installFakeKevRuntime,
   installKevModel,
   type FakeKevRuntime,
   type KevStart
 } from '../../__tests__/harness/fake-kev-runtime'
 import { holdDecisionPorts } from '../../__tests__/harness/decision-port-lock'
+import { installHostKevRuntime } from './install-host-kev-runtime'
 
 // Other test files that start Decision servers take turns with this one, file by file. Taken while
 // the file loads, so a wait for another file's turn is never a test's or hook's time.
@@ -41,6 +41,7 @@ vi.mock('electron', () => ({
 import { DecisionRuntime, DecisionRuntimeError } from '../decision-runtime'
 import { DECIDER_2B, KEV_4B_ID, KEV_9B_ID } from '../../models-manager'
 import { llm } from '../../llm'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 let bin: string
 let engine: FakeLlamaEngine
@@ -80,7 +81,7 @@ beforeEach(async () => {
   bin = fs.mkdtempSync(path.join(ROOT, 'bin-'))
   process.env.OFFGRID_BIN_DIR = bin
   engine = installFakeLlamaEngine(bin, ['llama'])
-  kev = installFakeKevRuntime(bin)
+  kev = installHostKevRuntime(bin)
 })
 
 afterEach(async () => {
@@ -89,8 +90,8 @@ afterEach(async () => {
     if (processAlive(pid)) process.kill(pid, 'SIGKILL')
 })
 
-afterAll(() => {
-  fs.rmSync(ROOT, { recursive: true, force: true })
+afterAll(async () => {
+  await removeProfile(ROOT)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR
@@ -155,7 +156,8 @@ describe('DecisionRuntime', () => {
       await Promise.all(held.map((server) => new Promise((resolve) => server.close(resolve))))
     }
 
-    fs.rmSync(path.join(bin, 'llama'), { recursive: true, force: true })
+    // A stopped engine holds its executable until it has finished exiting.
+    fs.rmSync(path.join(bin, 'llama'), { recursive: true, force: true, maxRetries: 20 })
     await expect(runtime().start(DECIDER_2B.id)).rejects.toThrow('engine is missing')
     expect(engine.launches()).toHaveLength(0)
   })

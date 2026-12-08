@@ -33,17 +33,18 @@ def words(t):
 
 def rows_from(path, limit=None):
     out = []
-    for line in open(path):
-        r = json.loads(line)
-        if 'messages' in r:
-            req, resp = r['messages'][0]['content'], r['messages'][1]['content']
-        else:
-            req, resp = r['request'], r['response']
-        goal, step, cands, gold = parse(req, resp)
-        if gold and any(ref == gold for ref, _ in cands) and len(cands) > 3:
-            out.append((goal, step, cands, gold))
-        if limit and len(out) >= limit:
-            break
+    with open(path) as input_file:
+        for line in input_file:
+            r = json.loads(line)
+            if 'messages' in r:
+                req, resp = r['messages'][0]['content'], r['messages'][1]['content']
+            else:
+                req, resp = r['request'], r['response']
+            goal, step, cands, gold = parse(req, resp)
+            if gold and any(ref == gold for ref, _ in cands) and len(cands) > 3:
+                out.append((goal, step, cands, gold))
+            if limit and len(out) >= limit:
+                break
     return out
 
 
@@ -101,7 +102,8 @@ def main():
     base.fit(train_dataloader=DataLoader(examples, shuffle=True, batch_size=128), epochs=a.epochs, warmup_steps=200, show_progress_bar=False)
     base.save(a.out)
     report['tuned'] = {k: recall(base, v) for k, v in test.items()}
-    json.dump(report, open(os.path.join(a.out, 'report.json'), 'w'), indent=1)
+    with open(os.path.join(a.out, 'report.json'), 'w') as output_file:
+        json.dump(report, output_file, indent=1)
     print(json.dumps(report), flush=True)
 
 

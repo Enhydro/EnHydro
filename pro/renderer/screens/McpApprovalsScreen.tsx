@@ -76,7 +76,10 @@ export function McpApprovalsScreen(): React.JSX.Element {
     >
       <div className="space-y-3">
         {error ? (
-          <div role="alert" className="rounded-md border border-red-900/60 bg-red-950/30 p-3 text-sm text-red-200">
+          <div
+            role="alert"
+            className="rounded-md border border-red-900/60 bg-red-950/30 p-3 text-sm text-red-200"
+          >
             {error}
           </div>
         ) : null}
@@ -128,7 +131,9 @@ export function McpApprovalsScreen(): React.JSX.Element {
               </div>
             </div>
             <details className="mt-3">
-              <summary className="cursor-pointer text-xs text-neutral-400">Review action details</summary>
+              <summary className="cursor-pointer text-xs text-neutral-400">
+                Review action details
+              </summary>
               <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-neutral-950/70 p-3 text-xs text-neutral-300">
                 {item.detail}
               </pre>

@@ -188,9 +188,31 @@ function codeRanges(text, from = 0) {
   }
   if (open) out.push([open.start, text.length]);
   const inFence = (i) => out.some(([s, e]) => i >= s && i < e);
-  for (const m of text.slice(from).matchAll(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)|`+[^`]`+/g)) {
-    const s = from + (m.index ?? 0);
-    if (!inFence(s) && !m[0].includes("\n\n")) out.push([s, s + m[0].length]);
+  for (let i = from; i < text.length; ) {
+    if (text[i] !== "`") {
+      i++;
+      continue;
+    }
+    let ticks = 0;
+    while (i + ticks < text.length && text[i + ticks] === "`") ticks++;
+    const close = "`".repeat(ticks);
+    let j = i + ticks;
+    let matched = -1;
+    while (j < text.length) {
+      const k = text.indexOf(close, j);
+      if (k < 0) break;
+      if (text[k - 1] !== "`" && text[k + ticks] !== "`") {
+        matched = k + ticks;
+        break;
+      }
+      j = k + 1;
+    }
+    if (matched >= 0) {
+      if (!inFence(i) && !text.slice(i, matched).includes("\n\n")) out.push([i, matched]);
+      i = matched;
+    } else {
+      i += ticks;
+    }
   }
   for (const m of text.slice(from).matchAll(/<!--[\s\S]*?(?:-->|$)|%%[\s\S]*?(?:%%|$)/g)) {
     const s = from + (m.index ?? 0);
@@ -201,9 +223,9 @@ function codeRanges(text, from = 0) {
 var inside = (ranges, i) => ranges.some(([s, e]) => i >= s && i < e);
 var WIKI_INNER = String.raw`(?:[^[\]\n]|\[[^[\]\n]*\])`;
 var WIKI_RE = new RegExp(String.raw`(!?)\[\[(${WIKI_INNER}*?)\]\]`, "g");
-var MD_LINK_RE = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(\s*(<[^>\n]*>|[^)\s]+)(\s+"[^"\n]*")?\s*\)/g;
+var MD_LINK_RE = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\([ \t]*(<[^>\n]*>|[^)\s]+)(?:[ \t]+"[^"\n]*")?[ \t]*\)/g;
 var TAG_RE = /(?<![\p{L}\p{N}_/&#\])`])#([\p{L}\p{N}_\-/]+)/gu;
-var HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*(?:[ \t]#+[ \t]*)?$/gm;
+var HEADING_RE = /^ {0,3}(#{1,6})[ \t]+([^\r\n]*)$/gm;
 var BLOCK_ID_RE = /(?:^|[ \t])\^([a-zA-Z0-9-]+)[ \t]*$/gm;
 var EXTERNAL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
 function parseWikiInner(inner, innerStart) {
@@ -293,7 +315,8 @@ function parseNote(text) {
   const tags = frontmatterTags(properties).map((tag) => ({ tag, span: null }));
   for (const m of text.matchAll(TAG_RE)) {
     const start = m.index ?? 0;
-    const tag = (m[1] ?? "").replace(/\/+$/, "");
+    let tag = m[1] ?? "";
+    while (tag.endsWith("/")) tag = tag.slice(0, -1);
     if (start < fm.bodyStart || inside(code, start) || inside(linkSpans, start)) continue;
     if (!/[^\d/]/u.test(tag)) continue;
     tags.push({ tag, span: [start, start + 1 + tag.length] });
@@ -302,7 +325,10 @@ function parseNote(text) {
   for (const m of text.matchAll(HEADING_RE)) {
     const start = m.index ?? 0;
     if (start < fm.bodyStart || inside(code, start)) continue;
-    headings.push({ level: (m[1] ?? "").length, text: (m[2] ?? "").trim(), span: [start, start + m[0].length] });
+    let hText = (m[2] ?? "").trimEnd();
+    const trail = /[ \t]+#+$/.exec(hText);
+    if (trail) hText = hText.slice(0, trail.index).trimEnd();
+    headings.push({ level: (m[1] ?? "").length, text: hText.trimStart(), span: [start, start + m[0].length] });
   }
   const blockIds = [];
   for (const m of text.matchAll(BLOCK_ID_RE)) {
@@ -311,7 +337,7 @@ function parseNote(text) {
     const id = m[1];
     const lineStart = text.lastIndexOf("\n", at - 1) + 1;
     let blockEnd = at;
-    let blockStart = lineStart;
+    let blockStart;
     if (text.slice(lineStart, at).trim() === "") {
       blockEnd = lineStart;
       while (blockEnd > fm.bodyStart && /\s/.test(text[blockEnd - 1])) blockEnd--;

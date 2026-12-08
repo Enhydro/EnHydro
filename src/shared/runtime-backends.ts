@@ -1,6 +1,7 @@
 /** Live model placement. Availability and model selection are separate from residency. */
 export type RuntimeId =
   | 'chat'
+  | 'board'
   | 'image'
   | 'video'
   | 'speech'

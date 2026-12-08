@@ -17,7 +17,10 @@ ap.add_argument('--tasks'); ap.add_argument('--runs', nargs='+', default=[]); ap
 ap.add_argument('--url', default='http://127.0.0.1:8095/v1'); ap.add_argument('--model', default='qwen38')
 ap.add_argument('--workers', type=int, default=16); ap.add_argument('--page-chars', type=int, default=12000)
 a = ap.parse_args()
-tasks = {t['id']: t for t in json.load(open(a.tasks))} if a.tasks else {}
+tasks = {}
+if a.tasks:
+    with open(a.tasks) as input_file:
+        tasks = {t['id']: t for t in json.load(input_file)}
 words = lambda s: set(re.findall(r'[a-z0-9₹$€.%]+', s.lower()))
 
 
@@ -75,7 +78,9 @@ def ask(goal, answer, page):
 
 
 def judge_one(path):
-    r = json.load(open(path)); t = tasks.get(r.get('id'))
+    with open(path) as input_file:
+        r = json.load(input_file)
+    t = tasks.get(r.get('id'))
     if not t:
         return None
     out = {'id': r['id'], 'group': t.get('group', 'v1'), 'end': r.get('end')}
@@ -104,16 +109,20 @@ def wilson(k, n, z=1.96):
 
 
 if a.eval:
+    with open(a.eval) as input_file:
+        rows = json.load(input_file)
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        verdicts = list(ex.map(judge_answer, json.load(open(a.eval))))
-    json.dump(verdicts, open(a.eval.replace('.json', '.judged.json'), 'w'), indent=1, ensure_ascii=False)
+        verdicts = list(ex.map(judge_answer, rows))
+    with open(a.eval.replace('.json', '.judged.json'), 'w') as output_file:
+        json.dump(verdicts, output_file, indent=1, ensure_ascii=False)
     print(json.dumps({'judged': len(verdicts), 'pass': sum(v['verdict'] == 'pass' for v in verdicts)}))
 
 for d in a.runs:
     files = [f for f in glob.glob(os.path.join(d, '*.json')) if not os.path.basename(f).startswith(('summary', 'graded', 'judged'))]
     with cf.ThreadPoolExecutor(a.workers) as ex:
         res = [x for x in ex.map(judge_one, files) if x]
-    json.dump(res, open(os.path.join(d, 'judged.json'), 'w'), indent=1, ensure_ascii=False)
+    with open(os.path.join(d, 'judged.json'), 'w') as output_file:
+        json.dump(res, output_file, indent=1, ensure_ascii=False)
     groups = {}
     for x in res:
         g = groups.setdefault(x['group'], {'pass': 0, 'false_success': 0, 'honest_fail': 0, 'unjudged': 0})

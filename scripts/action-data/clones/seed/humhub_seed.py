@@ -87,7 +87,8 @@ def main(out):
         if (b, a) not in pairs:
             pairs.add((a, b))
     plan['friends'] = sorted(pairs)
-    json.dump(plan, open(out, 'w'), indent=1)
+    with open(out, 'w') as output_file:
+        json.dump(plan, output_file, indent=1)
     print('plan', {k: len(v) for k, v in plan.items()}, 'comments', sum(len(p['comments']) for p in plan['posts']))
 
 

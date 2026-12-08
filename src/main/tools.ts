@@ -7,6 +7,7 @@
 
 import { track } from './analytics'
 import { offgridGuideTool } from './tools/offgrid-guide-tool'
+import { WORKSPACE_TOOL_SPECS } from './tools/workspace-tools'
 import { llm } from './llm'
 import { replyLanguageLine, replyLanguageReminder } from '@offgrid/i18n'
 import type { GenerationMetrics } from '../shared/generation-metrics'
@@ -25,11 +26,12 @@ import { projectDocumentsMode, type ProjectDocumentsMode } from './documents/pro
 import { buildContentParts } from './llm/chat-payload'
 import { readImages } from './llm/read-images'
 import { stripTags, htmlToText } from './tools-parsers'
-import { evaluateArithmetic } from './calculator'
+import { evaluateExpression } from './calculator'
 import type { SearchKind, SearchResult } from '../shared/search-contract'
 import { selectToolExtensions } from './tools/extension-select'
+import { ROUTINE_APPROVAL_PROMPT } from './tools/routine-turn'
 import { isTaskAction } from './tools/nativeActionToolExtension-logic'
-import { callHookAsync, HOOKS } from './bootstrap/hookRegistry'
+import { callHook, callHookAsync, HOOKS } from './bootstrap/hookRegistry'
 import {
   CONVERSATION_SUMMARY_MAX_TOKENS,
   boundToolResult,
@@ -75,6 +77,7 @@ import {
   type ToolOrigin
 } from './tools/tool-origin'
 import { selectChatToolSchemas } from './tools/chat-tool-selection'
+import { directWebLookup } from './tools/direct-web-lookup'
 import { budgetTools } from './tools/tool-budget'
 import {
   claimsTaskLaunch,
@@ -98,6 +101,9 @@ function disabledSet(): Set<string> {
   } catch {
     return new Set()
   }
+}
+function switchedOff(name: string): boolean {
+  return getSetting<boolean>('toolsEnabled', true) === false || disabledSet().has(name)
 }
 export function setToolEnabled(name: string, enabled: boolean): void {
   const set = disabledSet()
@@ -326,6 +332,7 @@ function searchInstead(
 
 const TOOLS: ToolDef[] = [
   offgridGuideTool,
+  ...WORKSPACE_TOOL_SPECS,
   {
     name: 'web_search',
     description:
@@ -416,18 +423,24 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'calculator',
-    description: 'Evaluate a basic arithmetic expression and return the numeric result.',
+    description:
+      'Calculate a maths or science expression exactly. Use it for any sum, percentage, power, root, logarithm, trigonometry, factorial, combination or statistic instead of working it out yourself.',
     parameters: {
       type: 'object',
-      properties: { expression: { type: 'string', description: 'e.g. "(3+4)*2/7"' } },
+      properties: {
+        expression: {
+          type: 'string',
+          description:
+            'Operators + - * / ^ % ! and parentheses. sqrt, root, exp, ln, log, sin, cos, tan and their inverses (radians; write 30 deg for degrees), nCr, nPr, gcd, mean, median, stdev, pi, e, speed_of_light and other constants. e.g. "sin(30 deg) + ln(100)"'
+        }
+      },
       required: ['expression']
     },
     run: (a) => {
-      const expr = String(a.expression ?? '')
       try {
-        return String(evaluateArithmetic(expr))
-      } catch {
-        return 'Error: only basic arithmetic is allowed.'
+        return String(evaluateExpression(String(a.expression ?? '')))
+      } catch (e) {
+        return `Error: ${(e as Error).message}.`
       }
     }
   },
@@ -613,10 +626,14 @@ function schemas(
 /** The tools a paired browser's agent is offered: the same built-ins and extensions this chat
  *  uses, minus what Settings turned off. generate_image is left out; its image lands in chat. */
 export async function enabledToolSchemas(
-  exts: ToolExtension[]
+  exts: ToolExtension[],
+  scope: { projectActive?: boolean; allMemory?: boolean } = {}
 ): Promise<{ schema: unknown; extension?: ToolExtension }[]> {
   const off = disabledSet()
-  const builtins = schemas(false, { projectActive: false, allMemory: true }).map((schema) => ({
+  const builtins = schemas(false, {
+    projectActive: scope.projectActive ?? false,
+    allMemory: scope.allMemory ?? true
+  }).map((schema) => ({
     schema
   }))
   const extended = await Promise.all(
@@ -638,7 +655,12 @@ function toolFeature(name: string): 'web_search' | 'image_generation' | 'tools' 
 
 /** Normalize a tool's return (bare string or structured) to a ToolResult. */
 function asToolResult(r: string | ToolResult): ToolResult {
-  return typeof r === 'string' ? { text: r } : r
+  if (typeof r !== 'string') return r
+  const exitMatch = /^Exit code:\s*(\d+)/.exec(r)
+  if (exitMatch && Number(exitMatch[1]) !== 0) {
+    return { text: r, status: 'failed' }
+  }
+  return { text: r }
 }
 
 /** Dispatch a tool call UNIFORMLY: a registered extension that owns the name wins,
@@ -660,6 +682,20 @@ export async function runTool(
     if (!isToolAllowedForOrigin(name, origin.origin, { ...origin, extension: ext })) {
       return {
         text: toolOriginRefusal(name),
+        status: 'failed',
+        authoritative: true
+      }
+    }
+    // A routine turn runs unwatched, so a switched-off tool stays off even when the model names it.
+    if (ctx.actionSource === 'routine' && switchedOff(name)) {
+      return { text: `Error: ${name} is switched off in Settings.`, status: 'failed' }
+    }
+    if (
+      origin.origin === 'bridge' &&
+      (name === 'write_file' || name === 'edit_file' || name === 'run_command')
+    ) {
+      return {
+        text: `Error: ${name} is disabled for browser origins.`,
         status: 'failed',
         authoritative: true
       }
@@ -743,9 +779,11 @@ export async function selectChatTools(
     connectors?: boolean
     projectId?: string
     allMemory?: boolean
+    noMemory?: boolean
     imageAvailable?: boolean
     videoAvailable?: boolean
     conversationId?: string
+    actionSource?: 'chat' | 'routine'
   } = {},
   history: { role: string; content: string }[] = []
 ): Promise<{
@@ -762,8 +800,11 @@ export async function selectChatTools(
   // alongside the built-ins. Schemas are built once per turn; each extension
   // caches whatever per-turn state it needs for execute(). Free build registers
   // no extensions, so this is just the built-ins.
+  // The Assistant offers its browser and desktop tools even when they are switched off, because a
+  // person chose it for that turn. A routine turn gets only what is switched on.
+  const assistantOverride = !!opts.assistantOnly && opts.actionSource !== 'routine'
   const exts =
-    toolsEnabled || opts.assistantOnly
+    toolsEnabled || assistantOverride
       ? selectToolExtensions(getToolExtensions(), {
           // Settings → Connectors can switch every connector off at once, like tools.
           connectors:
@@ -790,7 +831,7 @@ export async function selectChatTools(
         ) {
           return false
         }
-        if (opts.assistantOnly && (name === 'web_use' || name === 'computer_use')) return true
+        if (assistantOverride && (name === 'web_use' || name === 'computer_use')) return true
         return toolsEnabled && (typeof name !== 'string' || !disabled.has(name))
       })
       if (enabledSchemas.length) {
@@ -815,7 +856,7 @@ export async function selectChatTools(
   const builtins = toolsEnabled
     ? schemas(
         imageAvailable,
-        { projectActive: !!opts.projectId, allMemory: !!opts.allMemory },
+        { projectActive: !!opts.projectId && !opts.noMemory, allMemory: !!opts.allMemory && !opts.noMemory },
         opts.allTools
       ).filter((schema) =>
         isToolAllowedForOrigin(
@@ -838,16 +879,27 @@ export async function selectChatTools(
       : []
   const otherExtSchemas = extSchemas.filter((schema) => !assistantRequiredTools.includes(schema))
   const rawTools = [...assistantRequiredTools, ...builtins, ...otherExtSchemas]
+  const directName = query && opts.origin !== 'bridge' ? directWebLookup(query)?.name : undefined
+  const directSchema = directName
+    ? builtins.find(
+        (schema) => (schema as { function?: { name?: unknown } }).function?.name === directName
+      )
+    : undefined
   const {
     tools: relevantTools,
     protectedToolCount,
     droppedCount
-  } = await selectChatToolSchemas(query, rawTools, assistantRequiredTools, {
-    ...opts,
-    imageAvailable,
-    history,
-    contextSize: await llm.contextWindow()
-  })
+  } = await selectChatToolSchemas(
+    query,
+    rawTools,
+    [...assistantRequiredTools, ...(directSchema ? [directSchema] : [])],
+    {
+      ...opts,
+      imageAvailable,
+      history,
+      contextSize: await llm.contextWindow()
+    }
+  )
   const relevantNames = new Set(
     relevantTools.flatMap((schema) => {
       const name = (schema as { function?: { name?: unknown } }).function?.name
@@ -858,6 +910,20 @@ export async function selectChatTools(
     if (![...hint.names].some((name) => relevantNames.has(name))) continue
     hints.push(hint.text)
     hintSources.push(hint.source)
+  }
+  const hasWorkspaceTools = [
+    'read_file',
+    'write_file',
+    'edit_file',
+    'list_dir',
+    'search_files',
+    'run_command'
+  ].some((name) => relevantNames.has(name))
+  if (hasWorkspaceTools) {
+    hints.push(
+      'Workspace tools are active. When asked to create, edit, inspect, or run code/files, actually call write_file, edit_file, read_file, list_dir, search_files, or run_command — then read back or test the result and report the exact file path.'
+    )
+    hintSources.push('workspaceTools')
   }
   if (droppedCount) {
     hints.push(
@@ -1056,12 +1122,15 @@ export async function toolChat(
   const projectKnowledgeMode = opts.projectId
     ? projectDocumentsMode(getSetting<unknown>('knowledgeBaseRetrieval', null))
     : undefined
+  const offeredNames = new Set(
+    tools.map((schema) => (schema as { function?: { name?: unknown } }).function?.name)
+  )
   // The system prompt in order, each addition named by its source so the request log can show
   // where the prompt goes. The text sent is the parts joined as they are.
   const systemParts: [source: string, text: string][] = [
     [
       'base',
-      'You are Off Grid AI, a private on-device assistant. Answer general questions using your knowledge. Use the provided tools when they help answer precisely. Before calling web_use, use the full conversation and ask the user one concise set of questions only when a material fact is missing. Answer questions directly. Call web_use only when the user asks you to do something on a website. Keep answers concise.'
+      'You are Off Grid AI, a private on-device assistant. Answer general questions using your knowledge. Use the provided tools when they help answer precisely. Answer questions directly and concisely.'
     ],
     [
       'memory',
@@ -1072,12 +1141,38 @@ export async function toolChat(
     ['projectKnowledge', opts.projectId ? projectKnowledgeHint(projectKnowledgeMode) : ''],
     ['projectInstructions', projectPrompt ? `\n\nProject instructions:\n${projectPrompt}` : ''],
     [
+      'webReading',
+      [
+        offeredNames.has('web_search')
+          ? ' Use web_search for current information such as weather, news, or prices.'
+          : '',
+        offeredNames.has('read_url')
+          ? ' Use read_url to read or summarize a specific web page.'
+          : ''
+      ].join('')
+    ],
+    [
       'acting',
-      opts.assistantOnly
-        ? ' web_use and computer_use are available when the user asks you to do something on a website or in a desktop app.'
-        : ''
+      [
+        offeredNames.has('web_use')
+          ? ' Call web_use only when the user asks you to do something on a website. Use the full conversation and ask one concise set of questions only when a material fact is missing.'
+          : '',
+        offeredNames.has('computer_use')
+          ? ' Use computer_use when the user asks you to do something in a desktop app.'
+          : ''
+      ].join('')
     ],
     ...hints.map((hint, index): [string, string] => [hintSources[index] ?? 'tools', ` ${hint}`]),
+    ['routineApproval', opts.actionSource === 'routine' ? `\n\n${ROUTINE_APPROVAL_PROMPT}` : ''],
+    [
+      'godTodayContext',
+      opts.actionSource === 'routine'
+        ? (() => {
+            const note = callHook<string>(HOOKS.godTodayContext)
+            return note && note.trim() ? `\n\n${note.trim()}` : ''
+          })()
+        : ''
+    ],
     [
       'userContext',
       typeof opts.context === 'string' && opts.context.trim()
@@ -1086,7 +1181,7 @@ export async function toolChat(
     ],
     [
       'pairedTab',
-      opts.startTab
+      opts.startTab && offeredNames.has('web_use')
         ? '\nThis request comes from a paired browser tab. Use web_use for requested work on that website, including opening notifications. It will use that tab and its current login. Prefer visible page controls; do not invent URL paths or supply a guessed starting URL.'
         : ''
     ],
@@ -1377,6 +1472,8 @@ export async function toolChat(
   const answerFrom = (content: string): string => {
     return stripChatControlTokens(stripQwenToolCallMarkup(content))
   }
+  const directLookup =
+    opts.origin !== 'bridge' && !opts.startTab ? directWebLookup(query) : undefined
   let round = 0
   // Every call this response made or declined, in order, for repeat detection.
   const callRecords: ToolCallRecord[] = []
@@ -1422,13 +1519,28 @@ export async function toolChat(
     // Stream this round: reasoning + any answer text flow through onDelta live; tool_calls
     // are accumulated and returned. Tool-calling rounds can also contain visible prose;
     // keep it in the returned answer as well as the live stream.
+    const preselectedLookup =
+      round === 0 &&
+      directLookup &&
+      roundTools.some(
+        (tool) => (tool as { function?: { name?: unknown } }).function?.name === directLookup.name
+      )
+        ? {
+            content: '',
+            toolCalls: [{ id: 'call_direct_web_lookup', ...directLookup }],
+            reasoningDetails: undefined,
+            finishReason: null,
+            metrics: undefined
+          }
+        : undefined
     const {
       content,
       toolCalls: calls,
       reasoningDetails,
       finishReason,
       metrics
-    } = await withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
+    } = preselectedLookup ??
+    (await withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
       llm.streamChat(messages, onDelta, {
         tools: roundTools,
         toolChoice: roundTools.length ? 'auto' : undefined,
@@ -1461,7 +1573,7 @@ export async function toolChat(
               }
             : undefined
       })
-    )
+    ))
 
     // Stop pressed during the round: streamCompletion resolves with the partial
     // tool_calls it assembled (it doesn't reject on abort), so we MUST NOT execute

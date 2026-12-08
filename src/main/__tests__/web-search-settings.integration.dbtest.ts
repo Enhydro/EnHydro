@@ -41,6 +41,16 @@ vi.mock('electron', () => ({
   }
 }))
 
+// Loaded with the file: compiling the Settings panel's module graph takes longer than the journey
+// it would otherwise be timed as part of.
+vi.stubGlobal('__OFFGRID_PRO__', false)
+const { registerWebSearchIpc } = await import('../web-search-settings')
+const tools = await import('../tools')
+const panelModule = '../../renderer/src/components/SettingsPanel'
+const { SettingsPanel } = (await import(/* @vite-ignore */ panelModule)) as {
+  SettingsPanel: React.ComponentType<{ onClose: () => void; embedded?: boolean }>
+}
+
 const SEARXNG = 'https://search.home.lan'
 const TAVILY = 'https://api.tavily.com'
 
@@ -60,9 +70,7 @@ function handler<T>(channel: string): (...args: unknown[]) => Promise<T> {
 }
 
 async function openToolsSettings(): Promise<HTMLElement> {
-  const { registerWebSearchIpc } = await import('../web-search-settings')
   registerWebSearchIpc()
-  const tools = await import('../tools')
   const api = new Proxy(
     {
       isPro: false,
@@ -77,7 +85,8 @@ async function openToolsSettings(): Promise<HTMLElement> {
       mcpList: async () => [],
       webSearchState: () => handler('web-search:state')(),
       webSearchSave: (value: unknown) => handler('web-search:save')(value),
-      webSearchSetKey: (provider: string, key: string) => handler('web-search:set-key')(provider, key),
+      webSearchSetKey: (provider: string, key: string) =>
+        handler('web-search:set-key')(provider, key),
       webSearchRemoveKey: (provider: string) => handler('web-search:remove-key')(provider),
       webSearchTest: (value: unknown) => handler('web-search:test')(value)
     },
@@ -88,10 +97,6 @@ async function openToolsSettings(): Promise<HTMLElement> {
   )
   Object.defineProperty(window, 'api', { configurable: true, value: api })
   vi.stubGlobal('__OFFGRID_PRO__', false)
-  const panelModule = '../../renderer/src/components/SettingsPanel'
-  const { SettingsPanel } = (await import(/* @vite-ignore */ panelModule)) as {
-    SettingsPanel: React.ComponentType<{ onClose: () => void; embedded?: boolean }>
-  }
   render(React.createElement(SettingsPanel, { onClose: () => undefined, embedded: true }))
   // Reach Tools the way a person does: its tab.
   await userEvent.click(await screen.findByRole('radio', { name: /tools/i }))
@@ -130,23 +135,33 @@ describe('Settings → Tools → Web search', () => {
       SEARXNG,
       200,
       JSON.stringify({
-        results: [{ title: 'Achilles', url: 'https://example.org/achilles', content: 'Greek hero.' }]
+        results: [
+          { title: 'Achilles', url: 'https://example.org/achilles', content: 'Greek hero.' }
+        ]
       })
     )
     const section = await openToolsSettings()
     const user = userEvent.setup()
 
     // Before: built in, no address field.
-    expect(within(section).getByTestId('web-search-provider-builtin').getAttribute('aria-checked')).toBe('true')
+    expect(
+      within(section).getByTestId('web-search-provider-builtin').getAttribute('aria-checked')
+    ).toBe('true')
     expect(within(section).queryByTestId('web-search-address')).toBeNull()
 
     await user.click(within(section).getByTestId('web-search-provider-searxng'))
-    expect(within(section).getByTestId('web-search-provider-searxng').getAttribute('aria-checked')).toBe('true')
+    expect(
+      within(section).getByTestId('web-search-provider-searxng').getAttribute('aria-checked')
+    ).toBe('true')
     await user.type(within(section).getByTestId('web-search-address'), 'search.home.lan/')
     await user.click(within(section).getByTestId('web-search-test'))
 
-    await waitFor(() => expect(within(section).getByTestId('web-search-result').textContent).toMatch(/Works/))
-    expect((within(section).getByTestId('web-search-address') as HTMLInputElement).value).toBe(SEARXNG)
+    await waitFor(() =>
+      expect(within(section).getByTestId('web-search-result').textContent).toMatch(/Works/)
+    )
+    expect((within(section).getByTestId('web-search-address') as HTMLInputElement).value).toBe(
+      SEARXNG
+    )
     expect(net.asked.map((a) => new URL(a.url).origin)).toEqual([SEARXNG])
 
     // The setting is saved where web_search reads it: a search goes to the server.
@@ -166,7 +181,9 @@ describe('Settings → Tools → Web search', () => {
     await user.click(within(section).getByTestId('web-search-provider-tavily'))
     await user.click(within(section).getByTestId('web-search-test'))
     await waitFor(() =>
-      expect(within(section).getByTestId('web-search-result').textContent).toMatch(/Add your key first\./)
+      expect(within(section).getByTestId('web-search-result').textContent).toMatch(
+        /Add your key first\./
+      )
     )
 
     await user.type(within(section).getByTestId('web-search-key'), 'tvly-wrong')

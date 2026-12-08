@@ -23,14 +23,12 @@ describe('safeProxyResponse', () => {
   })
 
   it('turns redirects into a gateway failure and drops unsafe response headers', () => {
-    const upstream = Object.create(null) as http.IncomingHttpHeaders
-    upstream.location = 'https://attacker.invalid'
-    upstream['set-cookie'] = ['session=stolen']
-    upstream.connection = 'upgrade'
-    Object.defineProperty(upstream, '__proto__', {
-      value: 'polluted',
-      enumerable: true
-    })
+    const upstream: http.IncomingHttpHeaders = Object.fromEntries([
+      ['location', 'https://attacker.invalid'],
+      ['set-cookie', ['session=stolen']],
+      ['connection', 'upgrade'],
+      ['__proto__', 'polluted']
+    ])
 
     expect(safeProxyResponse(302, upstream)).toEqual({ statusCode: 502, headers: {} })
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined()

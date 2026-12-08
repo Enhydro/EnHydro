@@ -18,7 +18,7 @@ describe('mapActionToCommand', () => {
     ['reminder', 'reminders.create', { title: 'Send the deck', due: '18:00' }],
     ['message', 'messages.send', { to: 'Ali', text: 'hi' }],
     ['email', 'mail.send', { to: 'ali@example.com', subject: 's', body: 'b' }],
-    ['open', 'open_url', { url: 'https://example.com' }]
+    ['open', 'system.openURL', { url: 'https://example.com' }]
   ] as const)('maps %s to %s with args passed through', (type, command, args) => {
     const mapped = mapActionToCommand(action(type, { ...args }))
     expect(mapped).toEqual({ ok: true, command: { command, args } })

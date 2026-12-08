@@ -35,13 +35,23 @@ describe('<SettingsPanel/> tool settings', () => {
     const view = render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
     await user.click(await screen.findByRole('switch', { name: 'Enable Calendar tools' }))
     await waitFor(() =>
-      expect(screen.getByRole('switch', { name: 'Enable Calendar tools' }).hasAttribute('data-mixed')).toBe(true)
+      expect(
+        screen.getByRole('switch', { name: 'Enable Calendar tools' }).hasAttribute('data-mixed')
+      ).toBe(true)
     )
     view.unmount()
     render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
     await user.click(await screen.findByRole('button', { name: /^Calendar/ }))
-    expect(screen.getByRole('switch', { name: 'Enable calendar_create_event' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByRole('switch', { name: 'Enable calendar_list_events' }).getAttribute('aria-checked')).toBe('true')
+    expect(
+      screen
+        .getByRole('switch', { name: 'Enable calendar_create_event' })
+        .getAttribute('aria-checked')
+    ).toBe('false')
+    expect(
+      screen
+        .getByRole('switch', { name: 'Enable calendar_list_events' })
+        .getAttribute('aria-checked')
+    ).toBe('true')
   })
 
   it('turns all chat tools off from the side panel', async () => {
@@ -67,10 +77,88 @@ describe('<SettingsPanel/> tool settings', () => {
     expect(saved).toContainEqual(['toolsEnabled', false])
   })
 
+  describe('"Let tools run without asking"', () => {
+    const toolsApi = (
+      settings: Record<string, unknown>,
+      saveSetting: (key: string, value: unknown) => Promise<void>
+    ): Record<string, unknown> => ({
+      getLlmSettings: async () => ({}),
+      getModelCatalog: async () => ({ models: [] }),
+      getActiveModel: async () => null,
+      getSettings: async () => settings,
+      getTranscriptionInfo: async () => null,
+      listTools: async () => [],
+      mcpList: async () => [],
+      saveSetting
+    })
+
+    it('is off by default and says what it allows', async () => {
+      ;(window as unknown as { api: Record<string, unknown> }).api = toolsApi({}, async () => {})
+      render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
+
+      const toggle = await screen.findByRole('switch', { name: 'Let tools run without asking' })
+      expect(toggle.getAttribute('aria-checked')).toBe('false')
+      expect(
+        screen.getByText(
+          'God, Boards and routines run tools without asking first, including sending, changing and deleting, and driving the browser and computer. A web page or message they read could ask for this. Requests from a paired browser still ask, and anything already waiting stays waiting.'
+        )
+      ).toBeTruthy()
+    })
+
+    it('shows a stored switch-on time as on', async () => {
+      ;(window as unknown as { api: Record<string, unknown> }).api = toolsApi(
+        { toolsAutonomousSince: 1_700_000_000_000 },
+        async () => {}
+      )
+      render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
+      const toggle = await screen.findByRole('switch', { name: 'Let tools run without asking' })
+      await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    })
+
+    it('saves the time it was turned on, and 0 when turned off', async () => {
+      const saved: Array<[string, unknown]> = []
+      ;(window as unknown as { api: Record<string, unknown> }).api = toolsApi(
+        {},
+        async (key, value) => {
+          saved.push([key, value])
+        }
+      )
+      const before = Date.now()
+      render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
+      const toggle = await screen.findByRole('switch', { name: 'Let tools run without asking' })
+
+      await userEvent.click(toggle)
+      await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+      const [key, since] = saved.at(-1)!
+      expect(key).toBe('toolsAutonomousSince')
+      expect(typeof since).toBe('number')
+      expect(since as number).toBeGreaterThanOrEqual(before)
+      expect(since as number).toBeLessThanOrEqual(Date.now())
+
+      await userEvent.click(toggle)
+      await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
+      expect(saved.at(-1)).toEqual(['toolsAutonomousSince', 0])
+    })
+
+    it('puts the switch back and shows why when saving fails', async () => {
+      ;(window as unknown as { api: Record<string, unknown> }).api = toolsApi({}, async () => {
+        throw new Error('The settings file is read-only.')
+      })
+      render(<SettingsPanel embedded initialTab="tools" onClose={() => {}} />)
+      const toggle = await screen.findByRole('switch', { name: 'Let tools run without asking' })
+
+      await userEvent.click(toggle)
+      expect((await screen.findByRole('alert')).textContent).toMatch(/settings file is read-only/)
+      expect(toggle.getAttribute('aria-checked')).toBe('false')
+    })
+  })
+
   it('shows and saves the maximum tool-call setting', async () => {
     let settings = { maxToolCalls: 25 }
     const saved: Array<{ maxToolCalls?: number }> = []
-    const setLlmSettings = async (patch: { maxToolCalls?: number }): Promise<{ maxToolCalls: number; }> => {
+    const setLlmSettings = async (patch: {
+      maxToolCalls?: number
+    }): Promise<{ maxToolCalls: number }> => {
       saved.push(patch)
       settings = { ...settings, ...patch }
       return settings
@@ -151,7 +239,7 @@ describe('<SettingsPanel/> tool settings', () => {
         },
         {
           name: 'calculator',
-          description: 'Evaluate basic arithmetic.',
+          description: 'Calculate a maths or science expression exactly.',
           enabled: true
         }
       ],

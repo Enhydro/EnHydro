@@ -13,6 +13,8 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { BLANK_IMAGE_MESSAGE } from '../imagegen/blank-image'
 import { PICTURE_PNG_BASE64 as PNG_BASE64, BLANK_PNG_BASE64 } from './harness/fake-picture'
+import { writeExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
 
 const fixture = (() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-image-'))
@@ -45,11 +47,9 @@ let startModelServer: (port?: number) => void
 let stopModelServer: () => void
 
 function installNativeRuntimeBoundary(): void {
-  fs.mkdirSync(path.dirname(CLI_PATH), { recursive: true })
-  fs.writeFileSync(
+  writeExecutableFixture(
     CLI_PATH,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
+    `const fs = require('node:fs')
 const args = process.argv.slice(2)
 const value = (flag) => args[args.indexOf(flag) + 1]
 const slow = value('-p') === 'A slow green cabin under stars'
@@ -68,7 +68,6 @@ if (slow) setTimeout(finish, 10000)
 else finish()
 `
   )
-  fs.chmodSync(CLI_PATH, 0o755)
 }
 
 async function unusedPort(): Promise<number> {
@@ -112,11 +111,11 @@ beforeEach(() => {
   installNativeRuntimeBoundary()
 })
 
-afterAll(() => {
+afterAll(async () => {
   stopModelServer()
+  await removeProfile(fixture.root, fixture.dataDir)
   delete process.env.OFFGRID_DATA_DIR
   delete process.env.OFFGRID_BIN_DIR
-  fs.rmSync(fixture.root, { recursive: true, force: true })
 })
 
 describe('model gateway image generation', () => {
@@ -188,7 +187,8 @@ describe('model gateway image generation', () => {
   })
 
   it('returns an actionable unavailable response when the native runtime is absent', async () => {
-    fs.rmSync(CLI_PATH)
+    // A stopped engine holds its executable until it has finished exiting.
+    fs.rmSync(path.dirname(CLI_PATH), { recursive: true, maxRetries: 20 })
 
     const response = await fetch(`http://127.0.0.1:${String(gatewayPort)}/v1/images`, {
       method: 'POST',

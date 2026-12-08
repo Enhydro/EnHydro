@@ -14,6 +14,7 @@ import {
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -67,7 +68,8 @@ const projectorArg = (args: string[]): string | undefined =>
 beforeEach(async () => {
   llm.stop()
   fs.rmSync(modelsDir(), { recursive: true, force: true })
-  fs.rmSync(path.join(testRoot, 'bin'), { recursive: true, force: true })
+  // The engine stopped above holds its executable until it has finished exiting.
+  fs.rmSync(path.join(testRoot, 'bin'), { recursive: true, force: true, maxRetries: 20 })
   engine = installFakeLlamaEngine(path.join(testRoot, 'bin'))
   ;(llm as unknown as { port: number }).port = await unusedPort()
   putFile(PRIMARY)
@@ -76,11 +78,11 @@ afterEach(() => {
   llm.stop()
   for (const { pid } of engine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
 })
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(testRoot, path.join(testRoot, 'data'))
   if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = originalBinDir
   process.env.OFFGRID_DATA_DIR = originalDataDir
-  fs.rmSync(testRoot, { recursive: true, force: true })
 })
 
 describe('reconcileActiveModelProjector', () => {

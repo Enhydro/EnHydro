@@ -38,6 +38,21 @@ describe('buildLaunchArgs context checkpoints', () => {
   })
 })
 
+describe('buildLaunchArgs batch size', () => {
+  const batch = (args: string[]): string | undefined => {
+    const i = args.indexOf('-b')
+    return i === -1 ? undefined : args[i + 1]
+  }
+  it("passes the person's batch size", () => {
+    expect(batch(buildLaunchArgs(baseArgs({ batchSize: 512 })))).toBe('512')
+  })
+  it('never passes a batch below 1, which aborts llama-server: the default batch is used', () => {
+    for (const batchSize of [0, -1, 0.5, Number.NaN]) {
+      expect(batch(buildLaunchArgs(baseArgs({ batchSize })))).toBeUndefined()
+    }
+  })
+})
+
 describe('buildLaunchArgs flash attention', () => {
   const flash = (args: string[]): string | undefined => {
     const i = args.indexOf('--flash-attn')
@@ -82,7 +97,9 @@ describe('buildLaunchArgs multi-GPU layer split', () => {
 
   it('names the cards and layer-splits when more than one GPU is planned', () => {
     // Under 'auto' the caller leaves the proportions to --fit, which reads free memory at load.
-    const args = buildLaunchArgs(baseArgs({ gpuLayers: 'auto', gpuSplit: { devices: split.devices } }))
+    const args = buildLaunchArgs(
+      baseArgs({ gpuLayers: 'auto', gpuSplit: { devices: split.devices } })
+    )
     expect(args[args.indexOf('--device') + 1]).toBe('CUDA0,CUDA1')
     expect(args[args.indexOf('--split-mode') + 1]).toBe('layer')
     // 'auto' lets --fit balance the cards; no -ngl is sent, as on a single GPU.

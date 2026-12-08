@@ -1,4 +1,4 @@
-import { T as TransportBridge, c as SyncConnection, d as SyncTransportHealthSnapshot } from '../index-BoobMSrk.mjs';
+import { T as TransportBridge, c as SyncConnection, d as SyncTransportHealthSnapshot } from '../index-BoobMSrk.js';
 
 /** Minimal shape of a react-native-tcp-socket socket we use. */
 interface RnSocket {

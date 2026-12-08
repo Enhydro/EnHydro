@@ -18,10 +18,10 @@ vi.mock('electron', () => ({
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-mcp-ext-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 process.env.OFFGRID_DATA_DIR = profile
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(profile)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(profile, { recursive: true, force: true })
 })
 
 import { McpConnectorToolExtension } from '../mcpConnectorToolExtension'
@@ -42,6 +42,7 @@ import {
   riskOf
 } from '../mcpConnectorToolExtension-logic'
 import { shouldGate } from '../../actions/approval'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 describe('isActionTool', () => {
   it.each([

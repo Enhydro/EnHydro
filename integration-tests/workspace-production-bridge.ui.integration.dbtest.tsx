@@ -125,10 +125,22 @@ vi.mock('@lancedb/lancedb', () => ({
   })
 }))
 
+// Loaded with the file: compiling the app's main and renderer graphs takes longer than the boot
+// they would otherwise be timed as part of. The renderer reads window.api when it loads, so the
+// preload comes before it.
+process.env.OFFGRID_USER_DATA = PROFILE_DIR
+process.env.OFFGRID_DATA_DIR = PROFILE_DIR
+await Promise.all([
+  import('../src/main/ipc'),
+  import('../src/main/rag-ipc'),
+  import('../src/main/tasks/task-history-ipc')
+])
+await import('../src/preload/index')
+const { MemoryChat } = await import('../src/renderer/src/components/MemoryChat')
+const { ProjectsScreen } = await import('../src/renderer/src/components/ProjectsScreen')
+const { TooltipProvider } = await import('../src/renderer/src/components/ui/tooltip')
+
 let fake: FakeLlamaServer
-let MemoryChat: typeof import('../src/renderer/src/components/MemoryChat').MemoryChat
-let ProjectsScreen: typeof import('../src/renderer/src/components/ProjectsScreen').ProjectsScreen
-let TooltipProvider: typeof import('../src/renderer/src/components/ui/tooltip').TooltipProvider
 
 async function bootProductionMain(): Promise<void> {
   bridge.handlers.clear()
@@ -152,19 +164,13 @@ function renderChat(target?: { conversationId?: string; projectId?: string }): v
 }
 
 beforeAll(async () => {
-  process.env.OFFGRID_USER_DATA = PROFILE_DIR
-  process.env.OFFGRID_DATA_DIR = PROFILE_DIR
   fake = await startFakeLlamaServer()
   await bootProductionMain()
-  await import('../src/preload/index')
   await window.api.setRemoteVisionServer({
     provider: 'custom',
     endpoint: `http://127.0.0.1:${fake.port}/v1`,
     model: 'integration-model'
   })
-  ;({ MemoryChat } = await import('../src/renderer/src/components/MemoryChat'))
-  ;({ ProjectsScreen } = await import('../src/renderer/src/components/ProjectsScreen'))
-  ;({ TooltipProvider } = await import('../src/renderer/src/components/ui/tooltip'))
 }, 30_000)
 
 beforeEach(() => {

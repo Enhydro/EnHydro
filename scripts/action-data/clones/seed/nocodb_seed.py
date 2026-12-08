@@ -1,8 +1,8 @@
 """Seed NocoDB (tables.farm.test): super admin farmadmin@farm.test, 6 bases / 12 tables, ~1,400 rows, via the REST API.
 Afterwards snapshot the DB as the template farm_nocodb_seed (see farm/nocodb/reset.sh).   python3 nocodb_seed.py <password>"""
-import json, os, random, sys, requests
+import os, random, sys, requests
 sys.path.insert(0, os.path.dirname(__file__))
-from data_common import people, COMPANIES, PRODUCTS, CITIES, FIRST, LAST
+from data_common import people, COMPANIES, PRODUCTS, CITIES, LAST
 
 PW = sys.argv[1]
 B = 'http://127.0.0.1:7134'

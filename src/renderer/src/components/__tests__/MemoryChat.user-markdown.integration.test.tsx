@@ -62,6 +62,46 @@ describe('<MemoryChat/> sent-message Markdown', () => {
     expect(within(table).getByRole('cell', { name: '$4.99' })).toBeTruthy()
   })
 
+  it('renders reply math while money, code and citations stay as written', async () => {
+    const boundary = new ChatBoundary()
+    boundary.messages['conversation-a'] = [
+      {
+        id: 4,
+        role: 'assistant',
+        content:
+          'Solve $x^5 - 15x^3 + 45x - 17 = 0$ for under $5 or $10 [S1].\n\n$$\\frac{a}{b}$$\n\nRun `echo $x$` then 2*3.',
+        context: {
+          unified: [
+            {
+              kind: 'meeting',
+              refId: 42,
+              title: 'Weekly launch review',
+              snippet: 'The team approved the revised launch plan.',
+              surface: 'Meetings',
+              ts: Date.UTC(2026, 7, 24, 16, 0, 0),
+              imagePath: null
+            }
+          ]
+        }
+      },
+      { id: 5, role: 'user', content: 'Why is \\(x^2\\) never negative?' }
+    ]
+    installBoundary(boundary)
+    renderChat({ conversationId: 'conversation-a' })
+
+    const reply = await screen.findByTestId('chat-message-4')
+    expect(reply.querySelectorAll('.katex').length).toBe(2)
+    expect(reply.querySelector('.katex-display')).not.toBeNull()
+    expect(reply.textContent).toContain('for under $5 or $10')
+    expect(within(reply).getByText('echo $x$').tagName).toBe('CODE')
+    expect(reply.textContent).toContain('2*3')
+    expect(within(reply).getByRole('button', { name: 'S1' })).toBeTruthy()
+
+    const question = await screen.findByTestId('chat-message-5')
+    expect(question.querySelector('.katex')).not.toBeNull()
+    expect(question.textContent).toContain('never negative?')
+  })
+
   it('keeps the sentences before and after a Mermaid diagram beside its artifact card', async () => {
     const boundary = new ChatBoundary()
     boundary.messages['conversation-a'] = [

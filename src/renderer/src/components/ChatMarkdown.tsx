@@ -1,38 +1,12 @@
-import { preprocessChatMarkdown } from '@offgrid/sync'
-import { safeChatExternalUrl } from '@offgrid/sync'
-import { openChatLink } from '@renderer/lib/chat-link'
-import { useActiveConversationId } from '@renderer/lib/active-conversation'
+import { RichMarkdown } from '@renderer/lib/markdown/RichMarkdown'
 import { openTaskSidePanel } from '@renderer/lib/task-side-panel'
 import { useTaskSessions } from '@renderer/lib/task-session-store'
-import ReactMarkdown, { type Components } from 'react-markdown'
-import remarkBreaks from 'remark-breaks'
-import remarkGfm from 'remark-gfm'
-import { chatMarkdownComponents } from './chat-markdown-components'
+import type { ComponentProps } from 'react'
+import type { Components } from 'react-markdown'
+import { ChatMarkdownLink, chatMarkdownComponents } from './chat-markdown-components'
 
 const TASK_REFERENCE_TEXT = /(\b(?:the\s+)?task reference(?:\s+is)?:\s*)([A-Za-z0-9_-]+)/gi
 const TASK_REFERENCE_PREFIX = '#offgrid-task:'
-
-function ExternalChatLink({
-  href,
-  children
-}: {
-  href?: string
-  children?: React.ReactNode
-}): React.JSX.Element {
-  const conversationId = useActiveConversationId()
-  return (
-    <a
-      href={safeChatExternalUrl(href) ?? undefined}
-      className="text-green-500 underline"
-      onClick={(event) => {
-        event.preventDefault()
-        openChatLink(href, conversationId)
-      }}
-    >
-      {children}
-    </a>
-  )
-}
 
 function linkTaskReferences(content: string): string {
   return content.replace(
@@ -45,19 +19,20 @@ function linkTaskReferences(content: string): string {
 interface ChatMarkdownProps {
   content: string
   components?: Components
+  variant?: ComponentProps<typeof RichMarkdown>['variant']
 }
 
 export function ChatMarkdown({
   content,
-  components
+  components,
+  variant
 }: Readonly<ChatMarkdownProps>): React.JSX.Element {
   const { tasks } = useTaskSessions()
   const taskAwareComponents: Components = {
     ...chatMarkdownComponents,
-    a: ({ href, children }) => {
-      if (!href?.startsWith(TASK_REFERENCE_PREFIX)) {
-        return <ExternalChatLink href={href}>{children}</ExternalChatLink>
-      }
+    a: (props) => {
+      const { href, children } = props
+      if (!href?.startsWith(TASK_REFERENCE_PREFIX)) return <ChatMarkdownLink {...props} />
       const taskId = href.slice(TASK_REFERENCE_PREFIX.length)
       const task = tasks.find((candidate) => candidate.taskId === taskId)
       if (!task) return <span className="font-mono text-muted-foreground">{children}</span>
@@ -74,11 +49,10 @@ export function ChatMarkdown({
     }
   }
   return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkBreaks]}
+    <RichMarkdown
+      content={linkTaskReferences(content)}
+      variant={variant}
       components={components ?? taskAwareComponents}
-    >
-      {linkTaskReferences(preprocessChatMarkdown(content))}
-    </ReactMarkdown>
+    />
   )
 }

@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createRendererContentSecurityPolicy } from './src/shared/renderer-csp'
 import { collectUiActionIds } from './scripts/config/ui-action-ids'
+import { keepFontsAsFiles } from './scripts/config/renderer-asset-inline'
 import {
   checkOauthBuildConfig,
   readUserBuildEnv,
@@ -206,7 +207,7 @@ export default defineConfig({
   },
   renderer: {
     define: proDefine,
-    build: { sourcemap: coverageSourcemap },
+    build: { sourcemap: coverageSourcemap, assetsInlineLimit: keepFontsAsFiles },
     // Renderer Web Workers (`new Worker(new URL('./x.ts', import.meta.url), { type: 'module' })`)
     // bundle as ES modules, so a worker may code-split (Pro's Scribe checker loads its dictionary
     // lazily). The default IIFE format refuses a worker with dynamic imports.

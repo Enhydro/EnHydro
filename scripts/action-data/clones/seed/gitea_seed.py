@@ -7,12 +7,13 @@
 milestones, ~320 issues with labels/milestones/assignees/comments and 40 pull requests.
 Every account uses the farm test password from clones/farm/accounts.json.
 """
-import base64, json, os, random, subprocess
+import base64, json, os, random
 import requests
 
 R = random.Random(20261016)
 HERE = os.path.dirname(os.path.abspath(__file__))
-PASSWORD = json.load(open(os.path.join(HERE, '..', 'farm', 'accounts.json')))['password']
+with open(os.path.join(HERE, '..', 'farm', 'accounts.json')) as input_file:
+    PASSWORD = json.load(input_file)['password']
 API = 'http://127.0.0.1:7121/api/v1'
 ME = 'meera.iyer'
 

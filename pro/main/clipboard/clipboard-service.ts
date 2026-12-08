@@ -10,9 +10,19 @@ import {
 } from '@offgrid/clipboard'
 import { ElectronClipboardBridge } from '@offgrid/clipboard/electron'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
 import { pasteIntoWindow } from '../desktop-paste'
+import { redactImage, redactText } from '../security/privacy-guard'
+import {
+  detectClipboardKind,
+  getSuggestedTransforms,
+  runClipboardTransform,
+  type ClipboardTransformId
+} from './clipboard-transforms'
 
 const CLIPBOARD_CHANGED_CHANNEL = 'clipboard:changed'
+const CLIPBOARD_MONITORING_CHANGED_CHANNEL = 'clipboard:monitoring-changed'
+const CLIPBOARD_MONITORING_KEY = 'clipboard:monitoring'
 const MAX_STORED_ITEMS = 500
 
 function makePreview(contentType: ContentType, textContent: string | null): string {
@@ -242,6 +252,8 @@ function openClipboardPopup(): void {
 }
 
 export function registerClipboardService(api: ProMainApi): void {
+  ensureProCrmSchema(api)
+  let monitoringEnabled = getProKv<boolean>(api, CLIPBOARD_MONITORING_KEY, true)
   const store = createSqliteClipboardStore(api)
   const bridge = new ElectronClipboardBridge(clipboard, nativeImage)
   const engine = new ClipboardEngine({
@@ -254,7 +266,15 @@ export function registerClipboardService(api: ProMainApi): void {
   const offItem = engine.onItem(() => {
     broadcastClipboardChanged()
   })
-  engine.start()
+  if (monitoringEnabled) engine.start()
+
+  const broadcastMonitoringChanged = (): void => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(CLIPBOARD_MONITORING_CHANGED_CHANNEL, { enabled: monitoringEnabled })
+      }
+    }
+  }
 
   const shortcut = process.platform === 'linux' ? 'Control+Alt+V' : 'CommandOrControl+Shift+C'
   let shortcutRegistered = false
@@ -333,6 +353,103 @@ export function registerClipboardService(api: ProMainApi): void {
 
   api.registerIpcHandler('clipboard:popup:close', () => {
     if (popupWindow && !popupWindow.isDestroyed()) popupWindow.hide()
+    return true
+  })
+
+  api.registerIpcHandler('clipboard:monitoring:get', () => ({ enabled: monitoringEnabled }))
+
+  api.registerIpcHandler('clipboard:monitoring:set', (_event, enabled: unknown) => {
+    const next = Boolean(enabled)
+    setProKv(api, CLIPBOARD_MONITORING_KEY, next)
+    monitoringEnabled = next
+    if (monitoringEnabled) {
+      engine.start()
+    } else {
+      engine.stop()
+    }
+    broadcastMonitoringChanged()
+    return { enabled: monitoringEnabled }
+  })
+
+  api.registerIpcHandler(
+    'clipboard:redact',
+    async (
+      _event,
+      payload?: { id?: string; text?: string; writeToClipboard?: boolean }
+    ) => {
+      const item = payload?.id ? store.get(String(payload.id)) : null
+      if (payload?.id && !item) {
+        return { ok: false, error: 'Clipboard item not found', findings: [] }
+      }
+      if (item?.contentType === 'image') {
+        try {
+          const res = await redactImage(Buffer.from(item.rawData))
+          const outBuf = Buffer.from(res.buffer)
+          if (payload?.writeToClipboard && res.boxesRedacted > 0) {
+            clipboard.writeImage(nativeImage.createFromBuffer(outBuf))
+          }
+          return {
+            ok: true,
+            contentType: 'image' as const,
+            boxesRedacted: res.boxesRedacted,
+            findings: res.findings,
+            imageDataUrl: `data:image/png;base64,${outBuf.toString('base64')}`
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : 'Image redaction failed.',
+            findings: []
+          }
+        }
+      }
+      const source = payload?.text ?? item?.textContent ?? ''
+      const res = redactText(source)
+      if (payload?.writeToClipboard) {
+        clipboard.writeText(res.redacted)
+      }
+      return {
+        ok: true,
+        contentType: 'text' as const,
+        redacted: res.redacted,
+        totalRedactions: res.totalRedactions,
+        findings: res.findings
+      }
+    }
+  )
+
+  api.registerIpcHandler('clipboard:classify', (_event, text: unknown) => {
+    const source = String(text ?? '')
+    const kind = detectClipboardKind(source)
+    return { kind, transforms: getSuggestedTransforms(kind) }
+  })
+
+  api.registerIpcHandler(
+    'clipboard:transform',
+    async (
+      _event,
+      payload?: {
+        id?: string
+        text?: string
+        transformId?: ClipboardTransformId
+        copyResult?: boolean
+      }
+    ) => {
+      const item = payload?.id ? store.get(String(payload.id)) : null
+      const sourceText = payload?.text ?? item?.textContent ?? ''
+      if (!payload?.transformId) {
+        return { ok: false, output: '', kind: 'prose' as const, error: 'Missing transformId' }
+      }
+      const res = await runClipboardTransform(api, sourceText, payload.transformId)
+      if (res.ok && payload.copyResult) {
+        clipboard.writeText(res.output)
+      }
+      return res
+    }
+  )
+
+  api.registerIpcHandler('pro:clipboard:write-text', (_event, text: unknown) => {
+    clipboard.writeText(String(text ?? ''))
     return true
   })
 

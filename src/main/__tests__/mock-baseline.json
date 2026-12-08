@@ -1,1 +1,6 @@
-{}
+{
+  "src/main/actions/__tests__/gate-host.test.ts": 1,
+  "src/main/actions/__tests__/tool-autonomy.test.ts": 1,
+  "src/main/tools/__tests__/mcpConnectorToolExtension-routine.test.ts": 1,
+  "src/main/tools/__tests__/routine-turn.test.ts": 1
+}

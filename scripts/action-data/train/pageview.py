@@ -11,7 +11,7 @@ Selection = the study's HYB+EXP setup (outputs/action-data/ax-filter-study/REPOR
 Rows are swift rows ({"messages": [user, assistant], "images": [...]}); only the AX block of the user
 message changes.
 """
-import argparse, json, re, sys
+import argparse, json, re
 
 # Ref and tag patterns stop at the next '[', so a failed match costs only to there (no
 # polynomial backtracking on long lines). Whitespace left by NOISE is collapsed by clean().
@@ -189,20 +189,21 @@ def main():
     model = CrossEncoder(a.ranker, device=a.device, max_length=128)
     n = before = after = 0
     with open(a.dst, 'w') as out:
-        for line in open(a.src):
-            row = json.loads(line)
-            req = row['messages'][0]['content']
-            r = parse(req)
-            if r['has_ax'] and r['tree']:
-                q = r['step'] or r['goal']
-                scores = model.predict([(q, u or '-') for u in r['units']], batch_size=512, show_progress_bar=False)
-                new = view(req, scores, a.budget)
-                before += len(req.split('\nAX:\n', 1)[1]); after += len(new.split('\nAX:\n', 1)[1])
-                row['messages'][0]['content'] = new
-            out.write(json.dumps(row, ensure_ascii=False) + '\n')
-            n += 1
-            if n % 5000 == 0:
-                print(f'{n} rows, AX chars {before // max(n, 1)} -> {after // max(n, 1)}', flush=True)
+        with open(a.src) as input_file:
+            for line in input_file:
+                row = json.loads(line)
+                req = row['messages'][0]['content']
+                r = parse(req)
+                if r['has_ax'] and r['tree']:
+                    q = r['step'] or r['goal']
+                    scores = model.predict([(q, u or '-') for u in r['units']], batch_size=512, show_progress_bar=False)
+                    new = view(req, scores, a.budget)
+                    before += len(req.split('\nAX:\n', 1)[1]); after += len(new.split('\nAX:\n', 1)[1])
+                    row['messages'][0]['content'] = new
+                out.write(json.dumps(row, ensure_ascii=False) + '\n')
+                n += 1
+                if n % 5000 == 0:
+                    print(f'{n} rows, AX chars {before // max(n, 1)} -> {after // max(n, 1)}', flush=True)
     print(json.dumps({'rows': n, 'ax_chars_before': before // max(n, 1), 'ax_chars_after': after // max(n, 1)}))
 
 

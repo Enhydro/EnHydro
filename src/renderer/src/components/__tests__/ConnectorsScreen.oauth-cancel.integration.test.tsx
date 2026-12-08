@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 
 import { clearRegisteredSlots, registerSlot, SLOTS } from '@/bootstrap/slotRegistry'
+import '../../__tests__/harness/preload-icons'
 
 function ReadyGoogleClient({
   onReadyChange

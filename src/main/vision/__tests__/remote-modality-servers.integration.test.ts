@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-remote-modalities-'))
 
@@ -25,10 +26,10 @@ const previousDataDir = process.env.OFFGRID_DATA_DIR
 beforeAll(() => {
   process.env.OFFGRID_DATA_DIR = TMP_DIR
 })
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(TMP_DIR)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(TMP_DIR, { recursive: true, force: true })
 })
 
 describe('models picked on different servers', () => {

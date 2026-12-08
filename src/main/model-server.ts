@@ -58,7 +58,7 @@ import { DEFAULT_EMBEDDER } from './embedding-models'
 import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
-import { llm, type LlmSettings } from './llm'
+import { isValidTextLorasInput, llm, type LlmSettings } from './llm'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
 import { isPortFreeOnAll, pickFreePort, preferredPort } from './free-port'
 import { isPackagedHost } from './runtime-env'
@@ -1306,7 +1306,7 @@ async function handleChat(
     return
   }
   if (typeof body.model === 'string' && keepLoadedServes(body.model))
-    return handleKeptModelChat(req, res, rid, body, buf)
+    return handleKeptModelChat(req, res, rid, body)
   if (teamMode()) return handleTeamChat(req, res, rid, body, buf)
   // A streaming chat for a model here answers at once and says what it waits for (its turn, a
   // model loading) instead of staying silent until its first token.
@@ -1424,8 +1424,7 @@ async function handleKeptModelChat(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   rid: string,
-  body: Record<string, unknown>,
-  buf: Buffer
+  body: Record<string, unknown>
 ): Promise<void> {
   const model = body.model as string
   const port = keepLoadedPort()
@@ -1433,7 +1432,6 @@ async function handleKeptModelChat(
   const waitingStream = (): EarlyStream | null =>
     body.stream === true && !isAsync(req, body) ? (early ??= openEarlyStream(res, rid)) : null
   res.once('close', () => early?.stop())
-  let forward: Buffer = buf
   try {
     await inlineChatImages(body)
     sanitizeChatMessages(body)
@@ -1441,7 +1439,7 @@ async function handleKeptModelChat(
     // Image fetch failed — forward the request as it is so the model returns its own error.
   }
   // The router knows the model by its router name.
-  forward = Buffer.from(JSON.stringify({ ...body, model: routerModelName(model) }))
+  const forward = Buffer.from(JSON.stringify({ ...body, model: routerModelName(model) }))
   if (!res.headersSent) res.setHeader('X-Request-Id', rid)
   const activity = new AIRequestHandle({
     modality: 'text',
@@ -2540,6 +2538,7 @@ export function protectedGatewayRoute(
   if (pathname === '/v1/search') return true
   if (pathname === '/v1/settings') return effective !== 'GET'
   if (pathname === '/v1/models' || pathname.startsWith('/v1/models/')) return effective !== 'GET'
+  if (pathname === '/v1/loras' || pathname.startsWith('/v1/loras/')) return effective !== 'GET'
   return false
 }
 
@@ -2828,6 +2827,17 @@ export async function startModelServer(
       }
       return void (async () => {
         const patch = (await readJson(req)) as LlmSettings
+        if (patch.textLoras !== undefined && !isValidTextLorasInput(patch.textLoras)) {
+          json(
+            res,
+            400,
+            errBody(
+              'textLoras must be an array of { path: string, scale?: number } entries.',
+              'invalid_request_error'
+            )
+          )
+          return
+        }
         await llm.setSettings(patch)
         json(res, 200, { success: true, settings: llm.getSettings() })
       })().catch((e) =>
@@ -2956,6 +2966,89 @@ export async function startModelServer(
     // which llama-server can't fetch itself, then forward (response still streams).
     if (url === '/v1/chat/completions' && method === 'POST') return void handleChat(req, res, rid)
     if (url === '/v1/gateway/status' && method === 'GET') return json(res, 200, gatewayStatus())
+    if (url === '/v1/loras' && method === 'GET') {
+      void (async () => {
+        try {
+          const { listTextLoras } = await import('./llm/text-loras')
+          json(res, 200, {
+            object: 'list',
+            data: listTextLoras(),
+            active: llm.getSettings().textLoras ?? []
+          })
+        } catch (err) {
+          console.error('[model-server] GET /v1/loras failed:', err)
+          json(res, 500, errBody('Failed to list text LoRAs.', 'server_error'))
+        }
+      })()
+      return
+    }
+    if (url === '/v1/loras/active' && method === 'POST') {
+      if (!isLocalCaller(req)) {
+        json(res, 403, errBody('LoRA mutations are restricted to localhost.', 'forbidden'))
+        return
+      }
+      void (async () => {
+        try {
+          const bytes = await readBody(req, MAX_UPLOAD)
+          const body = JSON.parse(bytes.toString('utf8')) as {
+            loras?: Array<{ path?: string; scale?: number }>
+          }
+          const { resolveTextLoraPath } = await import('./llm/text-loras')
+          const rawList = Array.isArray(body.loras) ? body.loras : []
+          const next: Array<{ path: string; scale?: number }> = []
+          for (const item of rawList) {
+            const p = typeof item.path === 'string' ? item.path.trim() : ''
+            if (!p) continue
+            if (!resolveTextLoraPath(p)) {
+              json(
+                res,
+                400,
+                errBody(`Text LoRA not found or invalid GGUF: ${p}`, 'invalid_request_error')
+              )
+              return
+            }
+            next.push({
+              path: p,
+              ...(typeof item.scale === 'number' && Number.isFinite(item.scale)
+                ? { scale: Math.max(0.1, Math.min(2, item.scale)) }
+                : {})
+            })
+          }
+          await llm.setSettings({ textLoras: next })
+          json(res, 200, { ok: true, active: llm.getSettings().textLoras ?? [] })
+        } catch (err) {
+          console.error('[model-server] POST /v1/loras/active failed:', err)
+          json(res, 400, errBody('Invalid text LoRA request.', 'invalid_request_error'))
+        }
+      })()
+      return
+    }
+    if (url === '/v1/loras/download' && method === 'POST') {
+      if (!isLocalCaller(req)) {
+        json(res, 403, errBody('LoRA downloads are restricted to localhost.', 'forbidden'))
+        return
+      }
+      void (async () => {
+        try {
+          const bytes = await readBody(req, MAX_UPLOAD)
+          const body = JSON.parse(bytes.toString('utf8')) as {
+            urlOrRepo?: string
+            filename?: string
+          }
+          if (!body.urlOrRepo || typeof body.urlOrRepo !== 'string') {
+            json(res, 400, errBody('urlOrRepo is required', 'invalid_request_error'))
+            return
+          }
+          const { downloadTextLoraFromUrl } = await import('./llm/text-loras')
+          const lora = await downloadTextLoraFromUrl(body.urlOrRepo, body.filename)
+          json(res, 200, { ok: true, lora })
+        } catch (err) {
+          console.error('[model-server] POST /v1/loras/download failed:', err)
+          json(res, 400, errBody('Failed to download text LoRA.', 'invalid_request_error'))
+        }
+      })()
+      return
+    }
     // Full local model surface across all modalities (not just the LLM).
     if (url === '/v1/models' && method === 'GET')
       return void handleModelsList(

@@ -261,7 +261,7 @@ function wikiLabel(raw) {
   const { target, sub, alias } = wikiParts(raw);
   if (alias) return alias;
   const name = target.split("/").pop() ?? target;
-  return sub ? name ? `${name} \u203A ${sub.replace(/^\^/, "^")}` : sub : name;
+  return sub ? name ? `${name} \u203A ${sub}` : sub : name;
 }
 function rawInline(spec) {
   return Node.create({

@@ -24,6 +24,8 @@ import { getDB } from '../database'
 import { listProjects } from '../rag/store'
 
 afterAll(() => {
+  // The database lives in the suite's profile, which Windows cannot delete while it is open.
+  getDB().close()
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
 })
 

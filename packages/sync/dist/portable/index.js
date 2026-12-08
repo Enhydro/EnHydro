@@ -112,11 +112,6 @@ var BackupEngine = class {
     this.sink = sink;
     this.now = now;
   }
-  data;
-  files;
-  archive;
-  sink;
-  now;
   async exportBundle(prefix, payload) {
     if (payload == null) return null;
     const { files: refs, keyed } = this.files.extract(payload);

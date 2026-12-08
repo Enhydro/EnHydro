@@ -20,6 +20,9 @@ export default defineConfig({
     // The first tool turn can load the real local embedding backend. Give that
     // integration path the same headroom as the product suite.
     testTimeout: 15000,
+    // These journeys own process-wide engines, ports and Electron state, so one file runs at a
+    // time however the suite is started.
+    fileParallelism: false,
     include: [
       'integration-tests/*.dbtest.ts',
       'integration-tests/*.dbtest.tsx',

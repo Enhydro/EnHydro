@@ -13,7 +13,8 @@ import requests
 
 R = random.Random(20261016)
 HERE = os.path.dirname(os.path.abspath(__file__))
-PASSWORD = json.load(open(os.path.join(HERE, '..', 'farm', 'accounts.json')))['password']
+with open(os.path.join(HERE, '..', 'farm', 'accounts.json')) as input_file:
+    PASSWORD = json.load(input_file)['password']
 URL = 'http://board.farm.test/jsonrpc.php'
 ME = 'meera.iyer'
 TODAY = date(2026, 10, 16)
@@ -73,7 +74,7 @@ def main():
     for i, (first, last) in enumerate(NAMES):
         u = f'{first.lower()}.{last.lower()}'
         users[u] = rpc('createUser', username=u, password=PASSWORD, name=f'{first} {last}', email=f'{u}@farm.test', role='app-manager' if u == ME else 'app-user')
-    admin = rpc('createUser', username='farmadmin', password=PASSWORD, name='Farm Admin', email='farmadmin@farm.test', role='app-admin')
+    rpc('createUser', username='farmadmin', password=PASSWORD, name='Farm Admin', email='farmadmin@farm.test', role='app-admin')
     old = rpc('getUserByName', username='admin')
     if old: rpc('removeUser', user_id=int(old['id']))
     unames = list(users)

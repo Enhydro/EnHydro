@@ -18,6 +18,13 @@ import {
 
 export type SpeculativeDecodingMode = 'off' | 'ngram' | 'mtp' | 'draft' | 'dflash'
 
+export interface TextLoraConfig {
+  /** Filename inside modelsDir()/text-loras or absolute path to a .gguf LoRA adapter. */
+  path: string
+  /** Adapter weight scale (default 1.0). Values != 1 pass `--lora-scaled`. */
+  scale?: number
+}
+
 /** Minimum token spacing between llama.cpp context checkpoints (engine default 8192). */
 export const CHECKPOINT_MIN_STEP = 2048
 
@@ -110,6 +117,7 @@ export interface LaunchState {
   draftModel?: string
   gatewayMode?: GatewayMode
   gatewayClients?: number | null
+  textLoras?: TextLoraConfig[]
 }
 
 /** How one launch spreads its model over several GPUs: llama.cpp's layer split, where each
@@ -180,6 +188,8 @@ export interface LaunchArgsInput {
   requestedSlots?: number
   /** The person set the KV cache type themselves: team mode keeps it unless it leaves one slot. */
   kvCacheTypeExplicit?: boolean
+  /** Resolved GGUF text LoRA adapters to apply over the base model. */
+  textLoras?: TextLoraConfig[]
 }
 
 /** The shared slot rule's input for these launch inputs. */
@@ -263,9 +273,7 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   // leaves one slot; a default follows the team rule (q8_0 when tight, V never q4_0, Gemma f16).
   // Single mode uses the person's choice for both.
   const team = (i.gatewayMode ?? 'single') === 'team'
-  const kv = team
-    ? llmSlotPlan(slotInput(i)).kv
-    : { k: i.kvCacheType, v: i.kvCacheType }
+  const kv = team ? llmSlotPlan(slotInput(i)).kv : { k: i.kvCacheType, v: i.kvCacheType }
   // FlashAttention: faster + lower memory. Required for a quantized KV cache.
   if (i.flashAttn || kv.k !== 'f16' || kv.v !== 'f16') {
     args.push('--flash-attn', 'on')
@@ -281,8 +289,10 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   if (typeof i.threads === 'number' && i.threads > 0) {
     args.push('-t', String(i.threads))
   }
-  if (typeof i.batchSize === 'number') {
-    args.push('-b', String(i.batchSize))
+  // A batch below 1 aborts llama-server (GGML_ASSERT n_outputs >= 1, llama.cpp#28525): a 0 that
+  // reached the settings, from a sync or an old value, falls back to the default batch instead.
+  if (typeof i.batchSize === 'number' && Number.isFinite(i.batchSize) && i.batchSize >= 1) {
+    args.push('-b', String(Math.floor(i.batchSize)))
   } else if (i.spillBatch) {
     // Experts on the CPU: a wide batch keeps prompt reading on the GPU busy.
     args.push('-b', String(i.spillBatch), '-ub', String(i.spillBatch))
@@ -323,7 +333,20 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   if (i.mmProjPath && typeof i.imageMinTokens === 'number') {
     args.push('--image-min-tokens', String(i.imageMinTokens))
   }
+  for (const lora of i.textLoras ?? []) {
+    if (!lora.path) continue
+    if (typeof lora.scale === 'number' && Number.isFinite(lora.scale) && lora.scale !== 1) {
+      args.push('--lora-scaled', `${lora.path}:${lora.scale}`)
+    } else {
+      args.push('--lora', lora.path)
+    }
+  }
   return args
+}
+
+function lorasSignature(loras?: TextLoraConfig[]): string {
+  if (!loras || loras.length === 0) return ''
+  return loras.map((l) => `${l.path}@${typeof l.scale === 'number' ? l.scale : 1}`).join('|')
 }
 
 /** Whether a settings patch changes any LAUNCH-TIME arg (context, KV-cache type,
@@ -345,6 +368,7 @@ export function launchArgsChanged(
     draftModel?: string
     gatewayMode?: GatewayMode
     gatewayClients?: number | null
+    textLoras?: TextLoraConfig[]
   },
   current: LaunchState,
   modeChanged: boolean
@@ -355,8 +379,7 @@ export function launchArgsChanged(
     (patch.kvCacheType !== undefined && patch.kvCacheType !== current.kvCacheType) ||
     (typeof patch.flashAttn === 'boolean' && patch.flashAttn !== current.flashAttn) ||
     (typeof patch.gpuLayers === 'number' && patch.gpuLayers !== current.gpuLayers) ||
-    (patch.gpuPlacement !== undefined &&
-      patch.gpuPlacement !== (current.gpuPlacement ?? 'auto')) ||
+    (patch.gpuPlacement !== undefined && patch.gpuPlacement !== (current.gpuPlacement ?? 'auto')) ||
     (patch.gpuDevices !== undefined &&
       patch.gpuDevices.join(',') !== (current.gpuDevices ?? []).join(',')) ||
     (typeof patch.threads === 'number' && patch.threads !== current.threads) ||
@@ -366,9 +389,10 @@ export function launchArgsChanged(
     (typeof patch.speculativeDraftMax === 'number' &&
       patch.speculativeDraftMax !== (current.speculativeDraftMax ?? 0)) ||
     (typeof patch.draftModel === 'string' && patch.draftModel !== current.draftModel) ||
-    (patch.gatewayMode !== undefined &&
-      patch.gatewayMode !== (current.gatewayMode ?? 'single')) ||
+    (patch.gatewayMode !== undefined && patch.gatewayMode !== (current.gatewayMode ?? 'single')) ||
     (patch.gatewayClients !== undefined &&
-      patch.gatewayClients !== (current.gatewayClients ?? null))
+      patch.gatewayClients !== (current.gatewayClients ?? null)) ||
+    (patch.textLoras !== undefined &&
+      lorasSignature(patch.textLoras) !== lorasSignature(current.textLoras))
   )
 }

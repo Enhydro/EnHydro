@@ -40,7 +40,6 @@ var NodeDownloadBridge = class {
     this.modelsDir = modelsDir;
     import_fs.default.mkdirSync(modelsDir, { recursive: true });
   }
-  modelsDir;
   pathFor(fileName) {
     return import_path.default.join(this.modelsDir, fileName);
   }

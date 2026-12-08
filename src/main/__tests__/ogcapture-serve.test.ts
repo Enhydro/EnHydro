@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { mkdtempSync, writeFileSync, rmSync, symlinkSync, mkdirSync } from 'node:fs'
-import path, { join } from 'node:path'
+import path, { basename, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { isCapturePathInsideRoot, serveCaptureFile } from '../ogcapture-serve'
 
@@ -65,7 +65,7 @@ describe('serveCaptureFile', () => {
       expect(
         (
           await serveCaptureFile(
-            join(dir, '..', `${dir.split('/').pop()}-evil`, 'secret.txt'),
+            join(dir, '..', `${basename(dir)}-evil`, 'secret.txt'),
             [dir],
             null
           )

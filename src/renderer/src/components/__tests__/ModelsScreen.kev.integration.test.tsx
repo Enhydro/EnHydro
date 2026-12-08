@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import '../../__tests__/harness/preload-icons'
 
 /** A Kev package as the catalog sends it: checkpoint files, then the SafeTensors base. */
 function kevPackage(spec: {

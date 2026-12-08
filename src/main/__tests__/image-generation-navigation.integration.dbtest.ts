@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { writeExecutableFixture } from './harness/executable-fixture'
 
 const fixture = (() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-image-navigation-'))
@@ -47,18 +48,14 @@ beforeAll(async () => {
   fs.mkdirSync(models, { recursive: true })
   fs.writeFileSync(path.join(models, IMAGE_MODEL), 'image checkpoint')
 
-  const executable = path.join(fixture.binDir, 'sd', 'sd-cli')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
-    executable,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
+  writeExecutableFixture(
+    path.join(fixture.binDir, 'sd', 'sd-cli'),
+    `const fs = require('node:fs')
 const args = process.argv.slice(2)
 const output = args[args.indexOf('-o') + 1]
 setTimeout(() => fs.writeFileSync(output, Buffer.from('${PNG_BASE64}', 'base64')), 350)
 `
   )
-  fs.chmodSync(executable, 0o755)
 
   const database = await import('../database')
   database.saveSetting('enhanceImagePrompts', false)

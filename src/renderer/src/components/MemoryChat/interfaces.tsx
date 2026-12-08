@@ -20,10 +20,11 @@ export interface GodChatState {
 }
 
 /**
- * Chat as God: the same conversation, message actions, voice and conversation list, holding God's
- * conversations only. God acts with Web Use and Computer Use, reads every connected account and
- * all memory, and takes what it knows right now with every question. Generation details and the
- * tools-sent list are not shown.
+ * Chat as God: the same conversation, message actions, voice, composer controls and conversation
+ * list, holding God's conversations only. God is always the Assistant, its turns are routine turns
+ * (actions may wait for approval), its connectors are on until switched off, and it takes what it
+ * knows right now with every question. Thinking and voice mode are its own, and generation details
+ * and the tools-sent list are not shown.
  */
 interface GodChatOptions {
   /** The companion's name, shown as the chat's title. */
@@ -40,6 +41,7 @@ interface GodChatOptions {
   readonly useMemory?: boolean
   /** Voice mode speaks every answer and keeps listening; chat mode only writes. */
   readonly voiceMode: boolean
+  readonly onVoiceModeChange?: (next: boolean) => void
   readonly request: GodChatRequest
   readonly onStateChange?: (state: GodChatState) => void
   /**

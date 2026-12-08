@@ -6,7 +6,6 @@ var NodeDownloadBridge = class {
     this.modelsDir = modelsDir;
     fs.mkdirSync(modelsDir, { recursive: true });
   }
-  modelsDir;
   pathFor(fileName) {
     return path.join(this.modelsDir, fileName);
   }

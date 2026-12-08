@@ -69,8 +69,14 @@ function walk(path: string, into: string[]): void {
   if (statSync(path).isFile()) {
     // JSX writes "&" as "&amp;", and a style can capitalize a tab named in lower case: match the
     // words as the person reads them, in any case.
-    if (SOURCE_FILE.test(path) && !/\.(test|spec)\./.test(path))
-      into.push(readFileSync(path, "utf8").replace(/&amp;/g, "&").replace(/&apos;|&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').toLowerCase());
+    if (SOURCE_FILE.test(path) && !/\.(test|spec)\./.test(path)) {
+      const entities: Record<string, string> = { amp: "&", apos: "'", "#39": "'", rsquo: "'", quot: '"' };
+      into.push(
+        readFileSync(path, "utf8")
+          .replace(/&(amp|apos|#39|rsquo|quot);/g, (m, k: string) => entities[k] ?? m)
+          .toLowerCase(),
+      );
+    }
     return;
   }
   for (const name of readdirSync(path)) if (!SKIP_DIRS.has(name)) walk(join(path, name), into);

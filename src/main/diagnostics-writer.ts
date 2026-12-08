@@ -7,8 +7,9 @@
  * of serving the renderer, and it shows up as input lag.
  *
  * So appending is now non-blocking and never throws: a caller hands over a line and returns. This
- * owner keeps exactly one write in flight and one coalesced pending batch behind it, holds the log
- * open instead of re-checking it per line, and is hard-bounded in records and bytes. When it
+ * owner keeps exactly one write in flight and one coalesced pending batch behind it. It reuses the
+ * log handle through a burst of writes and releases it when the buffer drains. The buffer limits
+ * both records and bytes. When it
  * overflows it drops the OLDEST lines, counts them, and says so in the log itself. Write failures
  * are reported straight to the process stream — never back through this writer, which would be a
  * loop.
@@ -147,10 +148,12 @@ export function createDiagnosticWriter(options: DiagnosticWriterOptions): Diagno
 
   const schedule = (): void => {
     if (active || pending.length === 0) return
-    active = drain().finally(() => {
-      active = null
-      if (pending.length > 0) schedule()
-    })
+    active = drain()
+      .finally(releaseHandle)
+      .finally(() => {
+        active = null
+        if (pending.length > 0) schedule()
+      })
   }
 
   const settle = async (timeoutMs: number): Promise<void> => {

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RendererEntitlementProvider } from '../../bootstrap/RendererEntitlementProvider'
 import { installAppBoundary } from '../../__tests__/harness/app-boundary'
+import '../../__tests__/harness/preload-icons'
 
 const project = {
   id: 'protected-project',

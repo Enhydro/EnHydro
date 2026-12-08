@@ -10,7 +10,8 @@ import os from 'os'
 import path from 'path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { HOOKS, registerHook, unregisterHook } from '../bootstrap/hookRegistry'
-import { installFakeActionsHelper } from './harness/fake-actions-helper'
+import { installHostActionsHelper } from '../actions/__tests__/install-host-actions-helper'
+import { removeProfile } from './harness/remove-profile'
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogad-use-runtime-'))
 // process.env is shared across files in a worker: set the profile override in
@@ -32,21 +33,22 @@ vi.mock('electron', () => ({
 }))
 
 // The OS boundary: the native actions helper, an executable (harness/fake-actions-helper).
-const helper = installFakeActionsHelper(tempDir)
+const helper = installHostActionsHelper(tempDir)
 const landed = helper.landed
 let restoreCwd: () => void = () => {}
 beforeAll(() => {
   restoreCwd = helper.useFrom()
 })
-afterAll(() => restoreCwd())
 
-afterAll(() => {
+afterAll(async () => {
+  // Windows refuses to delete the working directory, so leave it before removing it.
+  restoreCwd()
   if (originalUserData === undefined) {
     delete process.env.OFFGRID_USER_DATA
   } else {
     process.env.OFFGRID_USER_DATA = originalUserData
   }
-  fs.rmSync(tempDir, { recursive: true, force: true })
+  await removeProfile(tempDir)
 })
 
 describe('getActionsRuntime', () => {

@@ -27,6 +27,9 @@ import {
   MAX_SPEAK_TEXT_CHARS,
   MAX_TRANSCRIBE_AUDIO_BYTES
 } from '../bridge-limits'
+import { writeExecutableFixture } from '../../__tests__/harness/executable-fixture'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
+import { useIsolatedHome } from '../../__tests__/harness/isolated-home'
 
 // The boundaries: the speech library (kokoro-js) under the real voice worker, the native
 // executables (ffmpeg and whisper-cli for transcription, llama-server for chat), Electron's
@@ -102,6 +105,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-media-test-'))
 process.env.OFFGRID_DATA_DIR = profile
 const bin = path.join(profile, 'bin')
 process.env.OFFGRID_BIN_DIR = bin
+const restoreHome = useIsolatedHome(path.join(profile, 'home'))
 const manager = await import('../../models-manager')
 const { llm } = await import('../../llm')
 const tts = await import('../../tts')
@@ -147,9 +151,8 @@ beforeAll(async () => {
     )
   }
   fs.writeFileSync(path.join(dir, 'ggml-base.bin'), Buffer.alloc(1024, 1))
-  fs.writeFileSync(path.join(bin, 'ffmpeg'), FFMPEG, { mode: 0o755 })
-  fs.mkdirSync(path.join(bin, 'whisper'), { recursive: true })
-  fs.writeFileSync(path.join(bin, 'whisper', 'whisper-cli'), WHISPER, { mode: 0o755 })
+  writeExecutableFixture(path.join(bin, 'ffmpeg'), FFMPEG)
+  writeExecutableFixture(path.join(bin, 'whisper', 'whisper-cli'), WHISPER)
   ;(llm as unknown as { port: number }).port = await unusedPort()
 })
 beforeEach(() => {
@@ -158,14 +161,15 @@ beforeEach(() => {
   fs.rmSync(path.join(bin, 'decoded.log'), { force: true })
   fs.rmSync(path.join(bin, 'whisper-fail'), { force: true })
 })
-afterAll(() => {
+afterAll(async () => {
   llm.stop()
   for (const { pid } of chatEngine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
+  await removeProfile(profile)
+  restoreHome()
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
   if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = originalBinDir
-  fs.rmSync(profile, { recursive: true, force: true })
 })
 
 interface CallResult {

@@ -1,6 +1,7 @@
 import { appLocationPath, replaceAppLocation } from './lib/app-location'
 import { openModelsTab } from './lib/readiness-actions'
 import { FEATURE_NAMES } from '@offgrid/features'
+import { useLabels } from './lib/labels'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { ChatDetail } from './components/ChatDetail'
 import { CommandPalette } from './components/CommandPalette'
@@ -9,6 +10,7 @@ import { useMeetingRecorder } from './useMeetingRecorder'
 import { MemoryChat } from './components/MemoryChat'
 import { PageShell } from './components/PageShell'
 import type { ViewMode } from './lib/view-modes'
+import { getRegisteredNav } from './bootstrap/navRegistry'
 import {
   ACTIVE_CHAT_TAB_KEY,
   OPEN_CHAT_TABS_KEY,
@@ -152,7 +154,9 @@ const LAUNCH_VIEWS: Record<string, ViewMode> = {
   '/devices': 'devices',
   '/video': 'video',
   '/scribe': 'scribe',
+  '/coding': 'coding',
   '/notes': 'notes',
+  '/board': 'board',
   '/guide': 'guide'
 }
 
@@ -224,7 +228,9 @@ function routePath(
     devices: '/devices',
     video: '/video',
     scribe: '/scribe',
+    coding: '/coding',
     notes: '/notes',
+    board: '/board',
     guide: '/guide'
   }
 
@@ -382,6 +388,7 @@ function AppContent(): React.JSX.Element {
   // Main owns entitlement truth. The preload value seeds this renderer, then
   // license:changed keeps it live without a restart.
   const { isPro, setIsPro } = useRendererEntitlement()
+  const labels = useLabels()
   // Re-render once pro renderer features have activated (registers the view-router).
   const [proReady, setProReady] = useState(false)
   const [proActivation, setProActivation] = useState<ProRendererActivation>('none')
@@ -394,6 +401,9 @@ function AppContent(): React.JSX.Element {
     setProReady(true)
   }, [])
   const TaskWorkspace = proReady ? getSlot(SLOTS.taskWorkspace) : undefined
+  // The Tasks page puts the task panel's buttons on its own title line, so the panel needs no
+  // header row of its own under the page title.
+  const [taskHeaderActions, setTaskHeaderActions] = useState<HTMLElement | null>(null)
   // Rendered at the app root, NOT inside the route switch: a running task follows the user across
   // navigation, so a route-scoped mount would unmount it exactly when it is wanted.
   const TaskFloatingView = proReady ? getSlot(SLOTS.taskFloatingView) : undefined
@@ -725,9 +735,14 @@ function AppContent(): React.JSX.Element {
         setSettingsSection(null)
       })
     })
+    const offGodOpen = window.api.onGodOpenConversation((conversationId: string) => {
+      setChatTarget({ conversationId })
+      navigateTo('explore')
+    })
     return () => {
       window.removeEventListener('og:navigate', onNav)
       offNav()
+      offGodOpen()
     }
   }, [navigateTo])
 
@@ -1108,6 +1123,8 @@ function AppContent(): React.JSX.Element {
   // Icons take no color — the nav button drives it (emerald when active).
   const navItems = (...items: Array<NavItem | null>): NavItem[] =>
     items.filter((item): item is NavItem => item !== null)
+  const boardEntry = getRegisteredNav().find((entry) => entry.route === 'board')
+  const codingEntry = getRegisteredNav().find((entry) => entry.route === 'coding')
   const featureGroups = [
     {
       label: 'Discover',
@@ -1120,10 +1137,17 @@ function AppContent(): React.JSX.Element {
       items: navItems(
         proItem('meetings'),
         proItem('actions'),
+        boardEntry
+          ? {
+              label: labels.board,
+              icon: <boardEntry.icon className="h-5 w-5 shrink-0" />,
+              view: 'board' as const
+            }
+          : null,
         proItem('entities'),
         proItem('notes'),
         {
-          label: FEATURE_NAMES.projects,
+          label: labels.projects,
           icon: <IconFolders className="h-5 w-5 shrink-0" />,
           view: 'projects' as ViewMode
         },
@@ -1143,6 +1167,13 @@ function AppContent(): React.JSX.Element {
         proItem('tasks'),
         proItem('voice'),
         proItem('scribe'),
+        codingEntry
+          ? {
+              label: codingEntry.label,
+              icon: <codingEntry.icon className="h-5 w-5 shrink-0" />,
+              view: 'coding' as const
+            }
+          : null,
         proItem('video')
       )
     },
@@ -1449,7 +1480,7 @@ function AppContent(): React.JSX.Element {
                 <div
                   className={cn('flex items-center py-2', sidebarOpen ? 'gap-2' : 'justify-center')}
                 >
-                  <img src={logo} alt="EnHydro" className="h-8 w-8 shrink-0 rounded-lg" />
+                  <img src={logo} alt="EnHydro" className="h-10 w-10 shrink-0 rounded-lg" />
                   {sidebarOpen ? (
                     <span className="flex-1 whitespace-pre text-left text-sm font-semibold tracking-tight text-foreground">
                       EnHydro
@@ -1710,8 +1741,16 @@ function AppContent(): React.JSX.Element {
                       />
                     ) : viewMode === 'tasks' ? (
                       TaskWorkspace ? (
-                        <PageShell fill title="Tasks">
-                          <TaskWorkspace standalone onDetailModeChange={setTaskDetailSidebarMode} />
+                        <PageShell
+                          fill
+                          title="Tasks"
+                          actions={<div ref={setTaskHeaderActions} className="flex items-center" />}
+                        >
+                          <TaskWorkspace
+                            standalone
+                            headerActions={taskHeaderActions}
+                            onDetailModeChange={setTaskDetailSidebarMode}
+                          />
                         </PageShell>
                       ) : (
                         <UpgradeScreen feature={getProFeature(viewMode)} />

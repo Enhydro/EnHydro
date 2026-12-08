@@ -1,11 +1,14 @@
 import crypto from 'node:crypto'
-import { execFile } from 'node:child_process'
+import { exec, execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { checkCommandSecurity } from '@offgrid/core/main/tools/workspace-tools'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
+import { redactText } from '../security/privacy-guard'
 
+const execAsync = promisify(exec)
 const execFileAsync = promisify(execFile)
 
 const WORKSPACE_KEY = 'coding:workspace_root'
@@ -172,13 +175,39 @@ export function registerCodingService(api: ProMainApi): void {
   const editPlans = new Map<string, StoredEditPlan>()
   const getWorkspace = (): string => getProKv<string>(api, WORKSPACE_KEY, '')
 
+  const parseGitStatusEntries = (stdout: string): Array<{ status: string; path: string }> => {
+    const tokens = stdout.split('\0').filter((t) => t.length > 0)
+    const entries: Array<{ status: string; path: string }> = []
+    for (let i = 0; i < tokens.length; i++) {
+      const rec = tokens[i]!
+      if (rec.length < 4) continue
+      const status = rec.slice(0, 2)
+      const filePath = rec.slice(3)
+      // In porcelain -z, R/C records are followed by an extra NUL-separated old-path token.
+      if (status[0] === 'R' || status[0] === 'C' || status[1] === 'R' || status[1] === 'C') {
+        i += 1
+      }
+      entries.push({ status, path: filePath })
+    }
+    return entries
+  }
+
   api.registerIpcHandler('pro:coding:workspace:get', () => ({ root: getWorkspace() }))
 
   api.registerIpcHandler('pro:coding:workspace:set', (_e, dir: unknown) => {
-    const clean = String(dir ?? '').trim()
-    if (!clean || !fs.existsSync(clean)) return { ok: false, error: 'Folder does not exist.' }
+    const clean = typeof dir === 'string' ? path.resolve(dir.trim()) : ''
+    if (!clean || !fs.existsSync(clean) || !fs.statSync(clean).isDirectory()) {
+      return { ok: false, root: getWorkspace(), error: 'Folder does not exist.' }
+    }
     setProKv(api, WORKSPACE_KEY, clean)
     return { ok: true, root: clean }
+  })
+
+  api.registerIpcHandler('pro:coding:list-files', (_e, maxFiles?: unknown) => {
+    const root = getWorkspace()
+    if (!root || !fs.existsSync(root)) return { root: '', files: [] as string[] }
+    const limit = Math.min(1000, Math.max(1, Number(maxFiles) || 500))
+    return { root, files: walkWorkspaceFiles(root, limit) }
   })
 
   // Aider-style compact repo map
@@ -278,20 +307,22 @@ export function registerCodingService(api: ProMainApi): void {
     }
     try {
       const [statusRes, diffRes] = await Promise.all([
-        execFileAsync('git', ['status', '--short'], { cwd: root, timeout: 6000 }),
+        execFileAsync('git', ['status', '--porcelain=v1', '-z'], { cwd: root, timeout: 6000 }),
         execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 6000 })
       ])
-      const changedFiles = statusRes.stdout.trim().split(/\r?\n/).filter(Boolean)
+      const changedFileEntries = parseGitStatusEntries(statusRes.stdout)
+      const changedFiles = changedFileEntries.map((entry) => `${entry.status} ${entry.path}`)
       const draftCommit =
         changedFiles.length === 0
           ? 'No uncommitted changes.'
-          : `chore: update ${changedFiles.length} file${changedFiles.length === 1 ? '' : 's'} (${changedFiles
+          : `chore: update ${changedFiles.length} file${changedFiles.length === 1 ? '' : 's'} (${changedFileEntries
               .slice(0, 3)
-              .map((l) => l.slice(3))
+              .map((entry) => entry.path)
               .join(', ')})`
       return {
         ok: true,
         changedFiles,
+        changedFileEntries,
         diffStat: diffRes.stdout.trim(),
         draftCommit
       }
@@ -343,9 +374,19 @@ export function registerCodingService(api: ProMainApi): void {
   // Multi-file atomic edit plan: preview / apply-all / revert-all
   api.registerIpcHandler(
     'pro:coding:plan-edits',
-    (_e, edits?: Array<{ relPath: string; proposed: string } | null> | null) => {
+    (
+      _e,
+      edits?: Array<{ relPath: string; proposed: string } | null> | null,
+      options?: { workspace?: string; expectedVersion?: string } | null
+    ) => {
       const root = getWorkspace()
       if (!root) return { ok: false, error: 'Bind a workspace folder first.' }
+      if (options?.workspace && path.resolve(options.workspace) !== path.resolve(root)) {
+        return {
+          ok: false,
+          error: 'Workspace changed since this edit was generated. Re-run in the active workspace.'
+        }
+      }
       const ops: EditOperation[] = []
       const seen = new Set<string>()
       for (const ed of edits ?? []) {
@@ -363,6 +404,16 @@ export function registerCodingService(api: ProMainApi): void {
         seen.add(key)
         const existed = fs.existsSync(full)
         const original = existed ? fs.readFileSync(full, 'utf8') : ''
+        if (options?.expectedVersion && (edits?.length ?? 0) === 1) {
+          const actualVersion = crypto.createHash('sha256').update(original, 'utf8').digest('hex')
+          if (actualVersion !== options.expectedVersion) {
+            return {
+              ok: false,
+              error:
+                'Source file changed on disk since AI read it. Regenerate the edit before staging.'
+            }
+          }
+        }
         ops.push({
           relPath: ed.relPath,
           original,
@@ -470,4 +521,488 @@ export function registerCodingService(api: ProMainApi): void {
     hits.sort((a, b) => b.score - a.score)
     return { hits: hits.slice(0, 20) }
   })
+
+  api.registerIpcHandler('pro:coding:read-file', (_e, relPath: unknown) => {
+    const root = getWorkspace()
+    const rel = String(relPath ?? '').trim()
+    if (!root || !fs.existsSync(root)) return { ok: false, error: 'Bind a workspace folder first.' }
+    if (!rel) return { ok: false, error: 'Provide a relative file path.' }
+    try {
+      const target = safeWorkspaceFile(root, rel)
+      if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+        return { ok: false, error: `File not found: ${rel}` }
+      }
+      const raw = fs.readFileSync(target, 'utf8')
+      const truncated = raw.length > 65_536
+      return { ok: true, path: rel, content: truncated ? raw.slice(0, 65_536) : raw, truncated }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Unable to read file.' }
+    }
+  })
+
+  api.registerIpcHandler('pro:coding:run', async (_e, cmd: unknown) => {
+    const root = getWorkspace()
+    const command = String(cmd ?? '').trim()
+    if (!root || !fs.existsSync(root)) {
+      return { ok: false, exitCode: 1, stdout: '', stderr: 'Bind a workspace folder first.' }
+    }
+    if (!command) {
+      return { ok: false, exitCode: 1, stdout: '', stderr: 'Enter a command to run.' }
+    }
+    const security = checkCommandSecurity(command)
+    if (!security.allowed) {
+      return {
+        ok: false,
+        exitCode: 1,
+        stdout: '',
+        stderr: security.reason ?? 'Command blocked by security policy.'
+      }
+    }
+    try {
+      const { stdout, stderr } = await execAsync(command, {
+        cwd: root,
+        timeout: 60_000,
+        maxBuffer: 1024 * 1024,
+        windowsHide: true
+      })
+      return { ok: true, exitCode: 0, stdout: String(stdout), stderr: String(stderr) }
+    } catch (err) {
+      const execErr = err as { code?: unknown; stdout?: unknown; stderr?: unknown; message?: string }
+      return {
+        ok: false,
+        exitCode: typeof execErr.code === 'number' ? execErr.code : 1,
+        stdout: String(execErr.stdout ?? ''),
+        stderr: String(execErr.stderr ?? (err instanceof Error ? err.message : 'Command failed.'))
+      }
+    }
+  })
+
+  // Full Git branch, log, status & unified diff inspector
+  api.registerIpcHandler('pro:coding:git-details', async () => {
+    const root = getWorkspace()
+    if (!root || !fs.existsSync(root)) {
+      return { ok: false, error: 'Bind a workspace folder first.' }
+    }
+    try {
+      const [branchRes, logRes, statusRes, diffRes, statRes] = await Promise.all([
+        execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, timeout: 6000 }),
+        execFileAsync('git', ['log', '-n', '10', '--oneline'], { cwd: root, timeout: 6000 }).catch(
+          () => ({ stdout: '' })
+        ),
+        execFileAsync('git', ['status', '--porcelain=v1', '-z'], { cwd: root, timeout: 6000 }),
+        execFileAsync('git', ['diff'], { cwd: root, timeout: 6000, maxBuffer: 1024 * 1024 }),
+        execFileAsync('git', ['diff', '--stat'], { cwd: root, timeout: 6000 })
+      ])
+      const changedFileEntries = parseGitStatusEntries(statusRes.stdout)
+      const changedFiles = changedFileEntries.map((entry) => `${entry.status} ${entry.path}`)
+      const commits = logRes.stdout.trim().split(/\r?\n/).filter(Boolean)
+      const rawDiff = diffRes.stdout
+      const diffTruncated = rawDiff.length > 48_000
+      return {
+        ok: true,
+        branch: branchRes.stdout.trim(),
+        commits,
+        changedFiles,
+        changedFileEntries,
+        diffStat: statRes.stdout.trim(),
+        diff: diffTruncated ? rawDiff.slice(0, 48_000) : rawDiff,
+        diffTruncated
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Git details unavailable.' }
+    }
+  })
+
+  // package.json scripts & dependency inspector
+  api.registerIpcHandler('pro:coding:package-json', () => {
+    const root = getWorkspace()
+    if (!root || !fs.existsSync(root)) {
+      return { ok: false, error: 'Bind a workspace folder first.' }
+    }
+    try {
+      const pkgPath = safeWorkspaceFile(root, 'package.json')
+      if (!fs.existsSync(pkgPath)) {
+        return { ok: false, error: 'No package.json in workspace root.' }
+      }
+      const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+        name?: string
+        version?: string
+        scripts?: Record<string, string>
+        dependencies?: Record<string, string>
+        devDependencies?: Record<string, string>
+      }
+      return {
+        ok: true,
+        name: parsed.name ?? 'workspace',
+        version: parsed.version ?? '0.0.0',
+        scripts: parsed.scripts ?? {},
+        dependencies: parsed.dependencies ?? {},
+        devDependencies: parsed.devDependencies ?? {}
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to parse package.json.'
+      }
+    }
+  })
+
+  // Local symbol definition finder across workspace files
+  api.registerIpcHandler('pro:coding:symbols', (_e, query: unknown) => {
+    const root = getWorkspace()
+    if (!root || !fs.existsSync(root)) return { symbols: [] }
+    const filter = String(query ?? '').trim().toLowerCase()
+    const files = walkWorkspaceFiles(root, 180)
+    const symbols: Array<{
+      symbol: string
+      kind: string
+      path: string
+      line: number
+      snippet: string
+    }> = []
+    const defRe =
+      /^\s*(?:export\s+)?(?:async\s+)?(?:(function|class|interface|type|enum|const|def|fn|struct)\s+([A-Za-z_][A-Za-z0-9_]*))/
+    for (const rel of files) {
+      try {
+        const lines = fs.readFileSync(safeWorkspaceFile(root, rel), 'utf8').slice(0, 32_000).split(/\r?\n/)
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i]!
+          const m = defRe.exec(line)
+          if (!m) continue
+          const kind = m[1]!
+          const symbol = m[2]!
+          if (filter && !symbol.toLowerCase().includes(filter) && !rel.toLowerCase().includes(filter)) {
+            continue
+          }
+          symbols.push({
+            symbol,
+            kind,
+            path: rel,
+            line: i + 1,
+            snippet: line.trim().slice(0, 120)
+          })
+          if (symbols.length >= 120) return { symbols }
+        }
+      } catch {
+        // skip
+      }
+    }
+    return { symbols }
+  })
+
+  // Local secret scanner reusing privacy-guard (never returns raw secret values)
+  api.registerIpcHandler('pro:coding:scan-secrets', () => {
+    const root = getWorkspace()
+    if (!root || !fs.existsSync(root)) {
+      return { ok: false, findings: [], error: 'Bind a workspace folder first.' }
+    }
+    const files = walkWorkspaceFiles(root, 180)
+    const findings: Array<{ path: string; line: number; kind: string; preview: string }> = []
+    for (const rel of files) {
+      try {
+        const lines = fs.readFileSync(safeWorkspaceFile(root, rel), 'utf8').slice(0, 32_000).split(/\r?\n/)
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i]!
+          if (!line.trim()) continue
+          const res = redactText(line)
+          const secretFinding = res.findings.find(
+            (f) => f.kind !== 'User path' && f.kind !== 'Email' && f.kind !== 'Phone'
+          )
+          if (secretFinding) {
+            findings.push({
+              path: rel,
+              line: i + 1,
+              kind: secretFinding.kind,
+              preview: res.redacted.trim().slice(0, 140)
+            })
+            if (findings.length >= 80) return { ok: true, findings }
+          }
+        }
+      } catch {
+        // skip
+      }
+    }
+    return { ok: true, findings }
+  })
+
+  // TODO / FIXME / HACK / XXX scanner across workspace
+  api.registerIpcHandler('pro:coding:scan-todos', () => {
+    const root = getWorkspace()
+    if (!root || !fs.existsSync(root)) return { items: [] }
+    const files = walkWorkspaceFiles(root, 180)
+    const items: Array<{ path: string; line: number; tag: string; text: string }> = []
+    const todoRe = /\b(TODO|FIXME|HACK|XXX)\b[:\s-]*(.*)/
+    for (const rel of files) {
+      try {
+        const lines = fs.readFileSync(safeWorkspaceFile(root, rel), 'utf8').slice(0, 32_000).split(/\r?\n/)
+        for (let i = 0; i < lines.length; i++) {
+          const m = todoRe.exec(lines[i]!)
+          if (!m) continue
+          items.push({
+            path: rel,
+            line: i + 1,
+            tag: m[1]!,
+            text: (m[2] ?? '').trim().slice(0, 140)
+          })
+          if (items.length >= 120) return { items }
+        }
+      } catch {
+        // skip
+      }
+    }
+    return { items }
+  })
+
+  // Context-aware prompt assembler (active file + repo rules + git diff + error log)
+  api.registerIpcHandler(
+    'pro:coding:assemble-prompt',
+    async (
+      _e,
+      payload?: {
+        task?: string
+        activeFile?: string | null
+        includeRules?: boolean
+        includeGitDiff?: boolean
+        errorLog?: string
+      } | null
+    ) => {
+      const root = getWorkspace()
+      const parts: string[] = []
+      const task = String(payload?.task ?? '').trim()
+      if (task) parts.push(`## Task\n${task}`)
+
+      if (root && fs.existsSync(root)) {
+        if (payload?.includeRules) {
+          for (const ruleFile of ['AGENTS.md', '.cursorrules', 'CLAUDE.md']) {
+            try {
+              const full = safeWorkspaceFile(root, ruleFile)
+              if (fs.existsSync(full)) {
+                parts.push(`## ${ruleFile}\n${fs.readFileSync(full, 'utf8').slice(0, 4000)}`)
+              }
+            } catch {
+              // skip
+            }
+          }
+        }
+        if (payload?.activeFile) {
+          try {
+            const full = safeWorkspaceFile(root, payload.activeFile)
+            if (fs.existsSync(full)) {
+              const content = fs.readFileSync(full, 'utf8').slice(0, 12_000)
+              parts.push(`## File: ${payload.activeFile}\n\`\`\`\n${content}\n\`\`\``)
+            }
+          } catch {
+            // skip
+          }
+        }
+        if (payload?.includeGitDiff) {
+          try {
+            const { stdout } = await execFileAsync('git', ['diff'], {
+              cwd: root,
+              timeout: 6000,
+              maxBuffer: 512 * 1024
+            })
+            if (stdout.trim()) {
+              parts.push(`## Git Diff\n\`\`\`diff\n${stdout.slice(0, 10_000)}\n\`\`\``)
+            }
+          } catch {
+            // skip
+          }
+        }
+      }
+
+      const errText = String(payload?.errorLog ?? '').trim()
+      if (errText) {
+        parts.push(`## Errors\n\`\`\`\n${errText.slice(0, 4000)}\n\`\`\``)
+      }
+
+      const assembled = parts.join('\n\n')
+      return {
+        prompt: assembled,
+        approxTokens: Math.ceil(assembled.length / 4)
+      }
+    }
+  )
+
+  // Local AI coding assistant (explain, review, fix-error, gen-tests, commit-msg, edit-file, refactor)
+  type CodingAiMode =
+    | 'explain'
+    | 'review'
+    | 'fix-error'
+    | 'gen-tests'
+    | 'commit-msg'
+    | 'edit-file'
+    | 'refactor'
+
+  const AI_SYSTEM_PROMPTS: Record<CodingAiMode, string> = {
+    explain:
+      'You are a senior software engineer. Explain the file clearly: purpose, data flow, key invariants, and edge cases. Be concise and cite exact symbol names.',
+    review:
+      'You are a strict security and correctness code reviewer. Identify concrete bugs, race conditions, security flaws, or missing edge-case guards with line references. Skip praise.',
+    'fix-error':
+      'You are a debugging assistant. Given the compiler/test errors and source file, diagnose the root cause and provide the exact corrected code or patch.',
+    'gen-tests':
+      'You are a test engineer. Write thorough, runnable unit tests (Vitest/Jest style for TS/JS or idiomatic tests for the file language) covering normal cases and edge cases. Return code only.',
+    'commit-msg':
+      'You are a release engineer. Write a concise Conventional Commit title + bulleted body summarizing the git diff, plus a short PR summary.',
+    'edit-file':
+      'You are a precise code editor. Apply the user instruction to the provided file and return ONLY the complete updated file contents with no markdown code fences or commentary.',
+    refactor:
+      'You are a senior engineer. Refactor the provided file for clarity, shallow nesting, and strong types while preserving exact behavior. Return ONLY the complete updated file contents with no markdown code fences or commentary.'
+  }
+
+  api.registerIpcHandler(
+    'pro:coding:ai-assist',
+    async (
+      _e,
+      payload?: {
+        mode?: CodingAiMode
+        instruction?: string
+        activeFile?: string | null
+        errorLog?: string
+      } | null
+    ) => {
+      if (!api.llm.hasTextModel()) {
+        return {
+          ok: false,
+          error: 'Load a text model in Models first to run AI Coding Mode actions.'
+        }
+      }
+      const mode: CodingAiMode =
+        payload?.mode && payload.mode in AI_SYSTEM_PROMPTS ? payload.mode : 'explain'
+      const root = getWorkspace()
+      const contextParts: string[] = []
+
+      const isReplacementMode = mode === 'edit-file' || mode === 'refactor'
+      let sourceVersion: string | undefined
+      if (isReplacementMode && (!root || !fs.existsSync(root) || !payload?.activeFile)) {
+        return {
+          ok: false,
+          error: 'Open a file in the bound workspace before running AI Edit or AI Refactor.'
+        }
+      }
+      if (payload?.instruction?.trim()) {
+        contextParts.push(`Instruction: ${payload.instruction.trim()}`)
+      }
+      if (root && fs.existsSync(root) && payload?.activeFile) {
+        try {
+          const full = safeWorkspaceFile(root, payload.activeFile)
+          if (!fs.existsSync(full)) {
+            if (isReplacementMode) {
+              return {
+                ok: false,
+                error: 'Selected file no longer exists on disk. Reopen a file before running AI Edit or AI Refactor.'
+              }
+            }
+          } else {
+            const raw = fs.readFileSync(full, 'utf8')
+            if (isReplacementMode) {
+              const MAX_WHOLE_FILE_CHARS = 24_000
+              if (raw.length > MAX_WHOLE_FILE_CHARS) {
+                return {
+                  ok: false,
+                  error: `File is too large for whole-file AI replacement (${raw.length.toLocaleString()} chars; max ${MAX_WHOLE_FILE_CHARS.toLocaleString()}).`
+                }
+              }
+              sourceVersion = crypto.createHash('sha256').update(raw, 'utf8').digest('hex')
+              contextParts.push(`File (${payload.activeFile}):\n\`\`\`\n${raw}\n\`\`\``)
+            } else {
+              const content = raw.slice(0, 14_000)
+              contextParts.push(`File (${payload.activeFile}):\n\`\`\`\n${content}\n\`\`\``)
+            }
+          }
+        } catch (err) {
+          if (isReplacementMode) {
+            return {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : 'Unable to read the selected file for whole-file AI replacement.'
+            }
+          }
+        }
+      }
+      if (isReplacementMode && !sourceVersion) {
+        return {
+          ok: false,
+          error: 'A complete source read is required before running AI Edit or AI Refactor.'
+        }
+      }
+      if (mode === 'commit-msg' || (mode === 'review' && !payload?.activeFile)) {
+        if (root && fs.existsSync(root)) {
+          try {
+            const [stagedRes, unstagedRes] = await Promise.all([
+              mode === 'commit-msg'
+                ? execFileAsync('git', ['diff', '--cached'], {
+                    cwd: root,
+                    timeout: 6000,
+                    maxBuffer: 512 * 1024
+                  }).catch(() => ({ stdout: '' }))
+                : Promise.resolve({ stdout: '' }),
+              execFileAsync('git', ['diff'], {
+                cwd: root,
+                timeout: 6000,
+                maxBuffer: 512 * 1024
+              }).catch(() => ({ stdout: '' }))
+            ])
+            const staged = stagedRes.stdout.trim()
+            const unstaged = unstagedRes.stdout.trim()
+            if (staged) {
+              contextParts.push(`Staged Git Diff:\n\`\`\`diff\n${staged.slice(0, 10_000)}\n\`\`\``)
+            }
+            if (unstaged) {
+              contextParts.push(`Unstaged Git Diff:\n\`\`\`diff\n${unstaged.slice(0, 8_000)}\n\`\`\``)
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+      if (mode === 'fix-error' && payload?.errorLog?.trim()) {
+        contextParts.push(`Errors:\n\`\`\`\n${payload.errorLog.trim().slice(0, 5000)}\n\`\`\``)
+      }
+
+      if (contextParts.length === 0) {
+        return {
+          ok: false,
+          error: 'Open a file, stage a git diff, or provide errors/instructions first.'
+        }
+      }
+
+      try {
+        const res = await api.llm.chatMessagesWithMeta(
+          [
+            { role: 'system', content: AI_SYSTEM_PROMPTS[mode] },
+            { role: 'user', content: contextParts.join('\n\n') }
+          ],
+          60_000,
+          3_072,
+          { temperature: isReplacementMode || mode === 'fix-error' ? 0.15 : 0.3 }
+        )
+        if (isReplacementMode && res.truncated) {
+          return {
+            ok: false,
+            error:
+              'AI replacement stopped at the token limit and may be incomplete. Try a smaller file or narrower instruction.'
+          }
+        }
+        const trimmed = res.text.trim()
+        const stripped = isReplacementMode
+          ? trimmed.replace(/^```[a-zA-Z0-9_-]*\r?\n/, '').replace(/\r?\n```$/, '')
+          : trimmed
+        return {
+          ok: true,
+          mode,
+          output: stripped,
+          ...(sourceVersion ? { sourceVersion, workspace: root } : {})
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'AI Coding Mode request failed.'
+        }
+      }
+    }
+  )
 }

@@ -50,14 +50,17 @@ describe('voice transcription IPC request lifecycle', () => {
     vi.mocked(app.getPath).mockReturnValue(directory)
     try {
       setupVoiceTranscriptionIpc(host)
-      const saved = await host.invoke(
-        'voice:save-recording', event(new Sender(12)), new Uint8Array([1, 2, 3]), 'webm'
-      ) as string
-      expect(saved).toMatch(/\/voice\/[a-f0-9-]+\.webm$/)
+      const saved = (await host.invoke(
+        'voice:save-recording',
+        event(new Sender(12)),
+        new Uint8Array([1, 2, 3]),
+        'webm'
+      )) as string
+      expect(saved).toMatch(/[\\/]voice[\\/][a-f0-9-]+\.webm$/)
       expect(await fs.promises.readFile(saved)).toEqual(Buffer.from([1, 2, 3]))
-      await expect(host.invoke(
-        'voice:save-recording', event(new Sender(12)), new Uint8Array([1]), '../wav'
-      )).rejects.toThrow('Unsupported voice recording format.')
+      await expect(
+        host.invoke('voice:save-recording', event(new Sender(12)), new Uint8Array([1]), '../wav')
+      ).rejects.toThrow('Unsupported voice recording format.')
     } finally {
       await fs.promises.rm(directory, { recursive: true, force: true })
     }

@@ -18,12 +18,9 @@ import {
   writeGguf,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
-import {
-  installFakeKevRuntime,
-  installKevModel,
-  type FakeKevRuntime
-} from '../../__tests__/harness/fake-kev-runtime'
+import { installKevModel, type FakeKevRuntime } from '../../__tests__/harness/fake-kev-runtime'
 import { holdDecisionPorts } from '../../__tests__/harness/decision-port-lock'
+import { installHostKevRuntime } from './install-host-kev-runtime'
 
 // Other test files that start Decision servers take turns with this one, file by file. Taken while
 // the file loads, so a wait for another file's turn is never a test's or hook's time.
@@ -69,6 +66,7 @@ import {
 import { unloadModelRole } from '../../model-memory'
 import { setRemoteVisionServerSettings } from '../../vision/remote-vision-server'
 import { remoteVisionModelId } from '../../../shared/remote-vision-server'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const SELECTED = DECIDER_2B_VISION
 let chatId: string
@@ -150,11 +148,12 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  fs.rmSync(BIN, { recursive: true, force: true })
+  // A stopped engine holds its executable until it has finished exiting.
+  fs.rmSync(BIN, { recursive: true, force: true, maxRetries: 20 })
   fs.rmSync(path.join(ROOT, 'reports'), { recursive: true, force: true })
   process.env.OFFGRID_BIN_DIR = BIN
   engine = installFakeLlamaEngine(BIN)
-  kev = installFakeKevRuntime(BIN)
+  kev = installHostKevRuntime(BIN)
   engine.reply(tokenProbabilities({ A: 1, B: 0 }))
   kev.reply({
     answers: { decision: { choice: 'option_0', probabilities: { option_0: 1, option_1: 0 } } }
@@ -178,8 +177,8 @@ afterEach(async () => {
     if (processAlive(pid)) process.kill(pid, 'SIGKILL')
 })
 
-afterAll(() => {
-  fs.rmSync(ROOT, { recursive: true, force: true })
+afterAll(async () => {
+  await removeProfile(ROOT)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR
@@ -305,7 +304,8 @@ describe('decision model lifecycle', () => {
 
     // The Decider's engine is missing: a startup error, not memory pressure.
     setComputerUseSettings({ ...getComputerUseSettings(), decisionModelId: SELECTED.id })
-    fs.rmSync(path.join(BIN, 'llama'), { recursive: true, force: true })
+    // A stopped engine holds its executable until it has finished exiting.
+    fs.rmSync(path.join(BIN, 'llama'), { recursive: true, force: true, maxRetries: 20 })
     await expect(withDecisionModel(async () => 'never')).rejects.toMatchObject({ code: 'startup' })
     expect(llm.activeModelInfo()?.id).toBe(chatId)
   })

@@ -10,7 +10,8 @@ for role in ['actor', 'evaluator', 'planner']:
     p = os.path.join(out, f'{role}.jsonl')
     if not os.path.exists(p):
         continue
-    rows = [json.loads(l) for l in open(p)]
+    with open(p) as input_file:
+        rows = [json.loads(l) for l in input_file]
     for r in rows:
         if 'images' in r:
             new = []
@@ -23,8 +24,10 @@ for role in ['actor', 'evaluator', 'planner']:
     with open(p, 'w') as f:
         f.write(''.join(json.dumps(r) + '\n' for r in rows))
     summary['roles'][role] = len(rows)
-for l in open(os.path.join(out, 'actor.meta.jsonl')):
-    summary['apps'][json.loads(l)['id'].split(':')[1]] += 1
+with open(os.path.join(out, 'actor.meta.jsonl')) as input_file:
+    for l in input_file:
+        summary['apps'][json.loads(l)['id'].split(':')[1]] += 1
 summary['written'] = summary['roles'].get('actor', 0)
-json.dump(summary, open(os.path.join(out, 'capture-summary.json'), 'w'), indent=1)
+with open(os.path.join(out, 'capture-summary.json'), 'w') as output_file:
+    json.dump(summary, output_file, indent=1)
 print(json.dumps(summary))

@@ -55,6 +55,7 @@ import { useReplySound } from '../lib/reply-sound'
 import { SettingsSection } from './SettingsSection'
 import { WebSearchSettings } from './WebSearchSettings'
 import { groupConnectors } from '../../../shared/connector-groups'
+import { TOOLS_AUTONOMOUS_SINCE_KEY, isSwitchedOnTime } from '../../../shared/tool-autonomy-setting'
 import type { SpeechLanguage } from '@offgrid/speech'
 import type { GpuInfoContract } from '../../../shared/ipc-contracts'
 import {
@@ -64,6 +65,7 @@ import {
   Minus,
   Plugs,
   Plus,
+  ShieldWarning,
   Snowflake,
   Trash,
   Wrench,
@@ -119,6 +121,7 @@ type LlmSettings = {
   supportsMtp?: boolean
   compatibleDraftModels?: string[]
   compatibleDflashModels?: string[]
+  textLoras?: Array<{ path: string; scale?: number }>
   effectiveCtxSize?: number // reported by the backend (RAM-clamped); read-only
   modelMaxCtx?: number | null // the model's TRAINED window (GGUF); read-only, bounds the picker
   gpuAccelerator?: EngineAccelerator | null // the engine the backend actually spawned; read-only
@@ -172,6 +175,19 @@ const TOOL_GROUPS = [
     matches: (name: string): boolean => name === 'generate_image' || name === 'generate_video'
   },
   {
+    label: 'Workspace & Files',
+    matches: (name: string): boolean =>
+      [
+        'get_workspace',
+        'read_file',
+        'write_file',
+        'edit_file',
+        'list_dir',
+        'search_files',
+        'run_command'
+      ].includes(name)
+  },
+  {
     label: 'Utilities',
     matches: (name: string): boolean => ['calculator', 'get_datetime'].includes(name)
   }
@@ -218,7 +234,8 @@ const DEFAULTS: LlmSettings = {
   threads: 0,
   batchSize: 512,
   speculativeDecoding: 'off',
-  draftModel: ''
+  draftModel: '',
+  textLoras: []
 }
 
 /**
@@ -416,6 +433,17 @@ export function SettingsPanel({
   const [transcriptionInfo, setTranscriptionInfo] = useState<TranscriptionInfo | null>(null)
   const [tools, setTools] = useState<ToolSetting[]>([])
   const [toolsEnabled, setToolsEnabled] = useState(true)
+  const [toolPermissionMode, setToolPermissionMode] = useState<
+    'auto' | 'always-ask' | 'bypass' | 'unknown'
+  >('unknown')
+  const [toolPermissionError, setToolPermissionError] = useState<string | null>(null)
+  const [toolsAutonomous, setToolsAutonomous] = useState(false)
+  const [toolsAutonomousError, setToolsAutonomousError] = useState<string | null>(null)
+  const toolsAutonomousSeq = useRef(0)
+  const sRef = useRef<LlmSettings>(s)
+  useEffect(() => {
+    sRef.current = s
+  }, [s])
   const [connectorsEnabled, setConnectorsEnabled] = useState(true)
   const [knowledgeRetrieval, setKnowledgeRetrieval] = useState<
     'when-needed' | 'relevant' | 'every-answer'
@@ -531,6 +559,12 @@ export function SettingsPanel({
         setShowGenerationDetails(settings.showGenerationDetails === true)
         setChatSuggestions(settings.chatSuggestions !== false)
         setToolsEnabled(settings.toolsEnabled !== false)
+        setToolPermissionMode(
+          settings.toolPermissionMode === 'always-ask' || settings.toolPermissionMode === 'bypass'
+            ? settings.toolPermissionMode
+            : 'auto'
+        )
+        setToolsAutonomous(isSwitchedOnTime(settings[TOOLS_AUTONOMOUS_SINCE_KEY]))
         setConnectorsEnabled(settings.connectorsEnabled !== false)
         setKnowledgeRetrieval(
           settings.knowledgeBaseRetrieval === 'relevant' ||
@@ -539,7 +573,10 @@ export function SettingsPanel({
             : 'when-needed'
         )
       })
-      .catch(() => {})
+      .catch(() => {
+        setToolPermissionMode('unknown')
+        setToolPermissionError('Could not load saved tool permission policy.')
+      })
     ;(window.api as Partial<typeof window.api>)
       .listTools?.()
       .then((t: ToolSetting[]) => setTools(t))
@@ -605,6 +642,22 @@ export function SettingsPanel({
     void Promise.resolve(window.api.saveSetting('chatSuggestions', on))
       .then(() => invalidateDisplaySettings())
       .catch(() => setChatSuggestions(!on))
+  }
+
+  /** Stores when it was switched on, so actions that were already waiting keep waiting. */
+  const toggleToolsAutonomous = (on: boolean): void => {
+    const seq = ++toolsAutonomousSeq.current
+    setToolsAutonomous(on)
+    setToolsAutonomousError(null)
+    void Promise.resolve(
+      window.api.saveSetting(TOOLS_AUTONOMOUS_SINCE_KEY, on ? Date.now() : 0)
+    ).catch((error: unknown) => {
+      if (seq !== toolsAutonomousSeq.current) return
+      setToolsAutonomous(!on)
+      setToolsAutonomousError(
+        `Could not save this setting: ${error instanceof Error ? error.message : String(error)}`
+      )
+    })
   }
 
   const toggleGenerationDetails = (): void => {
@@ -1421,6 +1474,105 @@ export function SettingsPanel({
                 />
               }
             />
+            <SettingRow
+              icon={<ShieldWarning />}
+              title="Let tools run without asking"
+              description="God, Boards and routines run tools without asking first, including sending, changing and deleting, and driving the browser and computer. A web page or message they read could ask for this. Requests from a paired browser still ask, and anything already waiting stays waiting."
+              className="mb-3 pt-0"
+              toggle={
+                <Switch
+                  aria-label="Let tools run without asking"
+                  checked={toolsAutonomous}
+                  onCheckedChange={() => toggleToolsAutonomous(!toolsAutonomous)}
+                />
+              }
+            />
+            {toolsAutonomousError ? (
+              <p role="alert" className="mb-3 text-xs text-red-400">
+                {toolsAutonomousError}
+              </p>
+            ) : null}
+            <div className="mb-3 rounded-md border border-neutral-800 bg-neutral-900/40 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium text-neutral-100">Tool Permission Mode</div>
+                  <p className="text-xs text-neutral-400">
+                    Controls how file writes, edits, and shell commands are authorized across Chats,
+                    Projects, and Waggle Board.
+                  </p>
+                </div>
+              </div>
+              <div
+                className="grid grid-cols-3 gap-2"
+                role="radiogroup"
+                aria-label="Tool Permission Mode"
+              >
+                {(
+                  [
+                    {
+                      id: 'auto',
+                      label: 'Auto',
+                      hint: 'Audits commands with local LLM'
+                    },
+                    {
+                      id: 'always-ask',
+                      label: 'Always Ask',
+                      hint: 'Requires approval before writes/commands'
+                    },
+                    {
+                      id: 'bypass',
+                      label: 'Bypass Permissions',
+                      hint: 'Runs writes & safe commands directly'
+                    }
+                  ] as const
+                ).map((opt) => {
+                  const selected = toolPermissionMode === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setToolPermissionError(null)
+                        setToolPermissionMode(opt.id)
+                        void Promise.resolve(window.api.saveSetting('toolPermissionMode', opt.id)).catch(
+                          async (error: unknown) => {
+                            setToolPermissionError(
+                              error instanceof Error
+                                ? error.message
+                                : 'Could not save tool permission mode.'
+                            )
+                            try {
+                              const settings = await window.api.getSettings()
+                              const persisted = settings.toolPermissionMode
+                              setToolPermissionMode(
+                                persisted === 'always-ask' || persisted === 'bypass'
+                                  ? persisted
+                                  : 'auto'
+                              )
+                            } catch {
+                              setToolPermissionMode('unknown')
+                            }
+                          }
+                        )
+                      }}
+                      className={`rounded-md border px-2.5 py-2 text-left transition-colors ${
+                        selected
+                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                          : 'border-neutral-800 bg-neutral-950/60 text-neutral-300 hover:border-neutral-700'
+                      }`}
+                    >
+                      <div className="text-xs font-medium">{opt.label}</div>
+                      <div className="mt-0.5 text-[11px] text-neutral-400">{opt.hint}</div>
+                    </button>
+                  )
+                })}
+              </div>
+              {toolPermissionError ? (
+                <p className="mt-2 text-xs text-red-400">{toolPermissionError}</p>
+              ) : null}
+            </div>
             <WebSearchSettings />
             {tools.length === 0 ? (
               <p className="text-xs text-neutral-600">No tools.</p>

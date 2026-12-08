@@ -21,7 +21,7 @@ import {
   parseActionProposal
 } from '@offgrid/use'
 import { getDB } from '../database'
-import { hasHook, HOOKS } from '../bootstrap/hookRegistry'
+import { callHook, hasHook, HOOKS } from '../bootstrap/hookRegistry'
 import { shell } from 'electron'
 import { makeUseDriver } from './use-driver'
 import { makeSemanticRailExecutor } from './semantic-rail'
@@ -30,9 +30,14 @@ import { runPowerShell } from './win-powershell'
 import { makeReadBackVerifiers } from './verification'
 import { runNativeAction } from './native-helper'
 import { gateHost, onActionParked, onGateParked, whenActionParked } from './gate-host'
+import { runsWithoutAskingNow } from './tool-autonomy'
+import { approvalDecisionsReady } from './approval-surface'
 import { createActionWorker, type ActionWorker } from './use-worker'
-import { makeBrowserRailExecutor, registerBrowserRail } from '../browser/browser-rail'
-import { getWebUseRailHost } from '../browser/web-use-host'
+import {
+  getRegisteredBrowserRailHost,
+  makeBrowserRailExecutor,
+  registerBrowserRail
+} from '../browser/browser-rail'
 import { makeVisionRailExecutor, registerVisionRail } from '../vision/vision-rail'
 import { getVisionRailHost } from '../vision/vision-host'
 import {
@@ -258,14 +263,22 @@ export function getActionsRuntime(): ActionsRuntime {
       }
     }),
     makeSemanticRailExecutor(runNativeAction),
-    async () => ({ ok: false, detail: 'native actions are not available on this platform' })
+    async (action) => {
+      if (action.type === 'open') {
+        const url = typeof action.args.url === 'string' ? action.args.url.trim() : ''
+        if (!url) return { ok: false, detail: 'Missing URL to open.' }
+        await shell.openExternal(url)
+        return { ok: true }
+      }
+      return { ok: false, detail: 'native actions are not available on this platform' }
+    }
   )
   // The browser rail's live host (WebContentsView + CDP + model + watched
   // pane) is created lazily on first web_use so a session that never runs one
   // pays nothing for it.
   const rawBrowserExecute = makeBrowserRailExecutor({
     // In-app, or the user's default browser through the paired extension (web-use-host.ts).
-    runTask: (request) => getWebUseRailHost().runTask(request)
+    runTask: (request) => getRegisteredBrowserRailHost().runTask(request)
   })
   // BrowserHost owns the Web Use model lifecycle. It resolves the adapter and
   // records the model identity only after the specialist swap completes. A
@@ -350,7 +363,12 @@ export function getActionsRuntime(): ActionsRuntime {
       }
     },
     gate: (request) =>
-      gateHost(request, { connectorName: (connectorId) => getConnectorMeta(connectorId)?.name }),
+      gateHost(request, {
+        connectorName: (connectorId) => getConnectorMeta(connectorId)?.name,
+        runsWithoutAsking: runsWithoutAskingNow,
+        ready: approvalDecisionsReady,
+        sourceGone: (sourceRef) => callHook<boolean>(HOOKS.actionsSourceGone, sourceRef) === true
+      }),
     attemptTimeoutMs: 30_000, // the helper's own timeout is 20s
     visibilityMs: 24 * 60 * 60 * 1000
   })

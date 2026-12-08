@@ -1,4 +1,5 @@
 import type { RuntimeBackend } from '../shared/runtime-backends'
+import { UI_MOTION_CHANNEL, type MotionPreference } from '../shared/ui-motion'
 import type { PerformancePackStatus } from '../shared/performance-pack'
 import type { EngineUpdateStatus } from '../shared/engine-updates'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -94,6 +95,9 @@ const offGridApi = {
     ipcRenderer.sendSync('pro:entitlement-bootstrap-enabled') === true,
   // Host OS, bridged once so renderer copy and availability rules use the same value.
   platform: process.platform,
+  // Settings > UI > Animations: main gives every app window this prefers-reduced-motion.
+  setMotionPreference: (preference: MotionPreference): void =>
+    ipcRenderer.send(UI_MOTION_CHANNEL, preference),
   // Opt-in analytics. Main validates every report and sends nothing without consent.
   analytics: {
     consent: initialAnalyticsConsent(),
@@ -343,6 +347,37 @@ const offGridApi = {
   // Clipboard manager is a Pro feature: its renderer reaches IPC through the
   // generic proInvoke / proOn passthrough above (no dedicated namespace here).
   extractMemory: (text: string) => ipcRenderer.invoke('llm:extract', text),
+  listTextLoras: () => ipcRenderer.invoke('llm:list-text-loras'),
+  importTextLora: (filePath?: string) => ipcRenderer.invoke('llm:import-text-lora', filePath),
+  downloadTextLora: (urlOrRepo: string, filename?: string) =>
+    ipcRenderer.invoke('llm:download-text-lora', urlOrRepo, filename),
+  deleteTextLora: (filename: string) => ipcRenderer.invoke('llm:delete-text-lora', filename),
+  browseHfLoras: (payload: { kind: 'text' | 'image'; query?: string }) =>
+    ipcRenderer.invoke('loras:browse-hf', payload),
+  onTextLoraProgress: (
+    callback: (progress: {
+      filename: string
+      bytesDownloaded: number
+      totalBytes: number
+      progress: number
+      done: boolean
+      error?: string
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _e: unknown,
+      progress: {
+        filename: string
+        bytesDownloaded: number
+        totalBytes: number
+        progress: number
+        done: boolean
+        error?: string
+      }
+    ): void => callback(progress)
+    ipcRenderer.on('llm:text-lora-progress', listener)
+    return unsubscribe('llm:text-lora-progress', listener)
+  },
 
   // Chat Summaries
   getChatSessions: () => ipcRenderer.invoke('db:get-chat-sessions'),
@@ -763,6 +798,15 @@ const offGridApi = {
     ipcRenderer.on('system:chat-health-changed', subscription)
     return unsubscribe('system:chat-health-changed', subscription)
   },
+  onGodOpenConversation: (callback: (conversationId: string) => void) => {
+    const subscription = (_event: unknown, conversationId: string): void => {
+      if (typeof conversationId === 'string' && conversationId.trim()) {
+        callback(conversationId)
+      }
+    }
+    ipcRenderer.on('god:open-conversation', subscription)
+    return unsubscribe('god:open-conversation', subscription)
+  },
   runtimeBackends: (): Promise<RuntimeBackend[]> => ipcRenderer.invoke('system:runtime-backends'),
   performancePack: {
     status: (): Promise<PerformancePackStatus> => ipcRenderer.invoke('performance-pack:status'),
@@ -879,6 +923,7 @@ const offGridApi = {
       conversationId?: string
       projectId?: string
       allMemory?: boolean
+      noMemory?: boolean
       images?: string[]
       imageAvailable?: boolean
       videoAvailable?: boolean
@@ -888,6 +933,8 @@ const offGridApi = {
       rules?: readonly string[]
       /** A split-view pane's own remote model, for this turn only. */
       modelReference?: string
+      /** God: what the turn tries to do waits for approval. */
+      actionSource?: 'routine'
       /** Documents attached to this message; earlier ones are read from the conversation. */
       documents?: {
         documentId?: string
@@ -934,6 +981,7 @@ const offGridApi = {
       performanceMode?: 'conservative' | 'balanced' | 'extreme'
       gatewayMode?: 'single' | 'team'
       gatewayClients?: number | null
+      textLoras?: Array<{ path: string; scale?: number }>
     },
     modelReference?: string
   ) => ipcRenderer.invoke('llm:set-settings', s, modelReference),
@@ -942,7 +990,10 @@ const offGridApi = {
     ipcRenderer.invoke('vision:remote-server:set', update),
   testRemoteVisionServer: (update: RemoteVisionServerUpdate) =>
     ipcRenderer.invoke('vision:remote-server:test', update),
-  probeRemoteImageInput: (update: RemoteVisionServerUpdate, modelId: string): Promise<boolean | null> =>
+  probeRemoteImageInput: (
+    update: RemoteVisionServerUpdate,
+    modelId: string
+  ): Promise<boolean | null> =>
     ipcRenderer.invoke('vision:remote-server:probe-images', update, modelId),
   removeRemoteVisionServer: (serverId: string) =>
     ipcRenderer.invoke('vision:remote-server:remove', serverId),
@@ -1022,7 +1073,9 @@ const offGridApi = {
     description: string
     instructions: string
     originalName?: string
-    command?: { kind: 'create' } | { kind: 'update'; expected: { description: string; instructions: string } }
+    command?:
+      | { kind: 'create' }
+      | { kind: 'update'; expected: { description: string; instructions: string } }
     trigger?:
       | { kind: 'schedule'; at: string }
       | { kind: 'keyword'; keywords: string[] }

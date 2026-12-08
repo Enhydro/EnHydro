@@ -3,23 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
+// Read at load: a journey may later make the product believe it runs on another platform.
+const hostPlatform = process.platform
+
 let windowsLauncher: Buffer | undefined
 
-function compileWindowsLauncher(): Buffer {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'enhydro-test-launcher-'))
-  const source = path.join(temporary, 'launcher.cs')
-  const executable = path.join(temporary, 'launcher.exe')
-  const compiler = path.join(
-    process.env.WINDIR ?? 'C:\\Windows',
-    'Microsoft.NET',
-    'Framework64',
-    'v4.0.30319',
-    'csc.exe'
-  )
-  try {
-    fs.writeFileSync(
-      source,
-      String.raw`
+const LAUNCHER_PROGRAM = String.raw`
 using System;
 using System.Diagnostics;
 using System.Reflection;
@@ -55,7 +44,20 @@ public static class Fixture {
     }
 }
 `
-    )
+
+function compileWindowsExecutable(program: string): Buffer {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'enhydro-test-launcher-'))
+  const source = path.join(temporary, 'launcher.cs')
+  const executable = path.join(temporary, 'launcher.exe')
+  const compiler = path.join(
+    process.env.WINDIR ?? 'C:\\Windows',
+    'Microsoft.NET',
+    'Framework64',
+    'v4.0.30319',
+    'csc.exe'
+  )
+  try {
+    fs.writeFileSync(source, program)
     execFileSync(compiler, ['/nologo', '/target:exe', `/out:${executable}`, source], {
       windowsHide: true
     })
@@ -71,12 +73,12 @@ public static class Fixture {
 export function writeExecutableFixture(file: string, source: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const code = source.replace(/^#![^\n]*\n/, '')
-  if (process.platform !== 'win32') {
+  if (hostPlatform !== 'win32') {
     fs.writeFileSync(file, `#!/usr/bin/env node\n${code}`, { mode: 0o755 })
     return
   }
   const executable = file.endsWith('.exe') ? file : `${file}.exe`
-  windowsLauncher ??= compileWindowsLauncher()
+  windowsLauncher ??= compileWindowsExecutable(LAUNCHER_PROGRAM)
   if (!fs.existsSync(executable)) fs.writeFileSync(executable, windowsLauncher)
   fs.writeFileSync(
     `${executable}.js`,
@@ -87,4 +89,38 @@ const fixtureTimer = setInterval(() => {
 fixtureTimer.unref()
 ${code}`
   )
+}
+
+/**
+ * A fixture for product code that is running as macOS or Linux and so looks for the bare name.
+ * Windows still launches the `.exe` beside it.
+ */
+export function writeBareNameExecutableFixture(file: string, source: string): void {
+  writeExecutableFixture(file, source)
+  if (hostPlatform === 'win32') fs.writeFileSync(file, '')
+}
+
+const versionedExecutables = new Map<string, Buffer>()
+
+/**
+ * The bytes of a host executable that prints its version and exits with `exitCode`, for journeys
+ * that publish an engine as a downloaded file. The same arguments give the same bytes.
+ */
+export function versionedExecutableBytes(version: string, exitCode: number): Buffer {
+  if (hostPlatform !== 'win32') {
+    return Buffer.from(`#!/bin/sh\necho "version: ${version}"\nexit ${exitCode}\n`)
+  }
+  const key = `${version}:${exitCode}`
+  const compiled =
+    versionedExecutables.get(key) ??
+    compileWindowsExecutable(`
+public static class Engine {
+    public static int Main() {
+        System.Console.WriteLine(${JSON.stringify(`version: ${version}`)});
+        return ${exitCode};
+    }
+}
+`)
+  versionedExecutables.set(key, compiled)
+  return compiled
 }

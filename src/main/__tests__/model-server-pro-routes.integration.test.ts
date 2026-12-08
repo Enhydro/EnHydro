@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { registerGatewayRoute } from '../gateway-routes'
+import { removeProfile } from './harness/remove-profile'
 
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-pro-routes-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
@@ -66,9 +67,9 @@ beforeAll(async () => {
   await server.startModelServer(port)
 })
 
-afterAll(() => {
+afterAll(async () => {
   server.stopModelServer()
-  fs.rmSync(PROFILE_DIR, { recursive: true, force: true })
+  await removeProfile(PROFILE_DIR)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
 })

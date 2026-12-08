@@ -125,7 +125,7 @@ def classify(repo, p):
     if repo == 'browser-extension':
         if p.startswith(('src/background/', 'src/shared/')): return ('extension', 'logic')
         if p.startswith('src/'): return ('extension', 'view')
-        return None
+    return None
 
 def build(root):
     cells = defaultdict(lambda: defaultdict(list))
@@ -148,7 +148,9 @@ def build(root):
             for k in hit:
                 cells[k]['|'.join(c)].append(full)
     for surf, csvp in [('desktop', 'desktop/docs/RELEASE_TEST_CHECKLIST.csv'), ('mobile', 'mobile/docs/RELEASE_TEST_CHECKLIST.csv')]:
-        try: rows = open(os.path.join(root, csvp), encoding='utf-8').read().splitlines()[1:]
+        try:
+            with open(os.path.join(root, csvp), encoding='utf-8') as input_file:
+                rows = input_file.read().splitlines()[1:]
         except FileNotFoundError: continue
         for row in csv.reader(rows):
             if len(row) < 3: continue
@@ -162,7 +164,8 @@ def build(root):
             for b in cs[i+1:]:
                 pairs[f'{a}|{b}'].append(f)
     try:
-        feats = {x['key']: x for x in json.load(open(os.path.join(root, 'shared/packages/features/src/features.json')))}
+        with open(os.path.join(root, 'shared/packages/features/src/features.json')) as input_file:
+            feats = {x['key']: x for x in json.load(input_file)}
     except FileNotFoundError:
         feats = {}
     out = {'c': {}, 'col': {k: {'n': len(v), 'files': sorted(v, key=len)[:5]} for k, v in pairs.items() if len(v) >= 2}}
@@ -245,7 +248,9 @@ def main():
             print(f"{k:10} {m['c'][k]['name']:20} {places(m, k)} places" + (f"  MISSING on {', '.join(gap)}" if gap else '')
                   + (f"  UNKNOWN on {', '.join(unk)} (not checked out)" if unk else ''))
     slim = {'c': {k: {**v, 'cells': {ck: {'n': cv['n'], 'f': cv['f']} for ck, cv in v['cells'].items()}} for k, v in m['c'].items()}, 'col': m['col']}
-    if a.json: json.dump(slim, open(a.json, 'w'), indent=1)
+    if a.json:
+        with open(a.json, 'w') as output_file:
+            json.dump(slim, output_file, indent=1)
     if a.html:
         page = (HERE / 'page.html').read_text().replace('__DATA__', json.dumps(slim, separators=(',', ':')))
         Path(a.html).write_text(page)

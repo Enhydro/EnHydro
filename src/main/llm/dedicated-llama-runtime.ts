@@ -12,7 +12,7 @@ import { engineSpawnEnv } from './spawn-env'
 type Step = Awaited<ReturnType<typeof selectLocalEngines>>[number]
 type LaunchArgs = Parameters<typeof buildLaunchArgs>[0]
 interface Options {
-  id: 'grounding' | 'decision' | 'transcription'
+  id: 'grounding' | 'decision' | 'transcription' | 'board'
   label: string
   /** The backend policy it follows. Speech-to-text runs the chat engine, so it follows chat's. */
   modality: 'grounding' | 'decision' | 'llm'
@@ -22,6 +22,8 @@ interface Options {
   /** Flags appended after the shared launch args. */
   argv?: readonly string[]
   readyTimeoutMs?: number
+  /** Use the CPU ladder without trying to place this additional model on a busy GPU. */
+  cpuOnly?: boolean
 }
 
 const WINDOW_MS = 120_000
@@ -152,7 +154,10 @@ export class DedicatedLlamaRuntime {
       if (port === null)
         throw new Error(`No private port is available for the ${this.options.label} runtime.`)
       this.port = port
-      const steps = await selectLocalEngines(this.options.modality)
+      const steps = await selectLocalEngines(
+        this.options.modality,
+        this.options.cpuOnly ? 'cpu' : undefined
+      )
       for (const step of steps) {
         this.assertWanted(generation)
         let stderr = ''

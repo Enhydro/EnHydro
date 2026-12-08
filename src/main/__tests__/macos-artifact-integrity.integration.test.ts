@@ -73,6 +73,9 @@ function writeAsarFixture(bundle: string, relativeFiles: string[]): void {
   writeAsarArchive(path.join(bundle, 'Contents', 'Resources', 'app.asar'), relativeFiles)
 }
 
+// The bundle checks read POSIX executable permissions, which Windows file systems do not store.
+const itWithExecutableBits = it.skipIf(process.platform === 'win32')
+
 describe('macOS artifact integrity', () => {
   afterEach(() => {
     while (tempRoots.length) {
@@ -80,44 +83,56 @@ describe('macOS artifact integrity', () => {
     }
   })
 
-  it('accepts a candidate bundle with the packaged manifest and required file contents', () => {
-    const { packagedBundle, candidateBundle } = matchingBundles()
+  itWithExecutableBits(
+    'accepts a candidate bundle with the packaged manifest and required file contents',
+    () => {
+      const { packagedBundle, candidateBundle } = matchingBundles()
 
-    expect(() => verifyBundlePair(packagedBundle, candidateBundle)).not.toThrow()
-  })
-
-  it('blocks the exact DMG failure where staging lost the Electron Framework executable', () => {
-    const { packagedBundle, candidateBundle } = matchingBundles()
-    fs.rmSync(path.join(candidateBundle, FRAMEWORK_EXECUTABLE))
-
-    expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
-      `candidate bundle is missing required file: ${FRAMEWORK_EXECUTABLE}`
-    )
-  })
-
-  it('blocks same-size required-file corruption that a manifest-only check would miss', () => {
-    const { packagedBundle, candidateBundle } = matchingBundles()
-    const executable = path.join(candidateBundle, FRAMEWORK_EXECUTABLE)
-    const content = fs.readFileSync(executable, 'utf8')
-    fs.writeFileSync(executable, content.replace('fixture', 'corrupt'))
-
-    expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
-      `candidate bundle required file content differs: ${FRAMEWORK_EXECUTABLE}`
-    )
-  })
-
-  it('blocks private local state even when it exists in both bundle trees', () => {
-    const { packagedBundle, candidateBundle } = matchingBundles()
-    for (const bundle of [packagedBundle, candidateBundle]) {
-      const privateFile = path.join(bundle, 'Contents/Resources/.Codex/private.db')
-      fs.mkdirSync(path.dirname(privateFile), { recursive: true })
-      fs.writeFileSync(privateFile, 'private')
+      expect(() => verifyBundlePair(packagedBundle, candidateBundle)).not.toThrow()
     }
+  )
 
-    expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
-      'packaged bundle contains forbidden private state: Contents/Resources/.Codex'
-    )
-  })
+  itWithExecutableBits(
+    'blocks the exact DMG failure where staging lost the Electron Framework executable',
+    () => {
+      const { packagedBundle, candidateBundle } = matchingBundles()
+      fs.rmSync(path.join(candidateBundle, FRAMEWORK_EXECUTABLE))
+
+      expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
+        `candidate bundle is missing required file: ${FRAMEWORK_EXECUTABLE}`
+      )
+    }
+  )
+
+  itWithExecutableBits(
+    'blocks same-size required-file corruption that a manifest-only check would miss',
+    () => {
+      const { packagedBundle, candidateBundle } = matchingBundles()
+      const executable = path.join(candidateBundle, FRAMEWORK_EXECUTABLE)
+      const content = fs.readFileSync(executable, 'utf8')
+      fs.writeFileSync(executable, content.replace('fixture', 'corrupt'))
+
+      expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
+        `candidate bundle required file content differs: ${FRAMEWORK_EXECUTABLE}`
+      )
+    }
+  )
+
+  itWithExecutableBits(
+    'blocks private local state even when it exists in both bundle trees',
+    () => {
+      const { packagedBundle, candidateBundle } = matchingBundles()
+      for (const bundle of [packagedBundle, candidateBundle]) {
+        const privateFile = path.join(bundle, 'Contents/Resources/.Codex/private.db')
+        fs.mkdirSync(path.dirname(privateFile), { recursive: true })
+        fs.writeFileSync(privateFile, 'private')
+      }
+
+      expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
+        'packaged bundle contains forbidden private state: Contents/Resources/.Codex'
+      )
+    }
+  )
 
   it('accepts only the production output roots in app.asar', () => {
     const bundle = tempBundle('offgrid-asar-inventory-')

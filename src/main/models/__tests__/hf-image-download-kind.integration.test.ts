@@ -11,6 +11,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
+import { writeExecutableFixture } from '../../__tests__/harness/executable-fixture'
+import { useIsolatedHome } from '../../__tests__/harness/isolated-home'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -20,6 +23,7 @@ const binDir = path.join(testRoot, 'bin')
 const modelsDir = path.join(dataDir, 'models')
 process.env.OFFGRID_DATA_DIR = dataDir
 process.env.OFFGRID_BIN_DIR = binDir
+const restoreHome = useIsolatedHome(path.join(testRoot, 'home'))
 
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
@@ -124,9 +128,7 @@ async function chatModelIds(): Promise<string[]> {
 
 beforeAll(() => {
   fs.mkdirSync(modelsDir, { recursive: true })
-  const sdCli = path.join(binDir, 'sd', 'sd-cli')
-  fs.mkdirSync(path.dirname(sdCli), { recursive: true })
-  fs.writeFileSync(sdCli, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  writeExecutableFixture(path.join(binDir, 'sd', 'sd-cli'), 'process.exit(0)\n')
 })
 
 afterEach(async () => {
@@ -145,12 +147,13 @@ afterEach(async () => {
   }
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(testRoot, dataDir)
+  restoreHome()
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
   if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = originalBinDir
-  fs.rmSync(testRoot, { recursive: true, force: true })
 })
 
 describe('a Hugging Face image model downloaded from search', () => {

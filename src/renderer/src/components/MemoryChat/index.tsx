@@ -5,6 +5,7 @@ import { CHAT_IMAGE_MODE_EVENT, takeImageModeRequest } from '@/lib/chat-image-mo
 import { openFailureStep } from '@/lib/failure-step'
 import { explainFailure } from '@offgrid/failures'
 import { FEATURE_NAMES } from '@offgrid/features'
+import { useLabels } from '@renderer/lib/labels'
 import { reportChatInput } from '@renderer/lib/usage-tracker'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
@@ -63,7 +64,13 @@ import {
 import { ChatThinkingBlock } from '../ChatThinkingBlock'
 import { ChatToolRows } from '../ChatToolRows'
 import { ArtifactCanvas, parseArtifact, type Artifact } from '../ArtifactCanvas'
-import { stopAllVoicePlayback } from '@renderer/lib/voice-playback-bus'
+import {
+  claimVoicePlayback,
+  onVoicePlaybackClaim,
+  stopAllVoicePlayback
+} from '@renderer/lib/voice-playback-bus'
+import { createVoiceStreamer } from '@renderer/lib/voice-streamer'
+import { toSpeakableText } from '@renderer/lib/speakable'
 import { ChatVoiceComposer, VoiceModeControl } from '../ChatVoiceComposer'
 import { ChatDraftInput, ChatDraftSendButton, type ChatDraftInputHandle } from '../ChatDraftInput'
 import { createChatDraftStore } from '../chat-draft-store'
@@ -83,6 +90,7 @@ import { REQUEST_FORM_URL, presetById, type DemoPreset } from '../explore/preset
 import { useChatVoiceTurns } from '../use-chat-voice-turns'
 import { LiveTranscript } from '../LiveTranscript'
 import { SkillsPanel } from '../SkillsPanel'
+import { findSkillInvocation } from '../../../../shared/skill-invocation'
 import { ModelPicker } from '../ModelPicker'
 import { SettingsPanel } from '../SettingsPanel'
 import { OPEN_ACTIVE_MODELS_PANEL_EVENT } from '@renderer/lib/model-settings-panel'
@@ -370,6 +378,7 @@ export function MemoryChat({
   onPaneCountChange
 }: MemoryChatProps): React.JSX.Element {
   const { isPro } = useRendererEntitlement()
+  const labels = useLabels()
   // God's chat keeps its own conversations, tabs and layout; Chat leaves God's to God.
   const surface = god ? 'god' : 'chat'
   // A split-view pane can answer with its own remote model; empty = the active model.
@@ -764,6 +773,10 @@ export function MemoryChat({
   const [toolsEnabled, setToolsEnabled] = useState(true)
   const [assistantGateOpen, setAssistantGateOpen] = useState(false)
   const [connectorsOn, setConnectorsOn] = useState(false)
+  // God and Chat each keep their own connectors choice. God's is on until switched off, and reads
+  // as off until the saved value arrives, so a choice not yet read never reaches the accounts.
+  const connectorsKey = god ? 'godConnectorsOn' : 'composerConnectorsOn'
+  const connectorsByDefault = Boolean(god)
   const [thinkingEnabled, setThinkingEnabled] = useState(false)
   const [chatVoiceMode, setVoiceMode] = useState(DEFAULT_VOICE_PREFERENCES.voiceMode)
   // God's Chat and Voice modes decide it there; Chat keeps its own saved choice.
@@ -784,11 +797,11 @@ export function MemoryChat({
   const [voicePlaybackOwner, setVoicePlaybackOwner] = useState<string | null>(null)
   useEffect(() => {
     console.log('MemoryChat effect: voice mode playback state')
-    if (!voiceMode) {
+    if (!voiceMode || !ttsEnabled) {
       stopAllVoicePlayback()
       setVoicePlaybackOwner(null)
     }
-  }, [voiceMode])
+  }, [voiceMode, ttsEnabled])
 
   // Composer preferences persist across sessions (memory scope, thinking, connectors,
   // voice mode). Assistant is deliberately per turn and is not in this snapshot. Main owns the durable values. This snapshot distinguishes hydration
@@ -796,7 +809,7 @@ export function MemoryChat({
   // values it just read back through IPC.
   const persistedPreferenceValues = useRef<Record<string, unknown>>({
     composerNoMemory: noMemory,
-    composerConnectorsOn: connectorsOn,
+    [connectorsKey]: connectorsOn,
     composerThinking: thinkingEnabled,
     composerVoiceMode: chatVoiceMode,
     imgSeed,
@@ -824,15 +837,14 @@ export function MemoryChat({
       try {
         const s = await window.api.getSettings()
         const previous = persistedPreferenceValues.current
+        const savedConnectors =
+          typeof s[connectorsKey] === 'boolean' ? s[connectorsKey] : connectorsByDefault
         Object.assign(persistedPreferenceValues.current, {
           composerNoMemory:
             typeof s.composerNoMemory === 'boolean'
               ? s.composerNoMemory
               : previous.composerNoMemory,
-          composerConnectorsOn:
-            typeof s.composerConnectorsOn === 'boolean'
-              ? s.composerConnectorsOn
-              : previous.composerConnectorsOn,
+          [connectorsKey]: savedConnectors,
           composerThinking:
             typeof s.composerThinking === 'boolean'
               ? s.composerThinking
@@ -852,7 +864,7 @@ export function MemoryChat({
               : previous.imageParams
         })
         if (typeof s.composerNoMemory === 'boolean') setNoMemory(s.composerNoMemory)
-        if (typeof s.composerConnectorsOn === 'boolean') setConnectorsOn(s.composerConnectorsOn)
+        setConnectorsOn(savedConnectors)
         setToolsEnabled(s.toolsEnabled !== false)
         if (typeof s.composerThinking === 'boolean') setThinkingEnabled(s.composerThinking)
         setShowGenerationDetails(s.showGenerationDetails === true)
@@ -880,7 +892,7 @@ export function MemoryChat({
         console.error('Failed to load composer prefs', e)
       }
     })()
-  }, [])
+  }, [connectorsKey, connectorsByDefault])
   useEffect(() => {
     const syncToolsEnabled = (event: Event): void => {
       setToolsEnabled((event as CustomEvent<boolean>).detail)
@@ -894,8 +906,8 @@ export function MemoryChat({
   }, [noMemory, persistChangedPreference])
   useEffect(() => {
     console.log('MemoryChat effect: persist connectors preference')
-    persistChangedPreference('composerConnectorsOn', connectorsOn)
-  }, [connectorsOn, persistChangedPreference])
+    persistChangedPreference(connectorsKey, connectorsOn)
+  }, [connectorsKey, connectorsOn, persistChangedPreference])
   // Thinking on/off is the model's own setting (main keeps one per model): the pane's model when this
   // pane picked one, else the active model. Settings, a model switch and a pane pick all re-read it.
   // The stored value is recorded before it is shown, so showing it never writes it back.
@@ -1002,6 +1014,60 @@ export function MemoryChat({
     persistChangedPreference('imgStyle', activeStyle)
   }, [activeStyle, persistChangedPreference])
   const [autoPlayId, setAutoPlayId] = useState<string | null>(null) // assistant reply to auto-speak once
+  // In voice mode the reply is spoken sentence by sentence while it is still being written, so the
+  // first words are heard after the first sentence rather than after the whole answer.
+  const speakWhileStreaming = useRef(false)
+  speakWhileStreaming.current = voiceMode && ttsEnabled
+  const voiceConversation = useRef(activeConversationId)
+  voiceConversation.current = activeConversationId
+  const ttsSpeedRef = useRef(ttsSpeed)
+  ttsSpeedRef.current = ttsSpeed
+  const spokenWhileStreaming = useRef(new Set<string>())
+  const voiceStreamerRef = useRef<ReturnType<typeof createVoiceStreamer> | null>(null)
+  // A reply the user silenced (Stop, another message played, chat switched) stays silent.
+  const silencedStreams = useRef(new Set<string>())
+  const silenceStreamedSpeech = useCallback((): void => {
+    const streamId = voiceStreamerRef.current?.streamId()
+    if (streamId && streamConvRef.current.has(streamId)) silencedStreams.current.add(streamId)
+    voiceStreamerRef.current?.stop()
+  }, [])
+  const [voiceStreamer] = useState(() =>
+    createVoiceStreamer({
+      synthesize: async (text) => {
+        const settings = await window.api.getSettings()
+        const voice = typeof settings.ttsVoice === 'string' ? settings.ttsVoice : undefined
+        return window.api.speak(text, voice)
+      },
+      play: (dataUrl, signal) =>
+        new Promise<void>((resolve) => {
+          const audio = new Audio(dataUrl)
+          audio.playbackRate = ttsSpeedRef.current
+          const done = (): void => {
+            audio.pause()
+            signal.removeEventListener('abort', done)
+            resolve()
+          }
+          audio.addEventListener('ended', done, { once: true })
+          audio.addEventListener('error', done, { once: true })
+          signal.addEventListener('abort', done, { once: true })
+          audio.play().catch(done)
+        }),
+      clean: toSpeakableText,
+      onSpeaking: (streamId, speaking) => {
+        if (speaking) claimVoicePlayback(streamId)
+        setVoicePlaybackOwner((current) => nextVoicePlaybackOwner(current, streamId, speaking))
+      }
+    })
+  )
+  voiceStreamerRef.current = voiceStreamer
+  // Any other playback (a message's play button, Stop, voice mode off, a chat switch) silences it.
+  useEffect(
+    () =>
+      onVoicePlaybackClaim((messageId) => {
+        if (messageId !== voiceStreamer.streamId()) silenceStreamedSpeech()
+      }),
+    [voiceStreamer, silenceStreamedSpeech]
+  )
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const [speakLoadingId, setSpeakLoadingId] = useState<string | null>(null)
   const [speakError, setSpeakError] = useState<{ id: string; message: string } | null>(null)
@@ -1473,6 +1539,12 @@ export function MemoryChat({
     },
     [activeConversationId]
   )
+
+  /** A project chosen from a menu. God's memory switch decides memory, so Chat's scope is left. */
+  const chooseProject = (projectId: string): void => {
+    if (!god) setNoMemory(false)
+    void assignProject(projectId)
+  }
 
   // Create a project inline and assign the current chat to it.
   const createAndAssignProject = useCallback(
@@ -1963,11 +2035,8 @@ export function MemoryChat({
     // below (RAG scope, saved artifacts, generated images) uses it. Reading the live
     // `activeProjectId` at each await instead let a mid-stream project switch land
     // this turn's output in the WRONG project (D21).
-    const projectId = god
-      ? null
-      : opts?.projectIdOverride !== undefined
-        ? opts.projectIdOverride
-        : activeProjectId
+    const projectId =
+      opts?.projectIdOverride !== undefined ? opts.projectIdOverride : activeProjectId
     // Attachments (pasted blocks + processed files) ride along on a normal send
     // from the composer, or on a drained queue item (opts.atts) — not on
     // resend/regenerate/example.
@@ -2142,17 +2211,13 @@ export function MemoryChat({
     reportSent()
     if (isInput) setAttachments([])
 
-    // An installed /skill-name anywhere in the prompt prepends that skill's instructions.
     if (isInput || regen) {
-      const skillMention = /(^|\s)\/([A-Za-z0-9_-]+)(?=\s|$)/.exec(typed)
-      const skillName = skillMention?.[2]
-      if (skillName && skills.some((s) => s.name.toLowerCase() === skillName.toLowerCase())) {
+      const invocation = findSkillInvocation(typed, skills)
+      if (invocation) {
         try {
-          const sk = await window.api.getSkill(skillName)
+          const sk = await window.api.getSkill(invocation.name)
           if (sk) {
-            const rest =
-              `${typed.slice(0, skillMention!.index)}${skillMention![1]}${typed.slice(skillMention!.index + skillMention![0].length)}`.trim()
-            modelQuery = `# Skill: ${sk.name}\n${sk.instructions}\n\n${rest}`.trim()
+            modelQuery = `# Skill: ${sk.name}\n${sk.instructions}\n\n${invocation.prompt}`.trim()
           }
         } catch (e) {
           console.error('skill load failed', e)
@@ -2349,7 +2414,7 @@ export function MemoryChat({
               ? 'image'
               : null
 
-      if (mode === 'video' || intentMode === 'video') {
+      if (turnMode === 'video' || intentMode === 'video') {
         setVideoGenConv(convId)
         try {
           // An attached photo is the start image (or, if Pro asks, a person to keep).
@@ -2581,6 +2646,8 @@ export function MemoryChat({
       // step, then the answer - and the stop button aborts it via rag:cancel.
       if (cancelledRef.current.has(convId)) return
       const toolStreamId = `a-${crypto.randomUUID()}`
+      const canAutoPlayVoice = (): boolean =>
+        convId === voiceConversation.current && !silencedStreams.current.has(toolStreamId)
       activeStreamId = toolStreamId
       streamConvRef.current.set(toolStreamId, convId!)
       const toolStreamMessage: ChatMessage = {
@@ -2750,8 +2817,15 @@ export function MemoryChat({
           // knowledge base; "All memory" offers search_memory; "No memory" offers neither.
           projectId: projectId ?? undefined,
           allMemory: god ? god.useMemory !== false : !projectId && !noMemory,
+          noMemory: god ? god.useMemory === false : noMemory,
           ...(god
-            ? { context: god.context(), rules: god.rules?.(), allTools: god.useAllTools !== false }
+            ? {
+                context: god.context(),
+                rules: god.rules?.(),
+                allTools: god.useAllTools !== false,
+                // What God tries to do waits for approval.
+                actionSource: 'routine' as const
+              }
             : {}),
           images: imagePaths,
           ...(turnDocuments.length || contextDocuments
@@ -2770,16 +2844,19 @@ export function MemoryChat({
             : {}),
           imageAvailable,
           streamId: toolStreamId,
-          thinking: god ? true : thinkingEnabled,
+          // God answers at once: thinking comes before the first word, and in voice before any sound.
+          thinking: god ? false : thinkingEnabled,
           ...(paneModel ? { modelReference: paneModel } : {})
         })
         .catch(async (error) => {
           earlyComicCancelled = true
           if (earlyComicImages.size) await window.api.cancelImageGen().catch(() => {})
           await earlyComicChain
+          if (voiceStreamer.streamId() === toolStreamId) voiceStreamer.stop()
           throw error
         })
         .finally(() => earlyImageRequestByStream.current.delete(toolStreamId))
+      voiceStreamer.finish(toolStreamId)
       const toolCalls: ProjectedSyncedTool[] = (tr?.toolCalls || []).map(
         (c: { name: string; result: string; status?: 'completed' | 'failed' | 'pending' }) => ({
           name: c.name,
@@ -3267,7 +3344,14 @@ export function MemoryChat({
               : message
           )
         )
-        if (voiceMode) setAutoPlayId(storedId)
+        // A reply already spoken while it streamed is not read out a second time.
+        if (
+          speakWhileStreaming.current &&
+          canAutoPlayVoice() &&
+          !spokenWhileStreaming.current.has(toolStreamId)
+        ) {
+          setAutoPlayId(storedId)
+        }
         if (
           tr?.answer &&
           !tr.cutoff &&
@@ -3290,7 +3374,13 @@ export function MemoryChat({
         }
       } catch {
         /* ignore */
-        if (voiceMode) setAutoPlayId(toolStreamId)
+        if (
+          speakWhileStreaming.current &&
+          canAutoPlayVoice() &&
+          !spokenWhileStreaming.current.has(toolStreamId)
+        ) {
+          setAutoPlayId(toolStreamId)
+        }
       }
       return
     } catch (e) {
@@ -3369,6 +3459,10 @@ export function MemoryChat({
         /* ignore */
       }
     } finally {
+      if (activeStreamId) {
+        spokenWhileStreaming.current.delete(activeStreamId)
+        silencedStreams.current.delete(activeStreamId)
+      }
       await settleRun()
       if (activeStreamId) {
         streamConvRef.current.delete(activeStreamId)
@@ -3475,6 +3569,7 @@ export function MemoryChat({
     }
     for (const [id, cid] of streamConvRef.current) {
       if (cid === conversationId) {
+        if (voiceStreamer.streamId() === id) voiceStreamer.finish(id)
         streamConvRef.current.delete(id)
         clearStreamViewMessage(id)
       }
@@ -3678,8 +3773,9 @@ export function MemoryChat({
     task: Pick<TaskSession, 'taskId' | 'journeyId' | 'kind'> | null,
     preserveQueue = false,
     requestedTarget?: RunStopTarget
-  ): Promise<void> =>
-    stopChatRun(
+  ): Promise<void> => {
+    silenceStreamedSpeech()
+    return stopChatRun(
       {
         activeConversationId,
         cancelledRef,
@@ -3712,6 +3808,7 @@ export function MemoryChat({
       preserveQueue,
       requestedTarget
     )
+  }
 
   // Send-to-all: this pane reports whether it is answering, and stops when the shared Stop is pressed.
   const paneGenerating = Boolean(activeConversationId && generatingConvs.has(activeConversationId))
@@ -3737,7 +3834,9 @@ export function MemoryChat({
   useEffect(() => {
     if (!godRequest || godRequest.count === godRequestCount.current) return
     godRequestCount.current = godRequest.count
-    if (godRequest.ask?.trim()) void sendMessageRef.current(godRequest.ask, { asUserInput: true })
+    // A chat turn whatever the composer is set to make: a routine's prompt is not a picture's.
+    if (godRequest.ask?.trim())
+      void sendMessageRef.current(godRequest.ask, { asUserInput: true, modeOverride: 'ask' })
     if (godRequest.listen === 'start') voiceTurns.start()
     else if (godRequest.listen === 'toggle') {
       // The God's Stop button also cancels transcription, the answer and its voice playback.
@@ -4124,6 +4223,7 @@ export function MemoryChat({
       ) {
         // The same model restarts after a GPU fault, or its streamed answer was dropped (it
         // claimed a task started without starting one): the reply placeholder starts over.
+        if (voiceStreamer.streamId() === data.streamId) voiceStreamer.stop()
         reasoningByStream.current[data.streamId] = ''
         answerByStream.current[data.streamId] = ''
         timelineByStream.current[data.streamId] = []
@@ -4281,6 +4381,17 @@ export function MemoryChat({
       if (data.type === 'content') {
         answerByStream.current[data.streamId] =
           (answerByStream.current[data.streamId] || '') + (data.text || '')
+        if (
+          speakWhileStreaming.current &&
+          data.text &&
+          cid === voiceConversation.current &&
+          rendererOwnsRun(cid) &&
+          !cancelledRef.current.has(cid) &&
+          !silencedStreams.current.has(data.streamId)
+        ) {
+          spokenWhileStreaming.current.add(data.streamId)
+          voiceStreamer.feed(data.streamId, data.text)
+        }
       }
       applyStreamViewEvent(data.streamId, data, streamApplier)
     })
@@ -4329,6 +4440,14 @@ export function MemoryChat({
   }, [activeConversationId, markGenerating, setConvMessages, paneKey, openTabsKey])
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  // The "Copied" confirmation clears itself, and never after the chat has gone.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    []
+  )
   const copyText = useCallback(async (t: string, key?: string) => {
     // Electron's renderer navigator.clipboard is flaky (silent reject), so copy via
     // the main-process clipboard; fall back to navigator if the bridge is missing.
@@ -4341,7 +4460,8 @@ export function MemoryChat({
     // Brief "Copied" confirmation on the button that was pressed.
     const k = key ?? 'copy'
     setCopiedKey(k)
-    setTimeout(() => setCopiedKey((prev) => (prev === k ? null : prev)), 1500)
+    if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    copiedTimer.current = setTimeout(() => setCopiedKey((prev) => (prev === k ? null : prev)), 1500)
   }, [])
 
   const replacementDependencies = (): ReplacementDependencies => ({
@@ -4945,24 +5065,19 @@ export function MemoryChat({
           </Tooltip>
         </>
       )}
-      {/* God has no image gallery. */}
-      {!god && (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                ref={galleryTriggerRef}
-                onClick={openGallery}
-                className={`rounded-md border p-1.5 transition-colors ${showGallery ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
-                aria-label="Gallery"
-              >
-                <Images className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Gallery</TooltipContent>
-          </Tooltip>
-        </>
-      )}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            ref={galleryTriggerRef}
+            onClick={openGallery}
+            className={`rounded-md border p-1.5 transition-colors ${showGallery ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
+            aria-label="Gallery"
+          >
+            <Images className="h-4 w-4" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>Gallery</TooltipContent>
+      </Tooltip>
       {onToggleSplit && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -5070,7 +5185,7 @@ export function MemoryChat({
           activeProjectId && activeProjectName ? (
             <button
               onClick={() => onOpenProject?.(activeProjectId)}
-              title={`Open project “${activeProjectName}”`}
+              title={`${labels.openProject} “${activeProjectName}”`}
               className="flex max-w-full items-center gap-1 truncate text-xs text-neutral-500 transition-colors hover:text-green-500"
             >
               <FolderOpen className="h-3 w-3 shrink-0" />
@@ -5132,7 +5247,7 @@ export function MemoryChat({
             ) : activeProjectId && activeProjectName ? (
               <button
                 onClick={() => onOpenProject?.(activeProjectId)}
-                title={`Open project “${activeProjectName}”`}
+                title={`${labels.openProject} “${activeProjectName}”`}
                 className="flex max-w-full items-center gap-1 truncate text-xs text-neutral-500 transition-colors hover:text-green-500"
               >
                 <FolderOpen className="h-3 w-3 shrink-0" />
@@ -5350,8 +5465,10 @@ export function MemoryChat({
                                 void sendMessage(prompt, { asUserInput: true, assistantEnabled: true })
                               }}
                             />
-                          ) : god?.welcome ? (
-                            god.welcome((prompt) => void sendMessage(prompt))
+                          ) : god?.welcome && !(mode === 'image' && showImageOptions) ? (
+                            god.welcome(
+                              (prompt) => void sendMessage(prompt, { modeOverride: 'ask' })
+                            )
                           ) : (
                             <>
                               <div className="mx-auto flex max-w-2xl flex-col items-center">
@@ -5412,7 +5529,7 @@ export function MemoryChat({
                                   className="mt-7 w-full max-w-5xl text-left"
                                 />
                               ) : null}
-                              {god ? null : mode === 'image' ? (
+                              {mode === 'image' ? (
                                 showImageOptions ? (
                                   <StylePresetPicker
                                     activeStyle={activeStyle}
@@ -5420,7 +5537,7 @@ export function MemoryChat({
                                     onChange={setActiveStyle}
                                   />
                                 ) : null
-                              ) : (
+                              ) : god ? null : (
                                 <AnimatedGroup
                                   preset="slide"
                                   className="mt-4 grid w-full max-w-5xl grid-cols-1 gap-2 sm:grid-cols-2"
@@ -6109,8 +6226,7 @@ export function MemoryChat({
                                     <ImageIcon /> Add image
                                   </DropdownMenuItem>
                                 )}
-                                {!god && (
-<><DropdownMenuItem
+                                <DropdownMenuItem
                                   aria-disabled={!imageAvailable}
                                   title={imageAvailable ? undefined : 'Needs an image model. Click to get one.'}
                                   className={imageAvailable ? undefined : 'opacity-50'}
@@ -6133,16 +6249,13 @@ export function MemoryChat({
                                 {projects.length > 0 ? (
                                   <DropdownMenuSub>
                                     <DropdownMenuSubTrigger>
-                                      <FolderOpen /> Add to project
+                                      <FolderOpen /> {labels.addToProject}
                                     </DropdownMenuSubTrigger>
                                     <DropdownMenuSubContent className="max-h-72 w-52 overflow-y-auto">
                                       {projects.map((p) => (
                                         <DropdownMenuItem
                                           key={p.id}
-                                          onSelect={() => {
-                                            setNoMemory(false)
-                                            assignProject(p.id)
-                                          }}
+                                          onSelect={() => chooseProject(p.id)}
                                         >
                                           <FolderOpen />{' '}
                                           <span className="flex-1 truncate">{p.name}</span>
@@ -6153,13 +6266,13 @@ export function MemoryChat({
                                       ))}
                                       <DropdownMenuSeparator />
                                       <DropdownMenuItem onSelect={() => setProjCreating(true)}>
-                                        <FolderPlus /> New project
+                                        <FolderPlus /> {labels.newProject}
                                       </DropdownMenuItem>
                                     </DropdownMenuSubContent>
                                   </DropdownMenuSub>
                                 ) : (
                                   <DropdownMenuItem onSelect={() => setProjCreating(true)}>
-                                    <FolderPlus /> Add to project
+                                    <FolderPlus /> {labels.addToProject}
                                   </DropdownMenuItem>
                                 )}
                                 <DropdownMenuSeparator />
@@ -6171,23 +6284,27 @@ export function MemoryChat({
                                 >
                                   <Lightning /> Skills
                                 </DropdownMenuItem>
-<DropdownMenuItem
-                                  onSelect={(e) => {
-                                    e.preventDefault()
-                                    if (!isPro) {
-                                      setAssistantGateOpen(true)
-                                      return
-                                    }
-                                    setToolsOn((t) => !t)
-                                  }}
-                                >
-                                  <GodIcon /> <span className="flex-1">{FEATURE_NAMES.assistant}</span>
-                                  <span
-                                    className={`text-xs ${toolsOn ? 'text-primary' : 'text-muted-foreground'}`}
+                                {/* God is the Assistant, always on. */}
+                                {!god && (
+                                  <DropdownMenuItem
+                                    onSelect={(e) => {
+                                      e.preventDefault()
+                                      if (!isPro) {
+                                        setAssistantGateOpen(true)
+                                        return
+                                      }
+                                      setToolsOn((t) => !t)
+                                    }}
                                   >
-                                    {toolsOn ? 'On' : 'Off'}
-                                  </span>
-                                </DropdownMenuItem>
+                                    <GodIcon />{' '}
+                                    <span className="flex-1">{FEATURE_NAMES.assistant}</span>
+                                    <span
+                                      className={`text-xs ${toolsOn ? 'text-primary' : 'text-muted-foreground'}`}
+                                    >
+                                      {toolsOn ? 'On' : 'Off'}
+                                    </span>
+                                  </DropdownMenuItem>
+                                )}
                                 <DropdownMenuItem
                                   onSelect={(e) => {
                                     e.preventDefault()
@@ -6201,10 +6318,9 @@ export function MemoryChat({
                                   <span className={`text-xs ${toolsEnabled ? 'text-primary' : 'text-muted-foreground'}`}>
                                     {toolsEnabled ? 'On' : 'Off'}
                                   </span>
-                                </DropdownMenuItem></>
-)}
-                                {!god && (
-<><DropdownMenuItem
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={Boolean(god && god.useAllTools !== false)}
                                   onSelect={(e) => {
                                     e.preventDefault()
                                     setConnectorsOn((t) => !t)
@@ -6223,28 +6339,31 @@ export function MemoryChat({
                                       Manage {FEATURE_NAMES.connectors.toLowerCase()}
                                     </span>
                                   </DropdownMenuItem>
-                                ) : null}</>
-)}
+                                ) : null}
                               </DropdownMenuContent>
                             </DropdownMenu>
-                            {!god && (
-<>{/* Scope — EnHydro (default) or a project */}
+                            {/* Scope: memory (Chat) or a project. God's memory switch is its own. */}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  title="Choose what this chat can draw on: your memory, nothing, or a project"
-                                  className={`h-8 gap-1.5 rounded-full ${activeProjectId || (isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
+                                  title={
+                                    god
+                                      ? 'Choose the project this chat works in'
+                                      : 'Choose what this chat can draw on: your memory, nothing, or a project'
+                                  }
+                                  className={`h-8 gap-1.5 rounded-full ${activeProjectId || (!god && isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
-                                  {activeProjectId ? (
+                                  {activeProjectId || god ? (
                                     <FolderOpen className="h-3.5 w-3.5" />
                                   ) : (
                                     <Brain className="h-3.5 w-3.5" />
                                   )}
                                   <span className="max-w-[9rem] truncate">
-                                    {activeProjectName ?? (noMemory ? 'No memory' : 'All memory')}
+                                    {activeProjectName ??
+                                      (god ? 'No project' : noMemory ? 'No memory' : 'All memory')}
                                   </span>
                                   <CaretDown className="h-3 w-3 opacity-60" />
                                 </Button>
@@ -6257,9 +6376,22 @@ export function MemoryChat({
                                 onCloseAutoFocus={focusProjectName}
                               >
                                 <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                  Memory for this chat
+                                  {god ? 'Project for this chat' : 'Memory for this chat'}
                                 </DropdownMenuLabel>
-                                {isPro && (
+                                {god && (
+                                  <DropdownMenuItem onSelect={() => void assignProject(null)}>
+                                    <Prohibit />
+                                    <span
+                                      className={`flex-1 ${!activeProjectId ? 'text-primary' : ''}`}
+                                    >
+                                      No project
+                                    </span>
+                                    {!activeProjectId && (
+                                      <Check className="h-3.5 w-3.5 text-primary" />
+                                    )}
+                                  </DropdownMenuItem>
+                                )}
+                                {!god && isPro && (
                                   <DropdownMenuItem
                                     onSelect={() => {
                                       setNoMemory(false)
@@ -6277,30 +6409,32 @@ export function MemoryChat({
                                     )}
                                   </DropdownMenuItem>
                                 )}
-                                <DropdownMenuItem
-                                  onSelect={() => {
-                                    setNoMemory(true)
-                                    assignProject(null)
-                                  }}
-                                >
-                                  <Prohibit />
-                                  <span
-                                    className={`flex-1 ${!activeProjectId && noMemory ? 'text-primary' : ''}`}
+                                {!god && (
+                                  <DropdownMenuItem
+                                    onSelect={() => {
+                                      setNoMemory(true)
+                                      assignProject(null)
+                                    }}
                                   >
-                                    No memory{' '}
-                                    <span className="text-[10px] text-muted-foreground">
-                                      · plain chat
+                                    <Prohibit />
+                                    <span
+                                      className={`flex-1 ${!activeProjectId && noMemory ? 'text-primary' : ''}`}
+                                    >
+                                      No memory{' '}
+                                      <span className="text-[10px] text-muted-foreground">
+                                        · plain chat
+                                      </span>
                                     </span>
-                                  </span>
-                                  {!activeProjectId && noMemory && (
-                                    <Check className="h-3.5 w-3.5 text-primary" />
-                                  )}
-                                </DropdownMenuItem>
+                                    {!activeProjectId && noMemory && (
+                                      <Check className="h-3.5 w-3.5 text-primary" />
+                                    )}
+                                  </DropdownMenuItem>
+                                )}
                                 {projects.length > 0 && (
                                   <>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                      Project memory
+                                      {labels.chatProjectMemory}
                                     </DropdownMenuLabel>
                                     {/* About eight projects, then it scrolls: the choices above and
                                         "New project" below stay in view however many there are. */}
@@ -6308,10 +6442,7 @@ export function MemoryChat({
                                       {projects.map((p) => (
                                         <DropdownMenuItem
                                           key={p.id}
-                                          onSelect={() => {
-                                            setNoMemory(false)
-                                            assignProject(p.id)
-                                          }}
+                                          onSelect={() => chooseProject(p.id)}
                                         >
                                           <FolderOpen />
                                           <span
@@ -6329,14 +6460,11 @@ export function MemoryChat({
                                 )}
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={() => setProjCreating(true)}>
-                                  <FolderPlus /> New project
+                                  <FolderPlus /> {labels.newProject}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
-                            </DropdownMenu></>
-)}
-                            {/* God is set up already: its model, thinking and voice come from God's own settings. */}
-{!god && (
-<>{/* Active model + context window — click to change (opens the same
+                            </DropdownMenu>
+                            {/* Active model + context window — click to change (opens the same
                         ModelPicker as the header). Mirrors what the Active-models panel shows. A split
                         pane picks its model in its own header, so it has no chip here. */}
                             {!modelSummary.name && modelSummary.known && !paneKey && (
@@ -6376,53 +6504,58 @@ export function MemoryChat({
                                 </TooltipContent>
                               </Tooltip>
                             )}
-<Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  aria-pressed={toolsOn}
-                                  onClick={() => {
-                                    if (!isPro) {
-                                      setAssistantGateOpen(true)
-                                      return
-                                    }
-                                    setToolsOn((current) => !current)
-                                  }}
-                                  className={`h-8 gap-1.5 rounded-full ${toolsOn ? 'border-green-500 bg-green-500/15 text-primary hover:bg-green-500/20 hover:text-primary' : 'text-muted-foreground'}`}
-                                >
-                                  <GodIcon className="h-3.5 w-3.5" /> God
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                {toolsOn
-                                  ? 'God on - can act with Web Use or Computer Use'
-                                  : 'God off - answers without controlling websites or apps'}
-                              </TooltipContent>
-                            </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  aria-pressed={thinkingEnabled}
-                                  onClick={() => {
-                                    thinkingTouched.current = true
-                                    setThinkingEnabled((t) => !t)
-                                  }}
-                                  className={`h-8 gap-1.5 rounded-full ${thinkingEnabled ? 'border-green-500 bg-green-500/15 text-primary hover:bg-green-500/20 hover:text-primary' : 'text-neutral-400'}`}
-                                >
-                                  <Brain className="h-3.5 w-3.5" /> Thinking
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                {thinkingEnabled
-                                  ? 'Reasoning on — the model thinks step by step (slower)'
-                                  : 'Reasoning off — direct answers (faster)'}
-                              </TooltipContent>
-                            </Tooltip>
+                            {/* God is always the Assistant, and sets its own thinking and voice. */}
+                            {!god && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    aria-pressed={toolsOn}
+                                    onClick={() => {
+                                      if (!isPro) {
+                                        setAssistantGateOpen(true)
+                                        return
+                                      }
+                                      setToolsOn((current) => !current)
+                                    }}
+                                    className={`h-8 gap-1.5 rounded-full ${toolsOn ? 'border-green-500 bg-green-500/15 text-primary hover:bg-green-500/20 hover:text-primary' : 'text-muted-foreground'}`}
+                                  >
+                                    <GodIcon className="h-3.5 w-3.5" /> God
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  {toolsOn
+                                    ? 'God on - can act with Web Use or Computer Use'
+                                    : 'God off - answers without controlling websites or apps'}
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                            {!god && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    aria-pressed={thinkingEnabled}
+                                    onClick={() => {
+                                      thinkingTouched.current = true
+                                      setThinkingEnabled((t) => !t)
+                                    }}
+                                    className={`h-8 gap-1.5 rounded-full ${thinkingEnabled ? 'border-green-500 bg-green-500/15 text-primary hover:bg-green-500/20 hover:text-primary' : 'text-neutral-400'}`}
+                                  >
+                                    <Brain className="h-3.5 w-3.5" /> Thinking
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  {thinkingEnabled
+                                    ? 'Reasoning on — the model thinks step by step (slower)'
+                                    : 'Reasoning off — direct answers (faster)'}
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
@@ -6476,34 +6609,21 @@ export function MemoryChat({
                               </TooltipTrigger>
                               <TooltipContent>Browse and manage slash commands</TooltipContent>
                             </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="icon"
-                                  aria-label="Model settings"
-                                  onClick={() => {
-                                    closePanels()
-                                    setSettingsInitialTab('model')
-                                    setSettingsOpen(true)
-                                  }}
-                                  className="size-8 rounded-full text-neutral-400"
-                                >
-                                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Adjust model settings</TooltipContent>
-                            </Tooltip>
-                            <VoiceModeControl
-                              active={voiceMode}
-                              onToggle={() => setVoiceMode((current) => !current)}
-                              onOpenSettings={() => {
-                                closePanels()
-                                setSettingsInitialTab('voice')
-                                setSettingsOpen(true)
-                              }}
-                            />
+                            {(!god || god.onVoiceModeChange) && (
+                              <VoiceModeControl
+                                active={voiceMode}
+                                onToggle={() =>
+                                  god?.onVoiceModeChange
+                                    ? god.onVoiceModeChange(!voiceMode)
+                                    : setVoiceMode((current) => !current)
+                                }
+                                onOpenSettings={() => {
+                                  closePanels()
+                                  setSettingsInitialTab('voice')
+                                  setSettingsOpen(true)
+                                }}
+                              />
+                            )}
                             {/* Image toggle — always available; turning it on makes the next
                       prompt generate an image instead of a chat reply. */}
                             <Tooltip>
@@ -6568,8 +6688,7 @@ export function MemoryChat({
                               >
                                 <SlidersHorizontal className="h-3.5 w-3.5" /> Video options
                               </Button>
-                            )}</>
-)}
+                            )}
                             {mode === 'image' && (
                               <Tooltip>
                                 <TooltipTrigger asChild>

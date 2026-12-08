@@ -13,7 +13,7 @@
  * Only the native model executable is fake (the same fixture APP-045 uses), so the chat journey
  * runs the real IPC, streaming and rendering. Nothing here touches analytics.
  */
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -172,7 +172,13 @@ const shellReady = (): Promise<void> =>
 
 const dismissCaptureNotice = async (): Promise<void> => {
   const dismiss = page.getByRole('button', { name: 'Dismiss', exact: true })
-  if (await dismiss.isVisible().catch(() => false)) await dismiss.click()
+  if (!(await dismiss.isVisible())) return
+  try {
+    await dismiss.click({ timeout: 5_000 })
+  } catch (error) {
+    // The notice can close by itself while being clicked; only one still on screen is a failure.
+    if (await dismiss.isVisible()) throw error
+  }
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -290,20 +296,19 @@ test('journey: open Notes with 1,000 notes and scroll the list', async () => {
     (dir) =>
       (
         window as unknown as { api: { proInvoke: (c: string, d: string) => Promise<unknown> } }
-      ).api.proInvoke('notes:set-library', dir),
+      ).api.proInvoke('notes:vault-dir:set', dir),
     notesDir
   )
   await measureJourney('openNotes', async () => {
     await navButton(page, 'Notes').click()
-    const tree = page.getByRole('tree')
-    await expect(tree.getByText('Perf note 0001', { exact: false }).first()).toBeVisible({
-      timeout: 60_000
-    })
+    // Each row shows the note's file name, which is unique where its title is repeated.
+    const row = (id: number): Locator =>
+      page.getByText(`Perf note ${String(id).padStart(4, '0')}.md`, { exact: true })
+    await expect(row(1)).toBeVisible({ timeout: 60_000 })
     // Scroll down the list a hundred notes at a time, to the last one.
     for (let i = 100; i <= NOTES; i += 100) {
-      const note = tree.getByText(`Perf note ${String(i).padStart(4, '0')}`).first()
-      await note.scrollIntoViewIfNeeded()
-      await expect(note).toBeVisible()
+      await row(i).scrollIntoViewIfNeeded()
+      await expect(row(i)).toBeVisible()
     }
   })
 })

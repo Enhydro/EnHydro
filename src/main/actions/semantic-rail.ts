@@ -54,7 +54,7 @@ export function mapActionToCommand(action: Pick<ActionRecord, 'type' | 'args'>):
     case 'email':
       return { ok: true, command: { command: 'mail.send', args: action.args } }
     case 'open':
-      return { ok: true, command: { command: 'open_url', args: action.args } }
+      return { ok: true, command: { command: 'system.openURL', args: action.args } }
     case 'lookup': {
       const kind = String(action.args.kind ?? '')
       const command = LOOKUP_COMMANDS[kind]

@@ -343,6 +343,19 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
 
   // ---------- Engineering ----------
   {
+    id: 'context7',
+    name: 'Context7',
+    blurb: 'Current library docs and examples',
+    category: 'Engineering',
+    color: '#059669',
+    letter: 'C',
+    transport: 'http',
+    url: 'https://mcp.context7.com/mcp',
+    auth: 'none',
+    docsUrl: 'https://context7.com/docs',
+    ready: true
+  },
+  {
     id: 'github',
     name: 'GitHub',
     blurb: 'Repos, issues, PRs, actions',

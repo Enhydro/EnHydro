@@ -1,4 +1,4 @@
-import { D as DownloadBridge } from '../types-BPFxLXYj.mjs';
+import { D as DownloadBridge } from '../types-BPFxLXYj.js';
 
 declare class NodeDownloadBridge implements DownloadBridge {
     private readonly modelsDir;

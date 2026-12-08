@@ -72,6 +72,7 @@ def ask(base, model, key, text, image_path, max_tokens, retries=6):
                 time.sleep(min(60, 2 ** attempt * 3))
                 continue
             return f'error {e}', {}
+    raise ValueError('retries must be at least 1')
 
 
 def main():
@@ -89,7 +90,8 @@ def main():
     load_env(a.env_file)
     key = os.environ.get(a.key_env, '') if a.key_env else ''
     root = Path(a.set)
-    rows = [json.loads(l) for l in open(root / 'actor.jsonl')]
+    with open(root / 'actor.jsonl') as input_file:
+        rows = [json.loads(l) for l in input_file]
     if a.limit:
         rows = rows[:a.limit]
 

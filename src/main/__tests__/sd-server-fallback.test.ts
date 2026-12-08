@@ -8,6 +8,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { processAlive } from './harness/fake-llama-engine'
+import { writeExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
+import { exe } from '../runtime-env'
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-sd-fallback-'))
 const BIN = path.join(ROOT, 'bin')
@@ -67,11 +70,10 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  fs.rmSync(BIN, { recursive: true, force: true })
+  // A stopped engine releases its executable a moment after it is signalled on Windows.
+  fs.rmSync(BIN, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   for (const folder of ['sd', 'sd-cpu']) {
-    const executable = path.join(BIN, folder, 'sd-server')
-    fs.mkdirSync(path.dirname(executable), { recursive: true })
-    fs.writeFileSync(executable, SCRIPT, { mode: 0o755 })
+    writeExecutableFixture(path.join(BIN, folder, 'sd-server'), SCRIPT)
   }
 })
 
@@ -80,8 +82,8 @@ afterEach(() => {
   for (const { pid } of launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
 })
 
-afterAll(() => {
-  fs.rmSync(ROOT, { recursive: true, force: true })
+afterAll(async () => {
+  await removeProfile(ROOT)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR
@@ -93,7 +95,7 @@ describe('resident image runtime fallback', () => {
     fail('sd')
     await sdServer.ensureUp({ modelPath: MODEL })
     expect(launches().map((launch) => launch.folder)).toEqual(['sd', 'sd-cpu'])
-    expect(sdServer.getBinaryPath()).toBe(path.join(BIN, 'sd-cpu', 'sd-server'))
+    expect(sdServer.getBinaryPath()).toBe(path.join(BIN, 'sd-cpu', exe('sd-server')))
     expect(sdServer.isUp()).toBe(true)
   })
 
@@ -120,7 +122,7 @@ describe('resident image runtime fallback', () => {
     await sdServer.ensureUp({ modelPath: MODEL })
     await sdServer.ensureUp({ modelPath: MODEL })
     expect(launches()).toHaveLength(1)
-    expect(sdServer.getBinaryPath()).toBe(path.join(BIN, 'sd', 'sd-server'))
+    expect(sdServer.getBinaryPath()).toBe(path.join(BIN, 'sd', exe('sd-server')))
 
     process.kill(launches()[0]!.pid, 'SIGKILL')
     await vi.waitFor(() => expect(sdServer.isUp()).toBe(false))

@@ -8,14 +8,16 @@ Grounded is an upper bound (the page may hold the wrong item); strict is a lower
 """
 import argparse, glob, json, math, os, re
 ap = argparse.ArgumentParser(); ap.add_argument('--tasks', required=True); ap.add_argument('--runs', nargs='+', required=True); a = ap.parse_args()
-tasks = {t['id']: t for t in json.load(open(a.tasks))}
+with open(a.tasks) as input_file:
+    tasks = {t['id']: t for t in json.load(input_file)}
 norm = lambda s: re.sub(r'[^a-z0-9₹$€.%]+', ' ', str(s).lower()).strip()
 nums = lambda s: set(re.findall(r'\d[\d,.]*', str(s).replace(',', '')))
 res = {}
 for d in a.runs:
     for f in glob.glob(os.path.join(d, '*.json')):
         if os.path.basename(f).startswith('summary'): continue
-        r = json.load(open(f)); t = tasks.get(r.get('id'))
+        with open(f) as input_file:
+            r = json.load(input_file); t = tasks.get(r.get('id'))
         if not t: continue
         got = (re.search(r'"(.*)"', r.get('detail') or '', re.S) or [None, ''])[1] if r.get('end') == 'success' else ''
         if t.get('app'):  # clone task: the app's own database decides
@@ -41,4 +43,5 @@ groups = {}
 for v in res.values():
     G = groups.setdefault(v.get('group') or 'v1', [0, 0, 0]); G[0] += v['pass']; G[1] += v['grounded']; G[2] += 1
 print(json.dumps({'passed': k, 'grounded': g, 'tasks': n, 'groups': {x: f'{a}/{c} (grounded {b})' for x, (a, b, c) in groups.items()}, 'rate': round(p, 3), 'ci95': [round(c - h, 3), round(c + h, 3)], 'ends': ends}))
-json.dump(res, open(os.path.join(a.runs[0], 'graded.json'), 'w'), indent=1)
+with open(os.path.join(a.runs[0], 'graded.json'), 'w') as output_file:
+    json.dump(res, output_file, indent=1)

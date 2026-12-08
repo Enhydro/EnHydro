@@ -388,6 +388,19 @@ describe('<ChatToolRows/> work timeline', () => {
     expect(await screen.findByText('Error: browser timed out')).toBeTruthy()
   })
 
+  it('shows a tool result as written, without math or highlight', async () => {
+    const user = userEvent.setup()
+    const view = render(
+      <ChatToolRows tools={[{ name: 'read_file', status: 'completed', result: '$x^2$ ==y==' }]} />
+    )
+
+    await openCompletedWork()
+    await user.click(screen.getByRole('button', { name: 'Read file, complete' }))
+    expect(await screen.findByText('$x^2$ ==y==')).toBeTruthy()
+    expect(view.container.querySelector('.katex')).toBeNull()
+    expect(view.container.querySelector('mark')).toBeNull()
+  })
+
   it('names work that needs the user without calling it done', async () => {
     render(<ChatToolRows tools={[{ name: 'action_approval', status: 'pending', result: '' }]} />)
 

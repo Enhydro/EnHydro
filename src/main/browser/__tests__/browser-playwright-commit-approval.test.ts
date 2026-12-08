@@ -41,6 +41,7 @@ import type { BrowserPlaywrightTaskInput } from '../browser-playwright-task-cont
 import type { PlaywrightToolResult, SemanticPageSession } from '../playwright-mcp-session'
 import { llm } from '../../llm'
 import { importLocalModel, setActiveModel } from '../../models-manager'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 // The model: each step answers with the next queued decision.
 const decisions: Array<Partial<SemanticDecision>> = []
@@ -65,7 +66,7 @@ afterAll(async () => {
   llm.stop()
   await brain.close()
   for (const { pid } of engine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
-  fs.rmSync(PROFILE, { recursive: true, force: true })
+  await removeProfile(PROFILE)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR

@@ -86,19 +86,24 @@ describe('helper environment', () => {
     expect(env.OFFGRID_ONNX_CUDA_VERIFIED).toBeUndefined()
   })
 
-  it('puts the pack’s CUDA libraries first on Linux, once', () => {
-    runOn('linux')
-    manifest('linux')
-    const pack = installPack('linux')
-    const libraries = path.join(pack, 'bin', 'onnx-cuda')
-    expect(installedOnnxCudaDir()).toBe(libraries)
+  // LD_LIBRARY_PATH is read by the Linux loader and separates entries with ':', which a Windows
+  // folder (C:\...) cannot be written into.
+  it.skipIf(process.platform === 'win32')(
+    'puts the pack’s CUDA libraries first on Linux, once',
+    () => {
+      runOn('linux')
+      manifest('linux')
+      const pack = installPack('linux')
+      const libraries = path.join(pack, 'bin', 'onnx-cuda')
+      expect(installedOnnxCudaDir()).toBe(libraries)
 
-    process.env.LD_LIBRARY_PATH = '/usr/lib/existing'
-    expect(onnxHelperEnv().LD_LIBRARY_PATH).toBe(`${libraries}:/usr/lib/existing`)
-    // Already on the path: not added again.
-    process.env.LD_LIBRARY_PATH = `${libraries}:/usr/lib/existing`
-    expect(onnxHelperEnv().LD_LIBRARY_PATH).toBe(`${libraries}:/usr/lib/existing`)
-  })
+      process.env.LD_LIBRARY_PATH = '/usr/lib/existing'
+      expect(onnxHelperEnv().LD_LIBRARY_PATH).toBe(`${libraries}:/usr/lib/existing`)
+      // Already on the path: not added again.
+      process.env.LD_LIBRARY_PATH = `${libraries}:/usr/lib/existing`
+      expect(onnxHelperEnv().LD_LIBRARY_PATH).toBe(`${libraries}:/usr/lib/existing`)
+    }
+  )
 
   it('does not offer the pack on an architecture it has no engines for', () => {
     runOn('linux', 'arm64')

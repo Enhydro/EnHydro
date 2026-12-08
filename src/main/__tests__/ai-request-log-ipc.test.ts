@@ -55,10 +55,10 @@ vi.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }))
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-ai-log-ipc-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 process.env.OFFGRID_DATA_DIR = profile
-afterAll(() => {
+afterAll(async () => {
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(profile, { recursive: true, force: true })
+  await removeProfile(profile)
 })
 import {
   openAIActivityWindow,
@@ -67,6 +67,7 @@ import {
 } from '../ai-request-log-ipc'
 import { recordAIRequest } from '../ai-request-log'
 import { flushAIRequestLogs, initializeAIRequestLogs } from '../ai-request-log-store'
+import { removeProfile } from './harness/remove-profile'
 
 beforeEach(() => {
   for (const window of state.windows) window.destroy()
@@ -79,9 +80,12 @@ describe('AI activity IPC and independent window', () => {
     await openAIActivityWindow()
     expect(state.windows).toHaveLength(1)
     const window = state.windows[0]!
-    expect(window.loadFile).toHaveBeenCalledWith('/application/out/renderer/index.html', {
-      hash: 'ai-activity'
-    })
+    expect(window.loadFile).toHaveBeenCalledWith(
+      path.normalize('/application/out/renderer/index.html'),
+      {
+        hash: 'ai-activity'
+      }
+    )
     expect(window.options).toMatchObject({
       webPreferences: { contextIsolation: true, nodeIntegration: false }
     })

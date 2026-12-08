@@ -31,6 +31,24 @@ vi.mock('electron', () => ({
   shell: { openExternal: async () => {} }
 }))
 
+// Loaded with the file: compiling these module graphs takes longer than the journey they would
+// otherwise be timed as part of. The screen reads window.api when it loads, so the bridge to the
+// production connector functions comes first.
+await import('@offgrid/core/main/database')
+const connectorRepository = await import('@offgrid/core/main/mcp')
+Object.assign(window, {
+  api: {
+    mcpList: async () => connectorRepository.listConnectors(),
+    mcpAdd: connectorRepository.addConnector,
+    mcpTest: connectorRepository.testConnector,
+    mcpSetEnabled: connectorRepository.setConnectorEnabled,
+    mcpRemove: connectorRepository.removeConnector,
+    mcpItems: async () => [],
+    mcpIngest: async () => ({ ok: true, count: 0 })
+  }
+})
+const { ConnectorsScreen } = await import('@renderer/components/ConnectorsScreen')
+
 beforeEach(async () => {
   const { getDB } = await import('@offgrid/core/main/database')
   const { listConnectors } = await import('@offgrid/core/main/mcp')
@@ -52,20 +70,6 @@ afterAll(async () => {
 
 describe('<ConnectorsScreen/> connector setup', () => {
   it('persists one reachable connector and reports its discovered connected state (#71)', async () => {
-    const connectorRepository = await import('@offgrid/core/main/mcp')
-    Object.assign(window, {
-      api: {
-        mcpList: async () => connectorRepository.listConnectors(),
-        mcpAdd: connectorRepository.addConnector,
-        mcpTest: connectorRepository.testConnector,
-        mcpSetEnabled: connectorRepository.setConnectorEnabled,
-        mcpRemove: connectorRepository.removeConnector,
-        mcpItems: async () => [],
-        mcpIngest: async () => ({ ok: true, count: 0 })
-      }
-    })
-
-    const { ConnectorsScreen } = await import('@renderer/components/ConnectorsScreen')
     const user = userEvent.setup()
     render(React.createElement(ConnectorsScreen))
 

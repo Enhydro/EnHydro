@@ -51,7 +51,7 @@ function wikiLabel(raw: string): string {
   const { target, sub, alias } = wikiParts(raw)
   if (alias) return alias
   const name = target.split('/').pop() ?? target
-  return sub ? (name ? `${name} › ${sub.replace(/^\^/, '^')}` : sub) : name
+  return sub ? (name ? `${name} › ${sub}` : sub) : name
 }
 
 interface InlineSpec {

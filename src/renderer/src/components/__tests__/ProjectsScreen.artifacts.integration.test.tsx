@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { RendererEntitlementProvider } from '../../bootstrap/RendererEntitlementProvider'
 import { installAppBoundary } from '../../__tests__/harness/app-boundary'
+import '../../__tests__/harness/preload-icons'
 
 const project = (id: string, name: string): Record<string, unknown> => ({
   id,

@@ -1,8 +1,9 @@
 # Builds the loop proposal page from findings/*.json. Run: python3 build.py
-import json, glob, re, html, collections
+import json, glob, re, collections
 F = []
 for f in sorted(glob.glob('findings/*.json')):
-    F += json.load(open(f))
+    with open(f) as input_file:
+        F += json.load(input_file)
 THEMES = [
  ('sync-state', 'Show sync state on both devices',
   'Each device knows only its own switches. A page says "sync is on" while the other device drops the data.',
@@ -57,6 +58,8 @@ for tid, title, problem, fix, _ in THEMES:
       'products': dict(prods), 'effort': dict(collections.Counter(x.get('effort') for x in items)),
       'items': [{k: x.get(k) for k in ('id','product','direction','platform','screen','kind','title','what','risk','rec','files','effort')} for x in items]})
 data['themes'].sort(key=lambda t: -t['count'])
-tpl = open('page.tpl.html').read()
-open('index.html','w').write(tpl.replace('/*DATA*/null', json.dumps(data)))
+with open('page.tpl.html') as input_file:
+    tpl = input_file.read()
+with open('index.html','w') as output_file:
+    output_file.write(tpl.replace('/*DATA*/null', json.dumps(data)))
 print({t['id']: t['count'] for t in data['themes']}, 'total', len(F))

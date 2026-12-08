@@ -26,6 +26,7 @@ def request(bus, interface, method, signature, arguments):
             bus.call_sync(DESTINATION, request_path, 'org.freedesktop.portal.Request', 'Close', None,
                           None, Gio.DBusCallFlags.NONE, 2000, None)
         except Exception:
+            # The portal may already have closed the request.
             pass
         waiter.quit()
         return False

@@ -67,8 +67,10 @@ import {
   buildLaunchArgs,
   type GpuSplitArgs,
   type PresetField,
-  type SpeculativeDecodingMode
+  type SpeculativeDecodingMode,
+  type TextLoraConfig
 } from './llm/settings-math'
+import { resolveTextLoraPath } from './llm/text-loras'
 import { buildMessages, thinkingPayload, type ChatMessage } from './llm/chat-payload'
 import { readImages } from './llm/read-images'
 import { detectThinkingDialect, type ThinkingDialect } from './llm/thinking-dialect'
@@ -172,6 +174,20 @@ export interface LlmSettings {
   supportsMtp?: boolean // read-only capability of the selected GGUF
   compatibleDraftModels?: string[] // read-only filenames with the same tokenizer/vocabulary
   compatibleDflashModels?: string[] // read-only compatible DFlash companions
+  textLoras?: TextLoraConfig[] // GGUF LoRA adapters applied via --lora / --lora-scaled
+}
+
+export function isValidTextLorasInput(input: unknown): input is TextLoraConfig[] {
+  if (!Array.isArray(input)) return false
+  for (const item of input) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) return false
+    const record = item as Record<string, unknown>
+    if (typeof record.path !== 'string') return false
+    if (record.scale !== undefined && (typeof record.scale !== 'number' || !Number.isFinite(record.scale))) {
+      return false
+    }
+  }
+  return true
 }
 
 export interface LlmSettingsUpdateOptions {
@@ -419,6 +435,8 @@ export class LLMService {
   private speculativeDecoding: SpeculativeDecodingMode = 'off'
   private speculativeDraftMax = 0
   private draftModel = ''
+  private textLoras: TextLoraConfig[] = []
+  private textLorasSaveEpoch = 0
   private gatewayModeSetting: GatewayMode = 'single'
   /** Team mode's manual "requests at once"; null = Auto. */
   private gatewayClientsSetting: number | null = null
@@ -459,7 +477,11 @@ export class LLMService {
   // The settings the engine last launched with successfully, kept across a chain of queued launch
   // changes. A save that arrives mid-restart sees the engine stopped, so its own "before" is not a
   // working launch; a failure at the end of the chain restores this instead.
-  private lastWorkingLaunch: { settings: LlmSettings; explicit: Set<PresetField> } | null = null
+  private lastWorkingLaunch: {
+    settings: LlmSettings
+    explicit: Set<PresetField>
+    lorasEpoch?: number
+  } | null = null
   // Last ~50 stderr lines from llama-server, so we can explain WHY it died on
   // load (unknown arch / OOM / OS-too-old) instead of a blank "Down".
   private stderrTail: string[] = []
@@ -533,6 +555,14 @@ export class LLMService {
       )
         this.speculativeDecoding = s.speculativeDecoding
       if (typeof s.draftModel === 'string') this.draftModel = path.basename(s.draftModel)
+      if (Array.isArray(s.textLoras)) {
+        this.textLoras = s.textLoras
+          .filter((l) => typeof l.path === 'string' && l.path.trim().length > 0)
+          .map((l) => ({
+            path: l.path.trim(),
+            ...(typeof l.scale === 'number' && Number.isFinite(l.scale) ? { scale: l.scale } : {})
+          }))
+      }
       if (isGatewayMode(s.gatewayMode)) this.gatewayModeSetting = s.gatewayMode
       if (Number.isInteger(s.gatewayClients) && s.gatewayClients >= 1)
         this.gatewayClientsSetting = s.gatewayClients
@@ -770,6 +800,7 @@ export class LLMService {
       speculativeDecoding: this.speculativeDecoding,
       speculativeDraftMax: this.speculativeDraftMax,
       draftModel: this.draftModel,
+      textLoras: this.textLoras,
       gatewayMode: this.gatewayModeSetting,
       gatewaySlots: this.gatewaySlots(),
       gatewayClients: this.gatewayClientsSetting,
@@ -882,6 +913,21 @@ export class LLMService {
     }
   }
 
+  private resolvedTextLoras(): TextLoraConfig[] {
+    if (this.runtimeModelOverride) return []
+    const out: TextLoraConfig[] = []
+    for (const lora of this.textLoras) {
+      const resolved = resolveTextLoraPath(lora.path)
+      if (resolved) {
+        out.push({
+          path: resolved,
+          ...(typeof lora.scale === 'number' && Number.isFinite(lora.scale) ? { scale: lora.scale } : {})
+        })
+      }
+    }
+    return out
+  }
+
   /** Build argv for the selected context and GPU layers ('auto': llama-server places them).
    *  `cpuOnly`: no device at all (a GPU fault's fallback, or the person's CPU choice). */
   private launchArgsFor(
@@ -927,6 +973,7 @@ export class LLMService {
       imageMinTokens: this.imageMinTokensForModel(),
       reportModelPlacement: true,
       totalRamBytes: totalmem(),
+      textLoras: this.resolvedTextLoras(),
       gatewayMode: this.effectiveGatewayMode(),
       ...(this.effectiveGatewayMode() === 'team'
         ? {
@@ -1182,6 +1229,9 @@ export class LLMService {
     ) {
       throw new Error('Draft token limit must be Auto (0) or a whole number from 1 to 16.')
     }
+    if (s.textLoras !== undefined && !isValidTextLorasInput(s.textLoras)) {
+      throw new Error('textLoras must be an array of { path: string, scale?: number } entries.')
+    }
     this.ensureLoaded()
     this.resolveModel()
     const priorSettings = this.getSettings()
@@ -1244,6 +1294,7 @@ export class LLMService {
         speculativeDecoding: this.speculativeDecoding,
         speculativeDraftMax: this.speculativeDraftMax,
         draftModel: this.draftModel,
+        textLoras: this.textLoras,
         gatewayMode: this.effectiveGatewayMode(),
         gatewayClients: this.effectiveGatewayClients()
       },
@@ -1298,6 +1349,17 @@ export class LLMService {
       this.draftModel = path.basename(compatibleSettings.draftModel)
     if (typeof compatibleSettings.speculativeDraftMax === 'number')
       this.speculativeDraftMax = compatibleSettings.speculativeDraftMax
+    let patchLorasEpoch: number | undefined
+    if (Array.isArray(compatibleSettings.textLoras)) {
+      this.textLoras = compatibleSettings.textLoras
+        .filter((l) => l.path.trim().length > 0)
+        .map((l) => ({
+          path: l.path.trim(),
+          ...(typeof l.scale === 'number' && Number.isFinite(l.scale) ? { scale: l.scale } : {})
+        }))
+      this.textLorasSaveEpoch += 1
+      patchLorasEpoch = this.textLorasSaveEpoch
+    }
     const modeBefore = this.effectiveGatewayMode()
     // A setting the person changes now takes over from a headless launch's flag for it.
     if (compatibleSettings.gatewayMode !== undefined) delete this.gatewayLaunchOverride.mode
@@ -1332,9 +1394,10 @@ export class LLMService {
     // Quantized KV cache requires FlashAttention — auto-enable it so the pair is valid.
     if (this.kvCacheType !== 'f16' && !this.flashAttn) this.flashAttn = true
     const restorePrior = (
-      snapshot: { settings: LlmSettings; explicit: Set<PresetField> } = {
+      snapshot: { settings: LlmSettings; explicit: Set<PresetField>; lorasEpoch?: number } = {
         settings: priorSettings,
-        explicit: priorExplicit
+        explicit: priorExplicit,
+        lorasEpoch: this.textLorasSaveEpoch
       }
     ): void => {
       const priorSettings = snapshot.settings
@@ -1363,6 +1426,13 @@ export class LLMService {
       this.speculativeDecoding = priorSettings.speculativeDecoding ?? this.speculativeDecoding
       this.speculativeDraftMax = priorSettings.speculativeDraftMax ?? 0
       this.draftModel = priorSettings.draftModel ?? this.draftModel
+      if (
+        snapshot.lorasEpoch === undefined ||
+        snapshot.lorasEpoch === this.textLorasSaveEpoch ||
+        (patchLorasEpoch !== undefined && this.textLorasSaveEpoch === patchLorasEpoch)
+      ) {
+        this.textLoras = priorSettings.textLoras ?? this.textLoras
+      }
       this.gatewayModeSetting = priorSettings.gatewayMode ?? this.gatewayModeSetting
       this.gatewayClientsSetting = priorSettings.gatewayClients ?? null
       this.userExplicit.clear()
@@ -1391,7 +1461,7 @@ export class LLMService {
       // launch change is already queued, which then owns the engine and its settings.
       if (this.launchRestartsPending === 0) {
         this.lastWorkingLaunch = this.initialized
-          ? { settings: priorSettings, explicit: priorExplicit }
+          ? { settings: priorSettings, explicit: priorExplicit, lorasEpoch: this.textLorasSaveEpoch }
           : null
       }
       // Held until this save's restart AND any recovery it triggers have settled, so a save that
@@ -1800,6 +1870,41 @@ export class LLMService {
     if (generation !== this.launchGeneration) return
     if (await this.launchWithFallback(serverPaths, generation)) return
     if (generation !== this.launchGeneration) return
+    if (this.textLoras.length > 0 && !this.runtimeModelOverride) {
+      console.warn('[LLMService] Clearing incompatible text LoRAs and retrying engine launch.')
+      const prevLoras = this.textLoras
+      const beforeRetry = this.getSettings()
+      const clearedLoras: TextLoraConfig[] = []
+      this.textLoras = clearedLoras
+      let retrySucceeded = false
+      try {
+        retrySucceeded = await this.launchWithFallback(serverPaths, generation)
+        if (retrySucceeded) {
+          if (this.textLoras === clearedLoras) {
+            try {
+              this.persist()
+            } catch (error) {
+              console.error('[LLMService] could not save cleared text LoRAs:', error)
+            }
+            emitChangedLlmSettings(
+              beforeRetry as Record<string, unknown>,
+              this.getSettings() as Record<string, unknown>
+            )
+          }
+          return
+        }
+      } finally {
+        if (!retrySucceeded && this.textLoras === clearedLoras) {
+          this.textLoras = prevLoras
+          try {
+            this.persist()
+          } catch (error) {
+            console.error('[LLMService] could not restore text LoRAs after failed retry:', error)
+          }
+        }
+      }
+      if (generation !== this.launchGeneration) return
+    }
     this.lastErrorMsg =
       classifyLlamaError(this.stderrTail.join('\n'))?.reason ??
       this.lastErrorMsg ??
@@ -1847,7 +1952,11 @@ export class LLMService {
         const args = this.launchArgsFor(at.ctxSize, at.gpuLayers, serverPath, cpuOnly)
         // Captured in the same step as the arguments: a save can land during init's earlier awaits,
         // so only this matches what actually ran. A successful spawn makes it the working launch.
-        const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
+        const launchedWith = {
+          settings: this.getSettings(),
+          explicit: new Set(this.userExplicit),
+          lorasEpoch: this.textLorasSaveEpoch
+        }
         if (await this.launchServer(serverPath, args)) {
           this.lastWorkingLaunch = launchedWith
           if (a > 0) {
@@ -1877,7 +1986,11 @@ export class LLMService {
             serverPath,
             cpuOnly
           )
-          const retriedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
+          const retriedWith = {
+            settings: this.getSettings(),
+            explicit: new Set(this.userExplicit),
+            lorasEpoch: this.textLorasSaveEpoch
+          }
           if (await this.launchServer(serverPath, retryArgs)) {
             this.lastWorkingLaunch = retriedWith
             return true
@@ -2471,7 +2584,76 @@ export class LLMService {
         await this.beginGeneration()
         try {
           this.assertImageInputSupported(images)
-          return await this.completeMessages(messages, timeoutMs, maxTokens, opts)
+          return (await this.completeMessagesWithMeta(messages, timeoutMs, maxTokens, opts)).text
+        } finally {
+          this.finishGeneration()
+        }
+      }
+    )
+  }
+
+  /** Send an exact OpenAI-style message history and also report whether output hit maxTokens. */
+  async chatMessagesWithMeta(
+    messages: ChatMessage[],
+    timeoutMs?: number,
+    maxTokens?: number,
+    opts: {
+      responseFormat?: unknown
+      temperature?: number
+      topP?: number
+      topK?: number
+      minP?: number
+      presencePenalty?: number
+      repeatPenalty?: number
+      enableThinking?: boolean
+      disableThinking?: boolean
+      separateReasoning?: boolean
+      /** Return a thought the server split out, as <think>…</think>, even with thinking off. */
+      keepThought?: boolean
+      signal?: AbortSignal
+    } = {}
+  ): Promise<{ text: string; truncated: boolean }> {
+    const remote = this.activeRemoteTextModel()
+    return recordAIRequest(
+      {
+        modality: 'text',
+        source: screenTaskRequestSource('Messages'),
+        model: remote?.model ?? this.modelPath,
+        request: { messages, ...opts, maxTokens },
+        signal: opts.signal
+      },
+      async () => {
+        if (remote) {
+          let thought = ''
+          const { content, finishReason } = await this.completeRemote(
+            remote,
+            messages,
+            (text, kind) => {
+              if (opts.keepThought && kind === 'reasoning') thought += text
+            },
+            {
+              timeoutMs,
+              maxTokens,
+              temperature: opts.temperature,
+              topP: opts.topP,
+              thinking: opts.disableThinking ? false : opts.enableThinking,
+              signal: opts.signal,
+              responseFormat: opts.responseFormat
+            }
+          )
+          const text = thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
+          return { text, truncated: finishReason === 'length' }
+        }
+        await this.beginGeneration()
+        try {
+          const hasImages = messages.some(
+            (message) =>
+              Array.isArray(message.content) &&
+              message.content.some((part) => part.type === 'image_url')
+          )
+          this.assertImageInputSupported(hasImages ? ['message-image'] : [])
+          const res = await this.completeMessagesWithMeta(messages, timeoutMs, maxTokens, opts)
+          return { text: res.text, truncated: res.finishReason === 'length' }
         } finally {
           this.finishGeneration()
         }
@@ -2500,53 +2682,11 @@ export class LLMService {
       signal?: AbortSignal
     } = {}
   ): Promise<string> {
-    const remote = this.activeRemoteTextModel()
-    return recordAIRequest(
-      {
-        modality: 'text',
-        source: screenTaskRequestSource('Messages'),
-        model: remote?.model ?? this.modelPath,
-        request: { messages, ...opts, maxTokens },
-        signal: opts.signal
-      },
-      async () => {
-        if (remote) {
-          let thought = ''
-          const { content } = await this.completeRemote(
-            remote,
-            messages,
-            (text, kind) => {
-              if (opts.keepThought && kind === 'reasoning') thought += text
-            },
-            {
-              timeoutMs,
-              maxTokens,
-              temperature: opts.temperature,
-              topP: opts.topP,
-              thinking: opts.disableThinking ? false : opts.enableThinking,
-              signal: opts.signal,
-              responseFormat: opts.responseFormat
-            }
-          )
-          return thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
-        }
-        await this.beginGeneration()
-        try {
-          const hasImages = messages.some(
-            (message) =>
-              Array.isArray(message.content) &&
-              message.content.some((part) => part.type === 'image_url')
-          )
-          this.assertImageInputSupported(hasImages ? ['message-image'] : [])
-          return await this.completeMessages(messages, timeoutMs, maxTokens, opts)
-        } finally {
-          this.finishGeneration()
-        }
-      }
-    )
+    const res = await this.chatMessagesWithMeta(messages, timeoutMs, maxTokens, opts)
+    return res.text
   }
 
-  private async completeMessages(
+  private async completeMessagesWithMeta(
     messages: ChatMessage[],
     timeoutMs: number | undefined,
     maxTokens: number | undefined,
@@ -2565,7 +2705,7 @@ export class LLMService {
       signal?: AbortSignal
       shared?: boolean
     }
-  ): Promise<string> {
+  ): Promise<{ text: string; finishReason: string | null }> {
     await this.ensureReady()
     const exclusive = <T>(fn: () => Promise<T>): Promise<T> =>
       opts.shared ? fn() : runExclusiveAbortable(this.chatMutex, fn, withJobSignal(opts.signal))
@@ -2620,7 +2760,10 @@ export class LLMService {
         currentAIRequest()?.update({ response: JSON.parse(raw) })
         const data = JSON.parse(raw) as {
           usage?: { total_tokens?: number }
-          choices?: { message?: { content?: string; reasoning_content?: string } }[]
+          choices?: {
+            finish_reason?: string | null
+            message?: { content?: string; reasoning_content?: string }
+          }[]
         }
         console.log('[LLMService] LLM request completed')
         // Best-effort fleet audit: record the local model call if enrolled in a
@@ -2633,13 +2776,15 @@ export class LLMService {
         } catch {
           /* audit is never load-bearing */
         }
-        const message = data.choices?.[0]?.message
+        const choice = data.choices?.[0]
+        const message = choice?.message
+        const finishReason = choice?.finish_reason ?? null
         const content = message?.content ?? ''
         const reasoning = message?.reasoning_content?.trim() ?? ''
         if ((opts.enableThinking || opts.keepThought) && reasoning && !/<think\b[^>]*>/i.test(content)) {
-          return `<think>${reasoning}</think>\n${content}`
+          return { text: `<think>${reasoning}</think>\n${content}`, finishReason }
         }
-        return content
+        return { text: content, finishReason }
       } catch (e: unknown) {
         console.error('[LLMService] Chat error:', e instanceof Error ? e.message : e)
         throw e

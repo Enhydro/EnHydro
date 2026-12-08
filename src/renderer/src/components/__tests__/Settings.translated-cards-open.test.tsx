@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { setCatalog, type Strings } from '@offgrid/i18n'
 import nl from '../../../../../node_modules/@offgrid/i18n/catalogs/nl/desktop.json'
+import '../../__tests__/harness/preload-icons'
 
 function stubApi(platform = 'darwin'): void {
   const api = new Proxy(

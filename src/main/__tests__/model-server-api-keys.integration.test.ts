@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { removeProfile } from './harness/remove-profile'
 
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-keys-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
@@ -26,7 +27,10 @@ vi.mock('electron', () => ({
     isEncryptionAvailable: () => true,
     encryptString: (value: string) => Buffer.from(value),
     decryptString: (value: Buffer) => {
-      if (keychain.locked) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.')
+      if (keychain.locked)
+        throw new Error(
+          'Error while decrypting the ciphertext provided to safeStorage.decryptString.'
+        )
       return value.toString()
     }
   }
@@ -77,9 +81,9 @@ beforeAll(async () => {
   server.startModelServer(gatewayPort)
 })
 
-afterAll(() => {
+afterAll(async () => {
   server.stopModelServer()
-  fs.rmSync(PROFILE_DIR, { recursive: true, force: true })
+  await removeProfile(PROFILE_DIR)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
 })
@@ -97,7 +101,9 @@ describe('gateway API key enforcement', () => {
     const response = await whileLocked(() => poll())
 
     expect(response.status).toBe(503)
-    expect(await response.json()).toMatchObject({ error: { message: 'API key storage is locked.' } })
+    expect(await response.json()).toMatchObject({
+      error: { message: 'API key storage is locked.' }
+    })
     await whileLocked(async () =>
       expect(() => server.gatewayApiKeySettings()).toThrow('API key storage is locked')
     )

@@ -17,7 +17,6 @@ export interface GodSettings {
   personality: GodPersonalityId
   personalityNotes: Partial<Record<GodPersonalityId, string>>
   useMemory: boolean
-  wakeWord: string
   rules: string[]
   proactiveEnabled: boolean
   morningBriefTime: string
@@ -29,7 +28,6 @@ export const DEFAULT_GOD_SETTINGS: GodSettings = {
   personality: 'general',
   personalityNotes: {},
   useMemory: true,
-  wakeWord: 'Ares',
   rules: [],
   proactiveEnabled: true,
   morningBriefTime: '08:30',

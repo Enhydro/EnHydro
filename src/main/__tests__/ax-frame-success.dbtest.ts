@@ -48,6 +48,8 @@ vi.mock('electron', () => ({
 }))
 
 import { captureAxObservationFrame } from '../accessibility/ax-frame'
+import { writeBareNameExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
 
 // The capture helper: copies the display image to the output path it is given; when
 // `fail-once` exists it fails that one capture, as a busy WindowServer does.
@@ -71,20 +73,20 @@ beforeAll(() => {
   // A Mac: Computer Use captures through the helper.
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   fs.mkdirSync(path.join(root, 'bin'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'bin', 'computer-use-capture'), HELPER, { mode: 0o755 })
+  writeBareNameExecutableFixture(path.join(root, 'bin', 'computer-use-capture'), HELPER)
 })
 
 beforeEach(() => {
   ui.sent.length = 0
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(root, path.join(root, 'profile'))
   Object.defineProperty(process, 'platform', previous.platform)
   if (previous.data === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previous.data
   if (previous.bin === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previous.bin
-  fs.rmSync(root, { recursive: true, force: true })
 })
 
 describe('AX frame capture success', () => {

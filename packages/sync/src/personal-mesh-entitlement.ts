@@ -879,7 +879,7 @@ export class PersonalMeshRegistrationCoordinator<TToken> {
       (installation) => installation.syncDeviceId === input.syncDeviceId,
     );
     if (existing) {
-      let ensured = existing;
+      let ensured: PersonalMeshInstallation;
       try {
         ensured =
           (await this.options.registry.ensureInstallation?.(existing, input)) ??

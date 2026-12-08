@@ -12,7 +12,7 @@ import { GATEWAY_HOST } from '../shared/ports'
 
 export function docsText(port: number): string {
   const b = `http://${GATEWAY_HOST}:${port}`
-  return `Off Grid AI — Local Model Gateway
+  return `EnHydro — Local Model Gateway
 OpenAI-compatible. Base URL: ${b}/v1  (API keys: Gateway > API keys)
 
 TEXT -> TEXT          POST ${b}/v1/chat/completions   {model, messages, stream?}
@@ -21,7 +21,7 @@ EMBEDDINGS            POST ${b}/v1/embeddings          {input}  (local all-MiniL
 SPEECH -> TEXT (STT)  POST ${b}/v1/audio/transcriptions  multipart: file
 TEXT -> SPEECH (TTS)  POST ${b}/v1/audio/speech        {input, voice?}  -> audio/wav
   voices              GET  ${b}/v1/audio/voices
-TEXT -> VIDEO (Pro)   POST ${b}/v1/videos             OpenAI video API: {model?, prompt, seconds?, size?, input_reference?} (+ Off Grid: negative_prompt, steps, guidance, seed, fps, frames, consent, client_job_id) -> Video object
+TEXT -> VIDEO (Pro)   POST ${b}/v1/videos             OpenAI video API: {model?, prompt, seconds?, size?, input_reference?} (+ EnHydro: negative_prompt, steps, guidance, seed, fps, frames, consent, client_job_id) -> Video object
   models + limits     GET ${b}/v1/videos/models
   status              GET ${b}/v1/videos/:id
   download            GET ${b}/v1/videos/:id/content -> video/mp4 (?variant=thumbnail -> image/png)
@@ -36,6 +36,9 @@ TEXT -> IMAGE         POST ${b}/v1/images              {prompt, aspect_ratio?, r
 IMAGE -> IMAGE        POST ${b}/v1/images              {prompt, input_references:[{image_url:{url}}]}
   (OpenAI aliases)    POST ${b}/v1/images/generations  |  POST ${b}/v1/images/edits (multipart)
 GATEWAY STATUS        GET  ${b}/v1/gateway/status       mode, slots; per runtime running, waiting, refused
+TEXT LORAS (GGUF)     GET  ${b}/v1/loras                list installed + active text LoRA adapters
+                      POST ${b}/v1/loras/active         {loras: [{path, scale?}]} — apply over active model
+                      POST ${b}/v1/loras/download       {urlOrRepo, filename?} — download GGUF LoRA from HF
 
 Open ${b}/docs in a browser for the interactive playground. Repo: docs/API.md.
 `
@@ -48,9 +51,18 @@ export function docsHtml(port: number): string {
 <html lang="en"><head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Off Grid AI — Local API</title>
+  <title>EnHydro — Interactive API Playground</title>
   <style>
-    body{ margin:0; background:#0A0A0A; }
+    body{ margin:0; background:#0A0A0A; color:#e8e8e8; font-family:'Menlo','SF Mono',monospace; }
+    .enhydro-bar{
+      display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;
+      padding:10px 20px; border-bottom:1px solid #222; background:#0d0d0d; font-size:12px;
+    }
+    .enhydro-brand{ display:flex; align-items:center; gap:8px; font-weight:600; color:#34D399; }
+    .enhydro-links{ display:flex; align-items:center; gap:14px; color:#aaa; }
+    .enhydro-links a{ color:#34D399; text-decoration:none; }
+    .enhydro-links a:hover{ text-decoration:underline; }
+    .enhydro-links code{ color:#e8e8e8; background:#161616; padding:2px 6px; border-radius:4px; }
     /* Brand the Scalar theme: Menlo mono + emerald accent + near-black base. */
     :root{
       --scalar-font:'Menlo','SF Mono',monospace;
@@ -64,6 +76,14 @@ export function docsHtml(port: number): string {
     }
   </style>
 </head><body>
+  <header class="enhydro-bar">
+    <div class="enhydro-brand">EnHydro — Interactive API Playground</div>
+    <div class="enhydro-links">
+      <span>Base URL: <code>${b}/v1</code></span>
+      <a href="${b}/openapi.json" target="_blank" rel="noreferrer">openapi.json</a>
+      <a href="${b}/v1/gateway/status" target="_blank" rel="noreferrer">gateway status</a>
+    </div>
+  </header>
   <script id="api-reference" data-url="${b}/openapi.json"
           data-configuration='{"theme":"none","darkMode":true,"hideDownloadButton":false,"defaultHttpClient":{"targetKey":"shell","clientKey":"curl"},"hiddenClients":["c","clojure","csharp","go","http","java","kotlin","objc","ocaml","php","powershell","r","ruby","swift","httpie","wget","undici","axios","ofetch","unirest","nsurlsession","asynchttp","nethttp","okhttp","restsharp","native","cohttp","webrequest","jquery","xhr"]}'></script>
   <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
@@ -110,7 +130,7 @@ export function openApiSpec(
       fps: { type: 'integer', minimum: 4, maximum: 24 },
       frames: { type: 'integer', minimum: 9, maximum: 121, description: '4n + 1 for Wan and Hunyuan; 8n + 1 for LTX.' },
       enhance_prompt: { type: 'boolean' },
-      init_image_source: { type: 'string', enum: ['photo', 'generated'], description: 'generated: a frame of a clip Off Grid made, which needs no consent.' },
+      init_image_source: { type: 'string', enum: ['photo', 'generated'], description: 'generated: a frame of a clip EnHydro made, which needs no consent.' },
       ref_images: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Photos of a person to keep, as data URLs. Send consent: true.' },
       consent: { type: 'boolean', description: 'The photos show the sender or people who agreed.' },
       client_job_id: { type: 'string', minLength: 16, maxLength: 100 },
@@ -181,7 +201,7 @@ export function openApiSpec(
   return {
     openapi: '3.1.0',
     info: {
-      title: 'Off Grid AI — Local Model Gateway',
+      title: 'EnHydro — Local Model Gateway',
       version: '1.0.0',
       description: `One **OpenAI-compatible** API for every on-device modality. API keys can be required in Gateway > API keys.
 
@@ -193,7 +213,7 @@ Create named keys in **Gateway > API keys**. Each key can expire or be revoked i
 
 ## SDKs
 
-The gateway speaks the OpenAI wire format, so the **universal SDK is the OpenAI SDK** — just point \`base_url\` here and leave the key blank. No Off Grid AI–specific SDK is required.
+The gateway speaks the OpenAI wire format, so the **universal SDK is the OpenAI SDK** — just point \`base_url\` here and leave the key blank. No EnHydro-specific SDK is required.
 
 \`\`\`python
 from openai import OpenAI
@@ -210,11 +230,11 @@ const client = new OpenAI({ baseURL: "${b(port)}/v1", apiKey: "YOUR_API_KEY" });
 |---|---|---|
 | REST — chat, embeddings, audio, images | OpenAI SDK (Python / JS / Go / Rust / …) | ✅ works today |
 | MCP tools | any MCP client · \`@modelcontextprotocol/sdk\` | ✅ works today |
-| Off Grid AI native SDK (thin convenience wrapper) | \`@offgrid/sdk\` | 🚧 coming soon |
+| EnHydro native SDK (thin convenience wrapper) | \`@enhydro/sdk\` | 🚧 coming soon |
 
 ## MCP server
 
-Off Grid AI is **also an MCP server** (Streamable HTTP, stateless) at \`POST ${b(port)}/mcp\`. Any MCP client can run the on-device models as tools — the inference layer for the whole device.
+EnHydro is **also an MCP server** (Streamable HTTP, stateless) at \`POST ${b(port)}/mcp\`. Any MCP client can run the on-device models as tools — the inference layer for the whole device.
 
 **Tools:** \`generate_text\`, \`describe_image\`, \`generate_image\`, \`edit_image\`, \`transcribe_audio\`, \`text_to_speech\`, \`embed\`.
 With Pro and a video model, MCP also lists \`generate_video\` and \`video_generation_status\`. In the app's chat, Pro adds \`generate_video\` (\`prompt\`, optional \`start_image: "last_image"\` to animate the chat's last image) and \`make_film\` (\`sentence\`: starts a draft film in Video Studio).
@@ -238,7 +258,7 @@ curl ${b(port)}/mcp -H 'Content-Type: application/json' -H 'Accept: application/
 Register it with an MCP client (HTTP transport):
 
 \`\`\`json
-{ "mcpServers": { "off-grid": { "url": "${b(port)}/mcp" } } }
+{ "mcpServers": { "enhydro": { "url": "${b(port)}/mcp" } } }
 \`\`\`
 
 ## Models
@@ -450,7 +470,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
                     }
                   }
                 },
-                example: { input: 'Hello from Off Grid AI.', voice: 'af_heart' }
+                example: { input: 'Hello from EnHydro.', voice: 'af_heart' }
               }
             }
           },
@@ -571,7 +591,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           tags: ['Videos'],
           summary: 'Generate a silent video (OpenAI video API)',
           description:
-            "OpenAI's POST /v1/videos: answers with a Video object at once; poll GET /v1/videos/{id}. Off Grid fields are optional extras. seconds becomes the nearest valid frame count at the model's own frame rate, up to its longest clip; frames wins over seconds. Reuse client_job_id with the same body to recover a lost response without generating another clip.",
+            "OpenAI's POST /v1/videos: answers with a Video object at once; poll GET /v1/videos/{id}. EnHydro fields are optional extras. seconds becomes the nearest valid frame count at the model's own frame rate, up to its longest clip; frames wins over seconds. Reuse client_job_id with the same body to recover a lost response without generating another clip.",
           requestBody: {
             required: true,
             content: {
@@ -589,7 +609,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           },
           responses: {
             '200': { description: 'The Video object', content: { 'application/json': { schema: videoObjectSchema } } },
-            '402': { description: 'Video needs Off Grid AI Pro (error type pro_required)' },
+            '402': { description: 'Video needs EnHydro Pro (error type pro_required)' },
             '422': { description: 'The request was refused by the safety check (safety_refused)' },
             default: errorResponse
           }
@@ -628,7 +648,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           },
           responses: {
             '200': { description: 'Ranked results: id, title, snippet, kind, source, timestamp, deepLinkId' },
-            '402': { description: 'Search needs Off Grid AI Pro (pro_required)' },
+            '402': { description: 'Search needs EnHydro Pro (pro_required)' },
             default: errorResponse
           }
         }
@@ -660,7 +680,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           },
           responses: {
             '202': { description: 'Accepted: request_id, poll_url, estimate_seconds, ready_at' },
-            '402': { description: 'Video needs Off Grid AI Pro (pro_required)' },
+            '402': { description: 'Video needs EnHydro Pro (pro_required)' },
             '422': { description: 'Refused by the safety check (safety_refused)' },
             default: errorResponse
           }
@@ -701,7 +721,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           responses: {
             '200': {
               description:
-                'status is queued, in_progress, completed or failed; progress is 0-100. A stopped job fails with error.code cancelled; a job a restart interrupted fails with error.code interrupted. Off Grid extras while running: stage, step_progress and preview (a decoded frame at content?variant=thumbnail). A completed job carries result: the clip metadata and its sync id.',
+                'status is queued, in_progress, completed or failed; progress is 0-100. A stopped job fails with error.code cancelled; a job a restart interrupted fails with error.code interrupted. EnHydro extras while running: stage, step_progress and preview (a decoded frame at content?variant=thumbnail). A completed job carries result: the clip metadata and its sync id.',
               content: { 'application/json': { schema: videoObjectSchema } }
             },
             default: errorResponse
@@ -886,6 +906,66 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
             }
           },
           responses: { '200': { description: 'JSON-RPC result' }, default: errorResponse }
+        }
+      },
+      '/v1/loras': {
+        get: {
+          tags: ['LoRAs'],
+          summary: 'List installed and active GGUF text LoRA adapters',
+          responses: { '200': { description: 'List of installed text LoRAs and active adapters' }, default: errorResponse }
+        }
+      },
+      '/v1/loras/active': {
+        post: {
+          tags: ['LoRAs'],
+          summary: 'Apply or clear GGUF text LoRA adapters over the active local model',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['loras'],
+                  properties: {
+                    loras: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['path'],
+                        properties: {
+                          path: { type: 'string', example: 'Ternary-Bonsai-2.5-27B-Uncensored-LoRA.gguf' },
+                          scale: { type: 'number', default: 1.0, minimum: 0.1, maximum: 2.0 }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: { '200': { description: 'Active text LoRAs updated' }, default: errorResponse }
+        }
+      },
+      '/v1/loras/download': {
+        post: {
+          tags: ['LoRAs'],
+          summary: 'Download a GGUF text LoRA from Hugging Face (e.g. AtomicChat/Ternary-Bonsai-2.5-27B-Uncensored-LoRA-GGUF)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['urlOrRepo'],
+                  properties: {
+                    urlOrRepo: { type: 'string', example: 'AtomicChat/Ternary-Bonsai-2.5-27B-Uncensored-LoRA-GGUF' },
+                    filename: { type: 'string' }
+                  }
+                }
+              }
+            }
+          },
+          responses: { '200': { description: 'Downloaded LoRA info' }, default: errorResponse }
         }
       },
       '/health': {

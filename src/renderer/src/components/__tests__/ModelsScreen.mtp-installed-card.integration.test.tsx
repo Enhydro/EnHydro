@@ -8,6 +8,7 @@
 // "+MTP" entry as coming soon).
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
+import '../../__tests__/harness/preload-icons'
 
 const UI_MATE = {
   id: 'bartowski/tencent_UI-Mate-9B-GGUF',

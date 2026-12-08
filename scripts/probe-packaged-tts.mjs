@@ -12,9 +12,12 @@ if (!app || !fs.statSync(app, { throwIfNoEntry: false })?.isDirectory()) {
 
 const executable = path.join(app, 'Contents', 'Resources', 'bin', 'executorch-speech')
 const probe = spawnSync(executable, ['--probe'], { encoding: 'utf8', timeout: 30_000 })
+// A helper that cannot be launched produces no output at all, only `error`.
+const stdout = probe.stdout?.trim() ?? ''
+const stderr = probe.error?.message ?? probe.stderr?.trim() ?? ''
 let payload
 try {
-  payload = JSON.parse(probe.stdout.trim())
+  payload = JSON.parse(stdout)
 } catch {
   payload = null
 }
@@ -23,8 +26,8 @@ if (probe.status !== 0 || payload?.runtime !== 'executorch' || payload?.kokoro !
     [
       '[tts-probe] packaged ExecuTorch runtime failed',
       `status=${String(probe.status)} signal=${String(probe.signal)}`,
-      `stdout=${probe.stdout.trim()}`,
-      `stderr=${probe.stderr.trim()}`
+      `stdout=${stdout}`,
+      `stderr=${stderr}`
     ].join('\n') + '\n'
   )
   process.exit(1)

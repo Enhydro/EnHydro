@@ -34,7 +34,7 @@ if [ "${OFFGRID_BUILD_VOICE_FROM_SOURCE:-0}" != 1 ] &&
     cp "$OFFGRID_VOICE_ARCHIVE_CACHE_DIR/$VOICE_ARCHIVE" "$VOICE_WORK/$VOICE_ARCHIVE"
   else
     curl --fail --location --retry 3 --silent --show-error \
-      "https://github.com/off-grid-ai/OGAD/releases/download/$VOICE_RELEASE/$VOICE_ARCHIVE" \
+      "https://github.com/${GITHUB_REPOSITORY:-Enhydro/Enhydro}/releases/download/$VOICE_RELEASE/$VOICE_ARCHIVE" \
       --output "$VOICE_WORK/$VOICE_ARCHIVE"
   fi
   printf '%s  %s\n' "$VOICE_SHA256" "$VOICE_WORK/$VOICE_ARCHIVE" | sha256sum --check --status

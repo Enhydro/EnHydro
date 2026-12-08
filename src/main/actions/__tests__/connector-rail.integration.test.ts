@@ -24,12 +24,11 @@ vi.mock('electron', () => ({
 
 import { makeConnectorRailExecutor } from '../connector-rail'
 import { addConnector, callConnectorTool } from '../../mcp'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 const resolved = require.resolve('@modelcontextprotocol/sdk/package.json')
-const sdk = resolved.slice(
-  0,
-  resolved.indexOf('@modelcontextprotocol/sdk') + '@modelcontextprotocol/sdk'.length
-)
+const sdkFolder = path.join('@modelcontextprotocol', 'sdk')
+const sdk = resolved.slice(0, resolved.indexOf(sdkFolder) + sdkFolder.length)
 const SERVER = `
 const { McpServer } = require(${JSON.stringify(path.join(sdk, 'dist/cjs/server/mcp.js'))})
 const { StdioServerTransport } = require(${JSON.stringify(path.join(sdk, 'dist/cjs/server/stdio.js'))})
@@ -44,10 +43,10 @@ server.connect(new StdioServerTransport())
 const script = path.join(profile, 'server.cjs')
 fs.writeFileSync(script, SERVER)
 
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(profile)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(profile, { recursive: true, force: true })
 })
 
 const action = (connectorId: number, tool: string): ActionRecord =>

@@ -7,6 +7,8 @@ import { transcriptionService } from '../transcription/whisper-cli'
 import { WhisperServerTranscription } from '../transcription/whisper-server-transcription'
 import { WhisperServerService } from '../transcription/whisper-server'
 import { encodeWav } from '../transcription/wav'
+import { writeExecutableFixture } from './harness/executable-fixture'
+import { removeProfile } from './harness/remove-profile'
 
 // A meeting with no microphone used to read "You: You" — Whisper writes a word for silence.
 // These drive the real services against a stand-in whisper binary that logs each call and
@@ -36,26 +38,22 @@ describe('Whisper never transcribes silence', () => {
     const binDir = path.join(root, 'bin')
     modelsDir = path.join(root, 'data', 'models')
     logPath = path.join(root, 'whisper-calls.log')
-    fs.mkdirSync(path.join(binDir, 'whisper'), { recursive: true })
     fs.mkdirSync(modelsDir, { recursive: true })
     fs.writeFileSync(path.join(modelsDir, 'ggml-base.bin'), 'model')
-    const whisper = path.join(binDir, 'whisper', 'whisper-cli')
-    fs.writeFileSync(
-      whisper,
-      `#!/usr/bin/env node
-require('fs').appendFileSync(process.env.OFFGRID_TEST_WHISPER_LOG, 'call\\n')
+    writeExecutableFixture(
+      path.join(binDir, 'whisper', 'whisper-cli'),
+      `require('fs').appendFileSync(process.env.OFFGRID_TEST_WHISPER_LOG, 'call\\n')
 process.stdout.write('[00:00:00.000 --> 00:00:01.000]  You\\n')
 `
     )
-    fs.chmodSync(whisper, 0o755)
     process.env.OFFGRID_TEST_WHISPER_LOG = logPath
     configureRuntime({ dataDir: path.join(root, 'data'), binRoots: [binDir] })
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     configureRuntime({ dataDir: undefined, binRoots: undefined })
     delete process.env.OFFGRID_TEST_WHISPER_LOG
-    fs.rmSync(root, { recursive: true, force: true })
+    await removeProfile(root, path.join(root, 'data'))
   })
 
   it('returns no words and no segments for a silent track, without running Whisper', async () => {

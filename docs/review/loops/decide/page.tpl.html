@@ -104,7 +104,7 @@ details.all li span { color: var(--muted); font-size: 12px; display: block; }
 
 <script>
 (() => {
-  const DATA = /*DATA*/null;
+  const DATA = /*DATA*/{total: 0, decisions: []};
   const OPTIONS = [['shared', 'Build it', true], ['worst', 'Only the worst few', false], ['later', 'Not now', false]];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const picks = {};

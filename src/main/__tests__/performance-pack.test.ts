@@ -35,6 +35,12 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...fs, default: fs }
 })
 
+// Windows' own bsdtar. A GNU tar earlier on PATH reads "C:\\…" as a remote host, and the journeys
+// that act as Linux make the product ask for plain `tar`.
+const HOST_TAR = vi.hoisted(() =>
+  process.platform === 'win32' ? `${process.env.SystemRoot}\\System32\\tar.exe` : 'tar'
+)
+
 // The Linux fixture uses an executable shell script. On Windows, keep running the real
 // archiver and supply only the GPU probe's result from the extracted fixture.
 vi.mock('node:child_process', async (importOriginal) => {
@@ -50,7 +56,7 @@ vi.mock('node:child_process', async (importOriginal) => {
         const device = script.match(/CUDA0: [^\\]+/)?.[0] ?? ''
         return { stdout: `Available devices:\n${device}\n`, stderr: '' }
       }
-      return execute(file, args, options)
+      return execute(file === 'tar' ? HOST_TAR : file, args, options)
     }
   })
   return { ...actual, execFile }
@@ -93,7 +99,13 @@ function archive(withSpeechLibraries = true, withGpu = true): Buffer {
     fs.writeFileSync(path.join(onnx, 'libcudnn.so.9'), 'test')
   }
   const output = path.join(fixture.root, 'source.tar.gz')
-  const result = spawnSync('tar', ['-czf', output, '-C', path.join(fixture.root, 'source'), 'bin'])
+  const result = spawnSync(HOST_TAR, [
+    '-czf',
+    output,
+    '-C',
+    path.join(fixture.root, 'source'),
+    'bin'
+  ])
   expect(result.status).toBe(0)
   return fs.readFileSync(output)
 }

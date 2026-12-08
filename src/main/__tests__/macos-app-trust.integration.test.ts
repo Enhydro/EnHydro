@@ -260,7 +260,10 @@ describe('macOS application trust', () => {
   it('reports what a failing check printed, not only that it failed', async () => {
     // stapler validate explains a missing ticket on stdout and exits non-zero.
     await expect(
-      runTrustCommand('/bin/sh', ['-c', 'echo "does not have a ticket stapled to it"; exit 65'])
+      runTrustCommand(process.execPath, [
+        '-e',
+        'console.log("does not have a ticket stapled to it"); process.exit(65)'
+      ])
     ).rejects.toThrow(/Command failed[\s\S]*does not have a ticket stapled to it/)
   })
 

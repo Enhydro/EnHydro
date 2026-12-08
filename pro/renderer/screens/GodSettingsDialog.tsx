@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Clock, Play, Plus, Trash, X } from '@phosphor-icons/react'
 import { Segmented } from '@offgrid/operator-ui/operator/segmented'
+import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
 import { Button } from '@renderer/components/ui/button'
 import {
   Dialog,
@@ -10,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@renderer/components/ui/dialog'
+import { FIELD_CLASS, PANEL_CLASS } from '../board/styles'
 import type { GodRoutine, GodSettings } from '../../shared/god-settings'
 import { GOD_PERSONALITIES } from '../../shared/god-personalities'
 import { invokeGod } from './god-api'
@@ -21,6 +23,7 @@ export function GodSettingsDialog({
   saving,
   saveError,
   onSave,
+  onSaveSettings,
   onRun
 }: {
   open: boolean
@@ -29,13 +32,30 @@ export function GodSettingsDialog({
   saving: boolean
   saveError: string
   onSave: (name: string, notes: string) => Promise<boolean>
+  onSaveSettings: (patch: Partial<GodSettings>) => Promise<boolean>
   onRun: (prompt: string) => void
 }): React.JSX.Element {
   const [tab, setTab] = useState('personality')
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="god-dialog" aria-label="God Mode settings">
-        <DialogHeader>
+      <DialogContent
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1.25rem',
+          left: 'auto',
+          right: 0,
+          top: 0,
+          bottom: 0,
+          translate: 'none',
+          height: '100dvh',
+          maxHeight: '100dvh',
+          width: 'min(92vw, 30rem)'
+        }}
+        className="god-dialog overflow-y-auto rounded-none border-y-0 border-r-0 border-l border-neutral-800 bg-neutral-950 p-6 shadow-2xl data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right"
+        aria-label="God Mode settings"
+      >
+        <DialogHeader className="shrink-0 space-y-1 pr-8 text-left">
           <DialogTitle>God Mode settings</DialogTitle>
           <DialogDescription>
             Customize your companion and manage reusable routines.
@@ -51,16 +71,19 @@ export function GodSettingsDialog({
             </Button>
           </DialogClose>
         </DialogHeader>
-        <Segmented
-          label="God Mode settings section"
-          size="sm"
-          value={tab}
-          onValueChange={setTab}
-          options={[
-            { id: 'personality', label: 'Personality' },
-            { id: 'routines', label: 'Routines' }
-          ]}
-        />
+        <div className="shrink-0">
+          <Segmented
+            label="God Mode settings section"
+            size="sm"
+            value={tab}
+            onValueChange={setTab}
+            options={[
+              { id: 'personality', label: 'Personality' },
+              { id: 'clock', label: 'Clock & Rules' },
+              { id: 'routines', label: 'Routines' }
+            ]}
+          />
+        </div>
         {tab === 'personality' ? (
           <GodPersonalityForm
             settings={settings}
@@ -68,6 +91,15 @@ export function GodSettingsDialog({
             error={saveError}
             onSave={async (name, notes) => {
               if (await onSave(name, notes)) onOpenChange(false)
+            }}
+          />
+        ) : tab === 'clock' ? (
+          <GodClockAndRulesForm
+            settings={settings}
+            saving={saving}
+            error={saveError}
+            onSaveSettings={async (patch) => {
+              if (await onSaveSettings(patch)) onOpenChange(false)
             }}
           />
         ) : (
@@ -94,34 +126,211 @@ function GodPersonalityForm({
   const personality = GOD_PERSONALITIES[settings.personality]
   return (
     <form
-      className="god-settings-form"
+      className="flex flex-col gap-4 pt-1"
       onSubmit={(event) => {
         event.preventDefault()
         void onSave(name, notes)
       }}
     >
-      <label className="god-field">
-        Companion name
-        <input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label className="god-field">
-        {personality.label} guidance
-        <textarea
-          value={notes}
-          rows={4}
-          maxLength={1600}
-          placeholder="What should this personality keep in mind?"
-          onChange={(event) => setNotes(event.target.value)}
-        />
-      </label>
+      <div className={`grid gap-3 p-4 ${PANEL_CLASS}`}>
+        <label className="grid gap-1.5 text-xs font-medium text-neutral-300">
+          Companion name
+          <input
+            value={name}
+            maxLength={60}
+            className={FIELD_CLASS}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label className="grid gap-1.5 text-xs font-medium text-neutral-300">
+          {personality.label} guidance
+          <textarea
+            value={notes}
+            rows={4}
+            maxLength={1600}
+            className={`resize-y ${FIELD_CLASS}`}
+            placeholder="What should this personality keep in mind?"
+            onChange={(event) => setNotes(event.target.value)}
+          />
+        </label>
+      </div>
       {error && (
-        <p role="alert" className="text-sm text-foreground">
+        <p role="alert" className="text-sm text-red-400">
           {error}
         </p>
       )}
-      <Button type="submit" size="sm" disabled={saving} className="justify-self-end">
-        {saving ? 'Saving…' : 'Save changes'}
-      </Button>
+      <div className="flex justify-end">
+        <Button type="submit" size="sm" disabled={saving}>
+          {saving ? 'Saving…' : 'Save changes'}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function GodClockAndRulesForm({
+  settings,
+  saving,
+  error,
+  onSaveSettings
+}: {
+  settings: GodSettings
+  saving: boolean
+  error: string
+  onSaveSettings: (patch: Partial<GodSettings>) => Promise<void>
+}): React.JSX.Element {
+  const [proactiveEnabled, setProactiveEnabled] = useState(settings.proactiveEnabled)
+  const [morningBriefTime, setMorningBriefTime] = useState(settings.morningBriefTime)
+  const [meetingPrepMinutes, setMeetingPrepMinutes] = useState(settings.meetingPrepMinutes)
+  const [rules, setRules] = useState<string[]>(settings.rules)
+  const [newRule, setNewRule] = useState('')
+
+  useEffect(() => {
+    setProactiveEnabled(settings.proactiveEnabled)
+    setMorningBriefTime(settings.morningBriefTime)
+    setMeetingPrepMinutes(settings.meetingPrepMinutes)
+    setRules(settings.rules)
+  }, [settings])
+
+  const addRule = (): void => {
+    const trimmed = newRule.trim()
+    if (!trimmed) return
+    setRules((prev) => [...prev, trimmed].slice(0, 30))
+    setNewRule('')
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-4 pt-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void onSaveSettings({
+          proactiveEnabled,
+          morningBriefTime,
+          meetingPrepMinutes,
+          rules
+        })
+      }}
+    >
+      <section className={`grid gap-3 p-4 ${PANEL_CLASS}`}>
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-neutral-800/80 bg-neutral-950/60 px-3 py-2.5">
+          <div className="grid gap-0.5">
+            <span className="text-sm font-medium text-neutral-100">Proactive briefs & prep</span>
+            <span className="text-xs text-neutral-400">
+              Send morning briefs and pre-meeting reminders automatically
+            </span>
+          </div>
+          <Switch
+            aria-label="Proactive morning brief and meeting prep"
+            checked={proactiveEnabled}
+            onCheckedChange={setProactiveEnabled}
+          />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1.5 rounded-lg border border-neutral-800/80 bg-neutral-950/50 p-3 text-xs font-medium text-neutral-300">
+            Morning brief time
+            <input
+              type="time"
+              required
+              disabled={!proactiveEnabled}
+              value={morningBriefTime}
+              className={FIELD_CLASS}
+              onChange={(event) => setMorningBriefTime(event.target.value)}
+            />
+          </label>
+          <div className="grid gap-2 rounded-lg border border-neutral-800/80 bg-neutral-950/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-neutral-300">
+                Meeting prep (min)
+              </span>
+              <div className="flex items-center rounded-md border border-transparent bg-transparent px-1.5 py-0.5 transition-colors hover:border-neutral-700/90 hover:bg-neutral-950/80 focus-within:border-emerald-500/50 focus-within:bg-neutral-950">
+                <input
+                  type="number"
+                  aria-label="Meeting prep (minutes before)"
+                  min={0}
+                  max={120}
+                  step={5}
+                  disabled={!proactiveEnabled}
+                  value={meetingPrepMinutes}
+                  className="w-12 cursor-text bg-transparent text-right text-xs font-medium tabular-nums text-neutral-100 [appearance:textfield] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  onChange={(event) =>
+                    setMeetingPrepMinutes(
+                      Math.max(0, Math.min(120, Number(event.target.value) || 0))
+                    )
+                  }
+                />
+              </div>
+            </div>
+            <input
+              type="range"
+              aria-label="Meeting prep minutes slider"
+              min={0}
+              max={120}
+              step={5}
+              disabled={!proactiveEnabled}
+              value={meetingPrepMinutes}
+              className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-neutral-800 accent-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+              onChange={(event) =>
+                setMeetingPrepMinutes(Math.max(0, Math.min(120, Number(event.target.value) || 0)))
+              }
+            />
+          </div>
+        </div>
+      </section>
+      <section className={`grid gap-2.5 p-4 ${PANEL_CLASS}`}>
+        <span className="text-xs font-medium text-neutral-300">Standing rules</span>
+        <div className="flex gap-2">
+          <input
+            className={FIELD_CLASS}
+            value={newRule}
+            maxLength={300}
+            placeholder="e.g., Keep morning briefs under 5 bullets"
+            onChange={(event) => setNewRule(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                addRule()
+              }
+            }}
+          />
+          <Button type="button" variant="outline" size="sm" onClick={addRule}>
+            <Plus size={14} /> Add
+          </Button>
+        </div>
+        {rules.length > 0 && (
+          <ul className="m-0 grid list-none gap-1.5 p-0">
+            {rules.map((rule, index) => (
+              <li
+                key={`${index}-${rule}`}
+                className="flex items-center justify-between gap-2 rounded-lg border border-neutral-800/80 bg-neutral-950/50 px-3 py-1.5 text-xs"
+              >
+                <span className="min-w-0 truncate text-neutral-200" title={rule}>
+                  {rule}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove rule ${index + 1}`}
+                  onClick={() => setRules((prev) => prev.filter((_, i) => i !== index))}
+                >
+                  <Trash size={14} />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {error && (
+        <p role="alert" className="text-sm text-red-400">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <Button type="submit" size="sm" disabled={saving}>
+          {saving ? 'Saving…' : 'Save clock & rules'}
+        </Button>
+      </div>
     </form>
   )
 }
@@ -271,8 +480,11 @@ function GodRoutines({ onRun }: { onRun: (prompt: string) => void }): React.JSX.
           onSubmit={(event) => {
             event.preventDefault()
             void change(async () => {
-              const next = await invokeGod<GodRoutine | null>('god:routines:set-schedule', {
+              const next = await invokeGod<GodRoutine | null>('god:routines:update', {
                 id: scheduleEditor.id,
+                name: scheduleEditor.name,
+                prompt: scheduleEditor.prompt,
+                enabled: scheduleEditor.enabled,
                 daily: !!scheduleEditor.daily,
                 schedule: scheduleEditor.schedule
               })
@@ -284,17 +496,51 @@ function GodRoutines({ onRun }: { onRun: (prompt: string) => void }): React.JSX.
             })
           }}
         >
-          <div className="text-sm font-semibold text-foreground">{scheduleEditor.name}</div>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="god-field">
+            Name
             <input
-              type="checkbox"
-              checked={!!scheduleEditor.daily}
+              required
+              maxLength={100}
+              value={scheduleEditor.name}
               onChange={(event) =>
-                setScheduleEditor({ ...scheduleEditor, daily: event.target.checked })
+                setScheduleEditor({ ...scheduleEditor, name: event.target.value })
               }
             />
-            Run daily
           </label>
+          <label className="god-field">
+            Prompt
+            <textarea
+              required
+              rows={3}
+              maxLength={8000}
+              value={scheduleEditor.prompt}
+              onChange={(event) =>
+                setScheduleEditor({ ...scheduleEditor, prompt: event.target.value })
+              }
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={scheduleEditor.enabled}
+                onChange={(event) =>
+                  setScheduleEditor({ ...scheduleEditor, enabled: event.target.checked })
+                }
+              />
+              Enabled
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={!!scheduleEditor.daily}
+                onChange={(event) =>
+                  setScheduleEditor({ ...scheduleEditor, daily: event.target.checked })
+                }
+              />
+              Run daily
+            </label>
+          </div>
           {scheduleEditor.daily && (
             <label className="god-field justify-self-start">
               Local time
@@ -319,7 +565,7 @@ function GodRoutines({ onRun }: { onRun: (prompt: string) => void }): React.JSX.
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={busy}>
-              Save schedule
+              Save routine
             </Button>
           </div>
         </form>

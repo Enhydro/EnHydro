@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { removeProfile } from './harness/remove-profile'
 
 const h = vi.hoisted(() => ({
   tmpDir: `/tmp/offgrid-rag-uuid-${process.pid}-${process.env.VITEST_POOL_ID ?? '0'}`
@@ -68,10 +69,10 @@ beforeAll(() => {
   seedLegacyProfile()
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await removeProfile(h.tmpDir)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
-  fs.rmSync(h.tmpDir, { recursive: true, force: true })
 })
 
 describe('rag_messages.uuid migration', () => {

@@ -15,6 +15,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import '../../__tests__/harness/preload-icons'
 
 function stubApi(platform = 'darwin'): void {
   const api = new Proxy(

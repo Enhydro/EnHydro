@@ -19,6 +19,7 @@ import { getWebUseSettings, setWebUseSettings } from '../web-use-settings'
 import { DECIDER_2B, desktopCatalog } from '../models-manager'
 import { configureRuntime } from '../runtime-env'
 import { llm } from '../llm'
+import { removeProfile } from './harness/remove-profile'
 
 profile.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-task-roles-'))
 configureRuntime({ dataDir: profile.dir })
@@ -45,9 +46,9 @@ beforeAll(async () => {
   }
 })
 
-afterAll(() => {
+afterAll(async () => {
   configureRuntime({ dataDir: undefined })
-  fs.rmSync(profile.dir, { recursive: true, force: true })
+  await removeProfile(profile.dir)
 })
 
 beforeEach(() => {

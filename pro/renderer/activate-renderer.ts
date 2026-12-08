@@ -3,8 +3,10 @@ import { Button } from '@renderer/components/ui/button'
 import {
   CalendarBlank,
   ChartLineUp,
+  ChatsCircle,
   CheckSquare,
   ClipboardText,
+  Code,
   Devices as DevicesIcon,
   FilmStrip,
   Graph,
@@ -41,8 +43,12 @@ import { DevicesScreen } from './screens/DevicesScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
 import { NotesScreen } from './screens/NotesScreen'
 import { ScribeScreen } from './screens/ScribeScreen'
+import { CodingScreen } from './screens/CodingScreen'
 import { VideoScreen } from './screens/VideoScreen'
-import { AppRootSlot, GodBadgeSlot, GodRootSlot, GodScreenSlot } from './screens/GodScreen'
+import { BoardScreen } from './screens/BoardScreen'
+import { BoardSettingsSection } from './board/BoardSettingsPanel'
+import { GodBadgeSlot, GodRootSlot, GodScreenSlot } from './screens/GodScreen'
+import { ApprovalPopup } from './approvals/ApprovalPopup'
 import { WatchedBrowserPane } from './components/browser/WatchedBrowserPane'
 import {
   CaptureSettingsSection,
@@ -116,8 +122,14 @@ export function renderProRouteView(viewMode: string, ctx: ProViewContext): React
       return createElement(VideoScreen)
     case 'scribe':
       return createElement(ScribeScreen)
+    case 'coding':
+      return createElement(CodingScreen)
     case 'notes':
       return createElement(NotesScreen, { ctx })
+    case 'board':
+      return createElement(BoardScreen, {
+        onOpenChat: (conversationId) => ctx.openChatOwner({ conversationId })
+      })
     default:
       return null
   }
@@ -133,11 +145,13 @@ export function activateRenderer(api: ProRendererApi): void {
     { route: 'replay', label: 'Replay', icon: Rewind, order: 110 },
     { route: 'meetings', label: 'Meetings', icon: Microphone, order: 115 },
     { route: 'actions', label: 'Actions', icon: CheckSquare, order: 120 },
+    { route: 'board', label: 'Board', icon: ChatsCircle, order: 122 },
     { route: 'entities', label: 'Entities', icon: Graph, order: 125 },
     { route: 'search', label: 'Search', icon: MagnifyingGlass, order: 130 },
     { route: 'notifications', label: 'Notifications', icon: Broadcast, order: 135 },
     { route: 'voice', label: 'Voice', icon: Waveform, order: 140 },
     { route: 'scribe', label: 'Scribe', icon: PenNib, order: 145 },
+    { route: 'coding', label: 'Coding Mode', icon: Code, order: 147 },
     { route: 'notes', label: 'Notes', icon: Notebook, order: 150 },
     { route: 'vault', label: 'Vault', icon: ShieldCheck, order: 155 },
     { route: 'clipboard', label: 'Clipboard', icon: ClipboardText, order: 160 },
@@ -155,11 +169,12 @@ export function activateRenderer(api: ProRendererApi): void {
   api.registerSlot(SLOTS.godRoot, GodRootSlot)
   api.registerSlot(SLOTS.godBadge, GodBadgeSlot)
   api.registerSlot(SLOTS.godSettings, GodSettingsSlot)
-  api.registerSlot(SLOTS.appRoot, AppRootSlot)
+  api.registerSlot(SLOTS.appRoot, ApprovalPopup)
   api.registerSlot(SLOTS.taskWorkspace, WatchedBrowserPane)
 
   // Register all Pro settings sections matching PRO_SETTINGS_SLOTS
   api.registerSettingsSection({ id: 'features', component: FeaturesSettingsSection, order: 100 })
+  api.registerSettingsSection({ id: 'board', component: BoardSettingsSection, order: 105 })
   api.registerSettingsSection({ id: 'capture', component: CaptureSettingsSection, order: 110 })
   api.registerSettingsSection({
     id: 'computer-use',

@@ -7,6 +7,22 @@ import {
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
 import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
+import {
+  analyzeHumanScore,
+  humanizeText,
+  rewriteStudioText,
+  type HumanizeStrength,
+  type HumanizeTone,
+  type StudioRewriteAction
+} from './humanizer'
+import {
+  cancelHumanizerDownload,
+  downloadHumanizerModel,
+  getHumanizerModelStatus,
+  setActiveHumanizerVariant,
+  stopHumanizerServer,
+  type HumanizerModelVariant
+} from './humanizer-model'
 
 const DICTIONARY_KEY = 'scribe:personal_dictionary'
 
@@ -53,6 +69,55 @@ export function registerScribeService(api: ProMainApi): void {
   }
 
   api.registerIpcHandler('scribe:check', (_e, text: unknown) => checkText(text))
+
+  api.registerShutdownOwner('humanizer-model', stopHumanizerServer)
+
+  api.registerIpcHandler('scribe:humanizer:status', () => getHumanizerModelStatus())
+
+  api.registerIpcHandler(
+    'scribe:humanizer:download',
+    (_e, variant?: HumanizerModelVariant) => downloadHumanizerModel(variant)
+  )
+
+  api.registerIpcHandler('scribe:humanizer:cancel', () => cancelHumanizerDownload())
+
+  api.registerIpcHandler(
+    'scribe:humanizer:set-variant',
+    (_e, variant?: HumanizerModelVariant) =>
+      setActiveHumanizerVariant(variant ?? 'Q4_K_M')
+  )
+
+  api.registerIpcHandler('scribe:humanize-score', (_e, text: unknown) =>
+    analyzeHumanScore(String(text ?? ''))
+  )
+
+  api.registerIpcHandler(
+    'scribe:humanize',
+    (_e, payload?: { text?: string; tone?: HumanizeTone; strength?: HumanizeStrength }) =>
+      humanizeText(api, String(payload?.text ?? ''), {
+        tone: payload?.tone,
+        strength: payload?.strength
+      })
+  )
+
+  api.registerIpcHandler(
+    'pro:studio:rewrite',
+    (
+      _e,
+      payload?: {
+        text?: string
+        action?: StudioRewriteAction
+        customPrompt?: string
+        tone?: HumanizeTone
+        strength?: HumanizeStrength
+      }
+    ) =>
+      rewriteStudioText(api, String(payload?.text ?? ''), payload?.action ?? 'polish', {
+        customPrompt: payload?.customPrompt,
+        tone: payload?.tone,
+        strength: payload?.strength
+      })
+  )
 
   api.registerIpcHandler('scribe:dictionary:list', () => getDictionary())
 

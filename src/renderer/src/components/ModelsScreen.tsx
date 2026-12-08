@@ -74,6 +74,7 @@ import {
   IconSettings
 } from '@tabler/icons-react'
 import { StoragePanel } from './setup/StoragePanel'
+import { LorasPanel } from './setup/LorasPanel'
 import { ModelCapabilityIcons } from './ModelCapabilityIcons'
 import { SidePanel } from './SidePanel'
 import { deviceNoun } from '@renderer/lib/device'
@@ -783,7 +784,9 @@ export function ModelsScreen({
         setKinds(c.kinds)
         setModels(c.models)
         setActiveKind((current) =>
-          current === 'storage' || c.kinds.includes(current) ? current : (c.kinds[0] ?? 'text')
+          current === 'storage' || current === 'loras' || c.kinds.includes(current)
+            ? current
+            : (c.kinds[0] ?? 'text')
         )
       })
       .finally(() => setCatalogLoaded(true))
@@ -1166,7 +1169,7 @@ export function ModelsScreen({
   )
 
   const tabs = internalTabRoutes('models').filter(
-    ({ id }) => id === 'storage' || kinds.includes(id)
+    ({ id }) => id === 'storage' || id === 'loras' || kinds.includes(id)
   )
 
   // Live download summary for the Storage tab label. The manager owns queued vs
@@ -1185,7 +1188,7 @@ export function ModelsScreen({
   // Fast, Balanced and Best for this device on every model tab (chat, image, voice, transcription),
   // from the models that fit with room (shared rule). Task models play roles, not tiers: no picks.
   const { items: picks, usesGpu: picksUseGpu } = useMemo(() => {
-    if (activeKind === 'computer_use' || activeKind === 'storage')
+    if (activeKind === 'computer_use' || activeKind === 'storage' || activeKind === 'loras')
       return { items: [], usesGpu: false }
     const candidates = list
       .filter(
@@ -1935,6 +1938,13 @@ export function ModelsScreen({
         />
       }
     >
+      {/* LoRAs tab */}
+      {activeKind === 'loras' && (
+        <div className="flex-1 overflow-y-auto py-4">
+          <LorasPanel />
+        </div>
+      )}
+
       {/* Storage tab */}
       {activeKind === 'storage' && (
         <div className="flex-1 overflow-y-auto py-4">
@@ -2119,6 +2129,7 @@ export function ModelsScreen({
 
       {/* Catalog tab */}
       {activeKind !== 'storage' &&
+        activeKind !== 'loras' &&
         activeKind !== 'embedding' &&
         (activeKind !== 'video' || isPro) && (
           <div className="flex min-h-0 flex-1 flex-col">

@@ -311,10 +311,11 @@ test.describe('APP-106 real licence activation', () => {
     expect((await page.evaluate(() => window.api.license?.status())).isPro).toBe(false)
 
     const keyInput = page.getByPlaceholder('key/...')
-    let licenceKey = fs.readFileSync(secureFixturePath('key.txt'), 'utf8').trim()
-    expect(licenceKey.length).toBeGreaterThan(0)
-    await keyInput.fill(licenceKey)
-    licenceKey = ''
+    {
+      const licenceKey = fs.readFileSync(secureFixturePath('key.txt'), 'utf8').trim()
+      expect(licenceKey.length).toBeGreaterThan(0)
+      await keyInput.fill(licenceKey)
+    }
     await page.getByRole('button', { name: 'Activate', exact: true }).click()
     // Remove the credential from the DOM before any diagnostic or screenshot can run.
     await keyInput.fill('')

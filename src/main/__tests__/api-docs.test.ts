@@ -29,7 +29,7 @@ describe('docsText', () => {
   it('embeds the loopback base URL for the given port', () => {
     const out = docsText(8439)
     expect(out).toContain('http://127.0.0.1:8439/v1')
-    expect(out).toContain('Off Grid AI — Local Model Gateway')
+    expect(out).toContain('EnHydro — Local Model Gateway')
     expect(out).toContain('API keys: Gateway > API keys')
   })
 
@@ -58,7 +58,7 @@ describe('docsHtml', () => {
     const html = docsHtml(8439)
     expect(html.startsWith('<!doctype html>')).toBe(true)
     expect(html).toContain('</html>')
-    expect(html).toContain('<title>Off Grid AI — Local API</title>')
+    expect(html).toContain('<title>EnHydro — Interactive API Playground</title>')
   })
 
   it('points the Scalar reference at the port-specific openapi.json', () => {
@@ -82,7 +82,7 @@ describe('openApiSpec', () => {
   it('produces an OpenAPI 3.1 document with the loopback server', () => {
     const s = spec()
     expect(s.openapi).toBe('3.1.0')
-    expect((s.info as { title: string }).title).toBe('Off Grid AI — Local Model Gateway')
+    expect((s.info as { title: string }).title).toBe('EnHydro — Local Model Gateway')
     expect(s.servers).toEqual([
       { url: 'http://127.0.0.1:8439', description: 'Local gateway (loopback)' }
     ])

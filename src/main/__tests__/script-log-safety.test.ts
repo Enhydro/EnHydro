@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 function script(name: string): string {
   return fs.readFileSync(path.join(process.cwd(), 'scripts', name), 'utf8')
@@ -28,7 +29,7 @@ describe('maintenance script output safety', () => {
   it('isolates release evidence from inherited profiles and uses only synthetic seeders (#155)', () => {
     const modulePath = path.join(process.cwd(), 'scripts', 'release-evidence-profile.mjs')
     const probe = `
-      import { createEvidenceProfile, evidenceEnvironment, removeEvidenceProfile } from ${JSON.stringify(modulePath)}
+      import { createEvidenceProfile, evidenceEnvironment, removeEvidenceProfile } from ${JSON.stringify(pathToFileURL(modulePath).href)}
       const profile = createEvidenceProfile('integration')
       const environment = evidenceEnvironment({
         profile,

@@ -38,6 +38,7 @@ import { artifactKindLabel } from '@renderer/lib/artifact-labels'
 import { parseSqliteUtc, timeAgo } from '@renderer/lib/time'
 import { artifactTitle } from '../../../shared/artifact-title'
 import { useRendererEntitlement } from '@renderer/bootstrap/useRendererEntitlement'
+import { useLabels } from '@renderer/lib/labels'
 import {
   PROJECT_DELETE_FALLBACK_REASON,
   type ProjectDeleteOutcome
@@ -221,6 +222,7 @@ export function ProjectsScreen({
   selectedProjectId,
   onSelectProject
 }: ProjectsScreenProps): React.JSX.Element {
+  const labels = useLabels()
   const [projects, setProjects] = useState<Project[]>([])
   const [localActiveId, setLocalActiveId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -288,13 +290,13 @@ export function ProjectsScreen({
     <PageShell
       fill
       className="font-mono"
-      eyebrow={active ? 'Project' : undefined}
-      title={active ? active.name : 'Projects'}
+      eyebrow={active ? labels.project : undefined}
+      title={active ? active.name : labels.projects}
       actions={
         <>
           {active ? (
             <Segmented
-              label="Project view"
+              label={labels.projectView}
               size="sm"
               value={view}
               onValueChange={setView}
@@ -331,7 +333,7 @@ export function ProjectsScreen({
           ) : null}
           <button
             onClick={() => setCreating(true)}
-            title="New project"
+            title={labels.newProject}
             className="rounded-md border border-neutral-800 p-1.5 text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500"
           >
             <IconPlus className="h-4 w-4" />
@@ -355,8 +357,8 @@ export function ProjectsScreen({
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setProjectQuery('')
               }}
-              aria-label="Find a project"
-              placeholder="Find a project"
+              aria-label={labels.findProject}
+              placeholder={labels.findProject}
               className="w-full rounded-md border border-neutral-800 bg-neutral-900/60 px-2.5 py-1.5 text-xs text-white placeholder-neutral-600 outline-none transition-colors focus:border-green-500"
             />
           </div>
@@ -374,14 +376,12 @@ export function ProjectsScreen({
                   }
                 }}
                 onBlur={submitNewProject}
-                placeholder="Project name…"
+                placeholder={labels.projectNamePlaceholder}
                 className="mb-2 w-full rounded-md border border-green-500 bg-neutral-900 px-2 py-1.5 text-sm text-white placeholder-neutral-600 outline-none"
               />
             )}
             {projects.length === 0 && !creating && (
-              <p className="px-2 py-4 text-xs text-neutral-600">
-                No projects yet. Create one to configure a knowledge base.
-              </p>
+              <p className="px-2 py-4 text-xs text-neutral-600">{labels.noProjectsYet}</p>
             )}
             <AnimatePresence initial={false}>
               {shownProjects.map((p) => (
@@ -432,11 +432,11 @@ export function ProjectsScreen({
                 <EmptyMedia variant="icon">
                   <IconFolder />
                 </EmptyMedia>
-                <EmptyDescription>Select or create a project to get started.</EmptyDescription>
+                <EmptyDescription>{labels.selectOrCreateProject}</EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <Button size="sm" onClick={() => setCreating(true)}>
-                  <IconPlus className="h-4 w-4" /> New project
+                  <IconPlus className="h-4 w-4" /> {labels.newProject}
                 </Button>
               </EmptyContent>
             </Empty>
@@ -543,6 +543,7 @@ function ProjectConfig({
   onSaved: () => void
   onDelete: () => void
 }): React.JSX.Element {
+  const labels = useLabels()
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description)
   const [systemPrompt, setSystemPrompt] = useState(project.systemPrompt)
@@ -606,10 +607,10 @@ function ProjectConfig({
                   </GlyphSwap>
                 </Button>
               </IconTip>
-              <IconTip label="Delete project">
+              <IconTip label={labels.deleteProject}>
                 <button
                   onClick={onDelete}
-                  title="Delete project"
+                  title={labels.deleteProject}
                   className="rounded-md p-1.5 text-neutral-500 transition-colors hover:text-red-500"
                 >
                   <IconTrash className="h-4 w-4" />

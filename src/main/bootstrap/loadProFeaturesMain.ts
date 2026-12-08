@@ -7,6 +7,8 @@ import { getDB, runMigration } from '../database'
 import { llm } from '../llm'
 import { registerHook, unregisterHook } from './hookRegistry'
 import { registerToolExtension, unregisterToolExtension, type ToolExtension } from '../tools'
+import { createAgentTools, type AgentTools } from '../tools/agent-tools'
+import { getSkill, listSkills } from '../skills'
 import { registerBundledProEntitlement } from '../licensing/license-service'
 import { getForcedProActivation } from './pro-activation'
 import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -25,6 +27,10 @@ export interface ProMainApi {
   llm: typeof llm
   registerHook: typeof registerHook
   registerToolExtension: typeof registerToolExtension
+  /** The tools a board agent may be given; changes wait for the user's approval. */
+  agentTools: AgentTools
+  /** The skills the user has installed, for agents allowed to load them. */
+  skills: { list: typeof listSkills; get: typeof getSkill }
   registerIpcHandler(channel: string, handler: ProIpcHandler): void
   /** An authenticated gateway route. It refuses work once the licence lapses. */
   registerGatewayRoute(route: GatewayRoute): void
@@ -68,6 +74,8 @@ function createRuntimeSession(options: RuntimeSessionOptions): {
     getDB,
     runMigration,
     llm,
+    agentTools: createAgentTools(),
+    skills: { list: listSkills, get: getSkill },
     registerHook: ((name: string, fn: (...args: never[]) => unknown) => {
       registerHook(name, fn)
       hooks.set(name, fn)

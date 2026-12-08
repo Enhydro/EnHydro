@@ -1,3 +1,5 @@
 resources/bin/* filter=lfs diff=lfs merge=lfs -text
 resources/bin/** filter=lfs diff=lfs merge=lfs -text
 resources/models/*.gguf filter=lfs diff=lfs merge=lfs -text
+# A CRLF checkout breaks the shebang line of scripts that tests import.
+*.mjs text eol=lf

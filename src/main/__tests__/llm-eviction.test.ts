@@ -40,6 +40,7 @@ vi.mock('child_process', async (importOriginal) => {
 })
 
 import { LLMService } from '../llm'
+import { removeProfile } from './harness/remove-profile'
 
 let engine: FakeLlamaEngine
 
@@ -73,7 +74,7 @@ afterEach(() => {
 
 afterAll(async () => {
   ;(await import('../llm')).llm.stop()
-  fs.rmSync(PROFILE_DIR, { recursive: true, force: true })
+  await removeProfile(PROFILE_DIR)
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
   if (previousBinDir === undefined) delete process.env.OFFGRID_BIN_DIR

@@ -34,6 +34,7 @@ import { setupRagIPC } from './rag-ipc'
 import { setupMcpIpc } from './mcp-ipc'
 import { registerToolExtension } from './tools'
 import { registerNativeActionTools } from './tools/nativeActionToolExtension'
+import './browser/web-use-host'
 import { setupDesktopBackupIPC } from './backup/ipc'
 import { preloadPath } from './preload-path'
 import { rendererHtmlPath } from './renderer-path'
@@ -44,7 +45,12 @@ import { startMediaServer, stopMediaServer, mediaUrlFor } from './media-server'
 import { capturePathFromUrl, serveCaptureFile } from './ogcapture-serve'
 import { serveArtifactPreview } from './artifact-preview'
 import { ipcMain, powerSaveBlocker } from 'electron'
-import { loadProEntitlementProvider, loadProFeaturesMain } from './bootstrap/loadProFeaturesMain'
+import {
+  loadProEntitlementProvider,
+  loadProFeaturesMain,
+  proMainActivationFailed
+} from './bootstrap/loadProFeaturesMain'
+import { holdApprovalDecisions, releaseApprovalDecisions } from './actions/approval-surface'
 import { resolveWindowPresentation } from './bootstrap/window-presentation'
 import { callHook, HOOKS } from './bootstrap/hookRegistry'
 import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-instance'
@@ -62,6 +68,7 @@ import {
 } from './licensing/license-service'
 import { PERSONAL_MESH_ENTITLEMENT_REVALIDATION_INTERVAL_MS } from '@offgrid/sync'
 import { setupLicenseIpc } from './license-ipc'
+import { setupUiMotionIpc } from './ui-motion'
 import { nativeImage } from 'electron'
 import {
   purgeLegacyChatImports,
@@ -635,6 +642,7 @@ app.whenReady().then(async () => {
   })
   initLicensing()
   setupLicenseIpc()
+  setupUiMotionIpc()
   const entitlementRefresh = setInterval(() => {
     refreshCachedProEntitlement()
     void revalidateProEntitlement('foreground')
@@ -685,6 +693,10 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.error('[analytics] install failed', error)
   }
+
+  // Actions left from the last launch are offered again as soon as the actions runtime starts,
+  // before Pro has registered the approval queue they must be decided by.
+  holdApprovalDecisions()
 
   // These registrations are independent. They load together, and each failure remains isolated.
   await runIndependentStartupStages([
@@ -742,7 +754,14 @@ app.whenReady().then(async () => {
     name: 'pro.features.load',
     deadlineMs: 30_000,
     lateEffect: 'keep',
-    run: () => loadProFeaturesMain()
+    run: async () => {
+      try {
+        await loadProFeaturesMain()
+      } finally {
+        // A failed activation resolves too; gated actions are then rejected, not run.
+        releaseApprovalDecisions(!proMainActivationFailed())
+      }
+    }
   })
 
   await createWindowAndScheduleModelStorageCleanup(createWindow, () =>

@@ -6,7 +6,49 @@ import type { Components } from 'react-markdown'
 
 const element = React.createElement
 
-function ChatMarkdownLink({
+/** What a Markdown anchor may carry onto the page; react-markdown's `node` is never forwarded. */
+export interface ChatMarkdownLinkProps {
+  href?: string
+  children?: React.ReactNode
+  id?: string
+  'aria-label'?: string
+  'aria-describedby'?: string
+  'data-footnote-ref'?: boolean | string
+  'data-footnote-backref'?: boolean | string
+}
+
+function isFootnoteLink(props: Readonly<ChatMarkdownLinkProps>): boolean {
+  const reference = props['data-footnote-ref']
+  const backReference = props['data-footnote-backref']
+  return (
+    (reference !== undefined && reference !== false) ||
+    (backReference !== undefined && backReference !== false)
+  )
+}
+
+/** A footnote reference or back-reference moves within the message; it never opens a page. */
+function FootnoteLink(props: Readonly<ChatMarkdownLinkProps>): React.JSX.Element {
+  const { href } = props
+  return element(
+    'a',
+    {
+      href,
+      id: props.id,
+      'aria-label': props['aria-label'],
+      'aria-describedby': props['aria-describedby'],
+      'data-footnote-ref': props['data-footnote-ref'],
+      'data-footnote-backref': props['data-footnote-backref'],
+      className: 'text-green-500 underline',
+      onClick: (event: React.MouseEvent) => {
+        event.preventDefault()
+        if (href?.startsWith('#')) document.getElementById(href.slice(1))?.scrollIntoView()
+      }
+    },
+    props.children
+  )
+}
+
+function ExternalChatLink({
   href,
   children
 }: Readonly<{ href?: string; children?: React.ReactNode }>): React.JSX.Element {
@@ -25,51 +67,81 @@ function ChatMarkdownLink({
   )
 }
 
+export function ChatMarkdownLink(props: Readonly<ChatMarkdownLinkProps>): React.JSX.Element {
+  if (isFootnoteLink(props)) return element(FootnoteLink, props)
+  return element(ExternalChatLink, { href: props.href }, props.children)
+}
+
+function classNames(...names: ReadonlyArray<string | undefined>): string {
+  return names.filter(Boolean).join(' ')
+}
+
+function hasClass(className: string | undefined, name: string): boolean {
+  return className?.split(/\s+/).includes(name) ?? false
+}
+
+/** The props a heading or list keeps from react-markdown: footnotes and task lists need them. */
+interface BlockProps {
+  children?: React.ReactNode
+  id?: string
+  className?: string
+  /** The first number of an ordered list that carries on from an earlier one. */
+  start?: number
+}
+
+type BlockComponent = (props: Readonly<BlockProps>) => React.JSX.Element
+
+function heading(
+  tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
+  className: string,
+  fontWeight: number
+): BlockComponent {
+  return ({ children, id, className: markdownClassName }) =>
+    element(
+      tag,
+      { id, className: classNames(className, markdownClassName), style: { fontWeight } },
+      children
+    )
+}
+
+function list(tag: 'ul' | 'ol', className: string, marker: string): BlockComponent {
+  return ({ children, className: markdownClassName, start }) => {
+    const isTaskList = hasClass(markdownClassName, 'contains-task-list')
+    return element(
+      tag,
+      {
+        start,
+        className: classNames(
+          isTaskList ? 'mb-2 space-y-1 pl-1 last:mb-0' : className,
+          markdownClassName
+        ),
+        style: { listStyleType: isTaskList ? 'none' : marker }
+      },
+      children
+    )
+  }
+}
+
 export const chatMarkdownComponents: Components = {
-  h1: ({ children }) =>
-    element(
-      'h1',
-      {
-        className: 'mb-2 mt-3 text-base font-bold text-neutral-100 first:mt-0',
-        style: { fontWeight: 700 }
-      },
-      children
-    ),
-  h2: ({ children }) =>
-    element(
-      'h2',
-      {
-        className: 'mb-1.5 mt-3 text-sm font-bold text-neutral-100 first:mt-0',
-        style: { fontWeight: 700 }
-      },
-      children
-    ),
-  h3: ({ children }) =>
-    element(
-      'h3',
-      {
-        className: 'mb-1 mt-2.5 text-sm font-semibold text-neutral-200 first:mt-0',
-        style: { fontWeight: 600 }
-      },
-      children
-    ),
+  h1: heading('h1', 'mb-2 mt-3 text-base font-bold text-neutral-100 first:mt-0', 700),
+  h2: heading('h2', 'mb-1.5 mt-3 text-sm font-bold text-neutral-100 first:mt-0', 700),
+  h3: heading('h3', 'mb-1 mt-2.5 text-sm font-semibold text-neutral-200 first:mt-0', 600),
+  h4: heading('h4', 'mb-1 mt-2 text-sm font-semibold text-neutral-200 first:mt-0', 600),
+  h5: heading('h5', 'mb-1 mt-2 text-[0.95em] font-semibold text-neutral-300 first:mt-0', 600),
+  h6: heading('h6', 'mb-1 mt-2 text-[0.9em] font-semibold text-neutral-400 first:mt-0', 600),
   p: ({ children }) => element('p', { className: 'mb-2 last:mb-0' }, children),
-  ul: ({ children }) =>
+  ul: list('ul', 'mb-2 list-disc space-y-1 pl-5 last:mb-0', 'disc'),
+  ol: list('ol', 'mb-2 list-decimal space-y-1 pl-5 last:mb-0', 'decimal'),
+  li: ({ children, id, className }) =>
     element(
-      'ul',
-      { className: 'mb-2 list-disc space-y-1 pl-5 last:mb-0', style: { listStyleType: 'disc' } },
-      children
-    ),
-  ol: ({ children }) =>
-    element(
-      'ol',
+      'li',
       {
-        className: 'mb-2 list-decimal space-y-1 pl-5 last:mb-0',
-        style: { listStyleType: 'decimal' }
+        id,
+        className: classNames('pl-0.5', className),
+        style: hasClass(className, 'task-list-item') ? { listStyleType: 'none' } : undefined
       },
       children
     ),
-  li: ({ children }) => element('li', { className: 'pl-0.5' }, children),
   blockquote: ({ children }) =>
     element(
       'blockquote',
@@ -80,6 +152,15 @@ export const chatMarkdownComponents: Components = {
     element(
       'strong',
       { className: 'font-bold text-neutral-100', style: { fontWeight: 700 } },
+      children
+    ),
+  mark: ({ children }) =>
+    element(
+      'mark',
+      {
+        className: 'rounded-sm bg-amber-400/30 px-0.5',
+        style: { color: 'inherit' }
+      },
       children
     ),
   hr: () => element('hr', { className: 'my-3 border-neutral-800' }),

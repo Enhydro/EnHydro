@@ -151,7 +151,8 @@ const LONG_RESULT_CHARS = 600
 
 function FoldedResult({ content }: Readonly<{ content: string }>): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  if (content.length <= LONG_RESULT_CHARS) return <ChatMarkdown content={content} />
+  if (content.length <= LONG_RESULT_CHARS)
+    return <ChatMarkdown content={content} variant="literal" />
   return (
     <div className="space-y-1.5">
       <div
@@ -161,7 +162,7 @@ function FoldedResult({ content }: Readonly<{ content: string }>): React.JSX.Ele
             : 'max-h-24 overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]'
         }
       >
-        <ChatMarkdown content={content} />
+        <ChatMarkdown content={content} variant="literal" />
       </div>
       <button
         type="button"

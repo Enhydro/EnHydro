@@ -112,6 +112,20 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     expect(steps).toEqual([]) // no tool call -> no step
   })
 
+  it('gives guidance for reading links without advertising an unavailable website action', async () => {
+    fake.enqueue({ content: 'Here is what the page says.' })
+    await toolChat('read_url https://example.com', [], { assistantOnly: true })
+
+    const request = fake.requests[0] as {
+      tools?: Array<{ function: { name: string } }>
+      messages: Array<{ role: string; content: string }>
+    }
+    expect(request.tools?.map((tool) => tool.function.name)).toContain('read_url')
+    const system = request.messages.find((message) => message.role === 'system')?.content
+    expect(system).toContain('Use read_url to read or summarize a specific web page.')
+    expect(system).not.toMatch(/web_use|computer_use/)
+  })
+
   it('asks once more when a turn ends with no answer, and says why if there is still none', async () => {
     // Reported: God showed "No response returned." after its searches, with no reason given.
     enqueueReactiveAfterEmptyPlan(
@@ -463,7 +477,7 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
       expect(question.toolCalls).toEqual([])
       expect(offered()).toContain('web_use')
       expect(String(first().messages?.[0]?.content)).toContain(
-        'Answer questions directly. Call web_use only when the user asks you to do something on a website.'
+        'Call web_use only when the user asks you to do something on a website.'
       )
 
       // A request that shares no words with the tool still has it.
@@ -745,7 +759,7 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
       { content: 'Cannot compute that.' }
     )
     const r = await toolChat('calculator evil', [])
-    expect(r.toolCalls[0]!.result).toMatch(/only basic arithmetic/i)
+    expect(r.toolCalls[0]!.result).toMatch(/^Error: unknown name "process"/)
   })
 
   it('tolerates malformed tool arguments (non-JSON args string)', async () => {
@@ -980,6 +994,46 @@ describe('web tools — real parsers over fetch faked at the network boundary', 
   const BING_RSS = `<?xml version="1.0"?><rss><channel><item>
     <title>Wednesday Solutions</title><link>https://www.wednesday.is/</link>
     <description>Product engineering and design.</description></item></channel></rss>`
+
+  it.each([
+    [
+      'summarise https://example.com',
+      'read_url',
+      'https://example.com',
+      '<h1>Page title</h1>',
+      'Page title'
+    ],
+    [
+      'what is the weather in Boston right now',
+      'web_search',
+      'https://lite.duckduckgo.com',
+      DDG_LITE,
+      'Achilles'
+    ]
+  ])('looks up %s before asking the model to answer', async (query, name, origin, body, result) => {
+    const asked = searchNetwork({ [origin]: { status: 200, body } })
+    fake.enqueue({ content: 'I have the result.' })
+    const response = await toolChat(query, [])
+
+    expect(asked.map((url) => new URL(url).origin)).toEqual([origin])
+    expect(response.toolCalls[0]).toMatchObject({ name, status: 'completed' })
+    expect(response.toolCalls[0]?.result).toContain(result)
+    const first = fake.requests[0] as { messages: { role: string; content: string }[] }
+    expect(first.messages.find((message) => message.role === 'tool')?.content).toContain(result)
+  })
+
+  it('does not fetch an explicit URL when the reader is disabled', async () => {
+    const asked = searchNetwork({})
+    setToolEnabled('read_url', false)
+    try {
+      fake.enqueue({ content: 'The reader is unavailable.' })
+      const response = await toolChat('summarise https://example.com', [])
+      expect(response.toolCalls).toEqual([])
+      expect(asked).toEqual([])
+    } finally {
+      setToolEnabled('read_url', true)
+    }
+  })
 
   it('web_search reads DuckDuckGo Lite results through the real loop', async () => {
     const asked = searchNetwork({ 'https://lite.duckduckgo.com': { status: 200, body: DDG_LITE } })

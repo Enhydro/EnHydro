@@ -76,8 +76,9 @@ function isApprovalChatter(value: unknown): boolean {
   return typeof value === 'string' && APPROVAL_CHATTER.has(normalizedPhrase(value))
 }
 
-function labelFor(key: string): string {
-  if (LABELS[key]) return LABELS[key]
+/** An argument's name as the user reads it. */
+export function labelFor(key: string): string {
+  if (Object.hasOwn(LABELS, key)) return LABELS[key]!
   return key
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')

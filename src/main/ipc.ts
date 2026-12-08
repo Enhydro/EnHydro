@@ -14,6 +14,7 @@ import { modelDisplayName } from '@offgrid/models'
 import { setupChatNextActionIpc } from './chat-next-action'
 import { setupGuideAskIpc, setupGuideEmbedIpc } from './guide-ask'
 import { setupArtifactPreviewIpc } from './artifact-preview-ipc'
+import { callHook, HOOKS } from './bootstrap/hookRegistry'
 import {
   getDB,
   getChatSessions,
@@ -575,6 +576,13 @@ export function setupIPC(): void {
       // has to pass it and none can forget to.
       const streamed = role === 'assistant' ? takeChatStreamMessageId(conversationId) : undefined
       const added = addRagMessage(conversationId, role, content, context, streamed, placement)
+      if (role === 'user') {
+        try {
+          callHook(HOOKS.boardObserveChatPost, conversationId, content)
+        } catch (error) {
+          console.error('[board] could not relay chat message', error)
+        }
+      }
       // A task that ended before this reply was saved keeps its outcome as the Chat's last word.
       if (role === 'assistant' && keepTaskResultsLast(getDB(), conversationId)) {
         notifyRagConversationChanged({ conversationId })
@@ -1518,9 +1526,13 @@ export function setupIPC(): void {
       rules?: readonly string[]
       /** A split-view pane's own remote model (a remote-vision: id), for this turn only. */
       modelReference?: string
+      /** God: what the turn tries to do waits for approval. */
+      actionSource?: 'routine'
     }
   ) {
     const { toolChat } = await import('./tools')
+    const { rendererActionSource } = await import('./tools/routine-turn')
+    const turnOpts = opts ? rendererActionSource(opts) : {}
     const { modalityQueue, CHAT_JOB } = await import('./modality-queue/queue')
     const { imageGenerationRunsBesideChat } = await import('./imagegen')
     const streamId = opts?.streamId
@@ -1529,7 +1541,7 @@ export function setupIPC(): void {
     if (!streamId) {
       return modalityQueue.run(CHAT_JOB, async () => {
         const { result, modelName } = await runChatWithFallback(
-          (attempt) => toolChat(query, history || [], { ...(opts || {}), ...attempt }),
+          (attempt) => toolChat(query, history || [], { ...turnOpts, ...attempt }),
           deviceFallbackNotices(sender, streamId)
         )
         return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
@@ -1547,7 +1559,7 @@ export function setupIPC(): void {
         runChatWithFallback(
           (attempt) =>
             toolChat(query, history || [], {
-              ...opts,
+              ...turnOpts,
               ...attempt,
               thinking: opts.thinking,
               signal: controller.signal,
@@ -1676,6 +1688,137 @@ export function setupIPC(): void {
         await llm.setSettings(s)
         return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
       })
+    }
+  )
+  ipcMain.handle('llm:list-text-loras', async () => {
+    const { listTextLoras } = await import('./llm/text-loras')
+    return listTextLoras()
+  })
+  ipcMain.handle('llm:import-text-lora', async (_e, filePath?: string) => {
+    const { importTextLoraFile } = await import('./llm/text-loras')
+    let chosen = filePath?.trim()
+    if (!chosen) {
+      const { dialog } = await import('electron')
+      const res = await dialog.showOpenDialog({
+        title: 'Import GGUF Text LoRA Adapter',
+        properties: ['openFile'],
+        filters: [{ name: 'GGUF LoRA Adapter', extensions: ['gguf'] }]
+      })
+      if (res.canceled || !res.filePaths[0]) return null
+      chosen = res.filePaths[0]
+    }
+    return importTextLoraFile(chosen)
+  })
+  ipcMain.handle(
+    'llm:download-text-lora',
+    async (_e, urlOrRepo: string, filename?: string) => {
+      const { downloadTextLoraFromUrl } = await import('./llm/text-loras')
+      return downloadTextLoraFromUrl(urlOrRepo, filename, (progress) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) {
+            win.webContents.send('llm:text-lora-progress', progress)
+          }
+        }
+      })
+    }
+  )
+  ipcMain.handle('llm:delete-text-lora', async (_e, filename: string) => {
+    const { deleteTextLora } = await import('./llm/text-loras')
+    const { llm } = await import('./llm')
+    const removed = deleteTextLora(filename)
+    if (removed) {
+      const current = llm.getSettings().textLoras ?? []
+      const clean = current.filter(
+        (l) => l.path !== filename && !l.path.endsWith(`/${filename}`) && !l.path.endsWith(`\\${filename}`)
+      )
+      if (clean.length !== current.length) {
+        await llm.setSettings({ textLoras: clean })
+      }
+    }
+    return removed
+  })
+  ipcMain.handle(
+    'loras:browse-hf',
+    async (_e, payload?: { kind?: 'text' | 'image'; query?: string } | null) => {
+      const kind = payload?.kind === 'image' ? 'image' : 'text'
+      const q = String(payload?.query ?? '').trim()
+      const params = new URLSearchParams({
+        limit: '40',
+        sort: 'downloads',
+        direction: '-1',
+        full: 'true'
+      })
+      if (kind === 'text') {
+        params.set('pipeline_tag', 'text-generation')
+        params.set('filter', 'gguf')
+        params.set('search', q ? `${q} lora` : 'lora')
+      } else {
+        params.set('pipeline_tag', 'text-to-image')
+        params.set('filter', 'lora')
+        if (q) params.set('search', q)
+      }
+      try {
+        const res = await fetch(`https://huggingface.co/api/models?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(10_000)
+        })
+        if (!res.ok) {
+          return { ok: false, items: [], error: `Hugging Face returned ${res.status}` }
+        }
+        const raw = (await res.json()) as Array<{
+          id?: string
+          author?: string
+          downloads?: number
+          likes?: number
+          pipeline_tag?: string
+          tags?: string[]
+          siblings?: Array<{ rfilename?: string }>
+        }>
+        const targetExt = kind === 'text' ? '.gguf' : '.safetensors'
+        const imageTags = new Set([
+          'diffusers',
+          'stable-diffusion',
+          'stable-diffusion-xl',
+          'flux',
+          'text-to-image',
+          'image-to-image',
+          'controlnet',
+          'comfyui'
+        ])
+        const items = (Array.isArray(raw) ? raw : [])
+          .filter((m) => {
+            const tags = Array.isArray(m.tags) ? m.tags.map((t) => String(t).toLowerCase()) : []
+            const pTag = String(m.pipeline_tag ?? '').toLowerCase()
+            if (kind === 'text') {
+              if (pTag && pTag !== 'text-generation' && pTag !== 'text2text-generation') return false
+              if (tags.some((t) => imageTags.has(t))) return false
+              return true
+            }
+            if (pTag === 'text-generation' || pTag === 'text2text-generation') return false
+            return true
+          })
+          .map((m) => {
+            const file = m.siblings?.find(
+              (s) => typeof s.rfilename === 'string' && s.rfilename.toLowerCase().endsWith(targetExt)
+            )?.rfilename
+            return {
+              id: String(m.id ?? ''),
+              author: String(m.author ?? ''),
+              downloads: Number(m.downloads ?? 0),
+              likes: Number(m.likes ?? 0),
+              ...(file ? { file } : {})
+            }
+          })
+          .filter((m) => Boolean(m.id) && Boolean(m.file))
+          .slice(0, 16)
+        return { ok: true, items }
+      } catch (err) {
+        return {
+          ok: false,
+          items: [],
+          error: err instanceof Error ? err.message : 'Failed to query Hugging Face.'
+        }
+      }
     }
   )
   ipcMain.handle('vision:remote-server:get', async () => {

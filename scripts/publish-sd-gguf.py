@@ -7,7 +7,7 @@ uploads .gguf and README.md — never the giant source .safetensors.
 
 Usage: publish-sd-gguf.py <build_dir> <repo_name>
 """
-import sys, os
+import sys
 from huggingface_hub import HfApi
 
 build_dir, repo_name = sys.argv[1], sys.argv[2]

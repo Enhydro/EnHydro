@@ -7,6 +7,11 @@ const ledgerPath = path.join(process.cwd(), 'docs/P0_P2_INTEGRATION_COVERAGE.md'
 const releaseReadinessPath = path.join(process.cwd(), 'docs/RELEASE_READINESS_CHECKLIST_0.0.40.csv')
 const supplementalPath = path.join(process.cwd(), 'docs/release-readiness-supplemental-0.0.40.json')
 
+/** A checkout may use CRLF line endings; the documents are read as their lines. */
+function readText(file: string): string {
+  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+}
+
 function parseCsvRow(row: string): string[] {
   const fields: string[] = []
   let field = ''
@@ -35,14 +40,9 @@ function ids(block: string): number[] {
   return [...block.matchAll(/#(\d+)/g)].map((match) => Number(match[1]))
 }
 
-const checklistRows = fs
-  .readFileSync(checklistPath, 'utf8')
-  .trim()
-  .split(/\r?\n/)
-  .slice(1)
-  .map(parseCsvRow)
+const checklistRows = readText(checklistPath).trim().split(/\r?\n/).slice(1).map(parseCsvRow)
 const priorityById = new Map(checklistRows.map((row) => [Number(row[0]), row[5]]))
-const ledger = fs.readFileSync(ledgerPath, 'utf8')
+const ledger = readText(ledgerPath)
 const strictLedger =
   ledger.match(/## Strict status[^\n]*\n([\s\S]*?)\n## Prior evidence inventory/)?.[1] ?? ''
 
@@ -125,8 +125,7 @@ describe('P0-P2 integration coverage ledger', () => {
   })
 
   it('publishes one actionable 0.0.40 release-readiness row for every journey', () => {
-    const [header = [], ...rows] = fs
-      .readFileSync(releaseReadinessPath, 'utf8')
+    const [header = [], ...rows] = readText(releaseReadinessPath)
       .trim()
       .split(/\r?\n/)
       .map(parseCsvRow)
@@ -153,7 +152,7 @@ describe('P0-P2 integration coverage ledger', () => {
     ]
 
     for (const name of requiredColumns) expect(column(name)).toBeGreaterThanOrEqual(0)
-    const supplemental = JSON.parse(fs.readFileSync(supplementalPath, 'utf8')) as Array<{
+    const supplemental = JSON.parse(readText(supplementalPath)) as Array<{
       id: string
     }>
     expect(rows).toHaveLength(checklistRows.length + supplemental.length)

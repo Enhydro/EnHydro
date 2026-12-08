@@ -232,4 +232,5 @@ class OGADHarnessAgent:
         try:
             self.close()
         except Exception:
+            # Cleanup is best effort during interpreter shutdown.
             pass

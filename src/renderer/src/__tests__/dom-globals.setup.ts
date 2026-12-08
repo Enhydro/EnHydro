@@ -39,6 +39,10 @@ if (typeof window !== 'undefined' && typeof Element.prototype.scrollTo === 'unde
   Element.prototype.scrollTo = function scrollTo(): void {}
 }
 
+if (typeof window !== 'undefined' && typeof Element.prototype.scrollIntoView === 'undefined') {
+  Element.prototype.scrollIntoView = function scrollIntoView(): void {}
+}
+
 // Element.getAnimations: jsdom has no Web Animations API. base-ui's scroll area asks its viewport
 // for running animations a tick after mounting (the searchable pickers' option lists), and the
 // missing method throws from a timer. jsdom runs no CSS or Web animations, so the honest answer

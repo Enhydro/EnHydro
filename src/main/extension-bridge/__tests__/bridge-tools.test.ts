@@ -50,10 +50,11 @@ import {
 import { NativeActionToolExtension } from '../../tools/nativeActionToolExtension'
 import { NATIVE_TOOL_SPECS } from '../../tools/nativeActionToolExtension-logic'
 import { llm } from '../../llm'
-import { saveSetting, getDB } from '../../database'
+import { saveSetting } from '../../database'
 import { configureRuntime } from '../../runtime-env'
 import { HOOKS, registerHook, unregisterHook } from '../../bootstrap/hookRegistry'
 import { importLocalModel, setActiveModel } from '../../models-manager'
+import { removeProfile } from '../../__tests__/harness/remove-profile'
 
 // The chat model is a llama-server executable whose replies come from this test ("Ready" unless a
 // test queues a tool call); the chat engine owner, settings and tool registry are real.
@@ -90,10 +91,9 @@ afterAll(async () => {
   llm.stop()
   await brain.close()
   for (const { pid } of engine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
+  await removeProfile(profile)
   if (previousBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previousBinDir
-  getDB().close()
-  fs.rmSync(profile, { recursive: true, force: true })
 })
 
 const names = (tools: unknown[]): unknown[] => tools.map((tool) => (tool as { name: string }).name)

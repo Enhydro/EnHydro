@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { posixShell } from './harness/posix-shell'
 
 const PROBE = path.resolve(process.cwd(), 'scripts/probe-electron-sqlite.sh')
 
@@ -9,7 +10,7 @@ function runProbe(executable: '/usr/bin/true' | '/usr/bin/false'): {
   status: number | null
   stdout: string
 } {
-  const result = spawnSync('/bin/sh', [PROBE, '[pre-push]', executable], {
+  const result = spawnSync(posixShell(), [PROBE, '[pre-push]', executable], {
     encoding: 'utf8'
   })
   expect(result.stderr).toBe('')

@@ -48,6 +48,15 @@ describe('command palette screen matching', () => {
     ])
     expect(
       internalTabPaletteScreens([{ view: 'models', locked: true }]).map(({ subroute }) => subroute)
-    ).toEqual(['image', 'video', 'computer-use', 'voice', 'transcription', 'embedding', 'storage'])
+    ).toEqual([
+      'image',
+      'video',
+      'computer-use',
+      'voice',
+      'transcription',
+      'embedding',
+      'loras',
+      'storage'
+    ])
   })
 })

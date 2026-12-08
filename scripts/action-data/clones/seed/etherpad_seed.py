@@ -5,7 +5,8 @@ import json, os, random, sys, requests
 sys.path.insert(0, os.path.dirname(__file__))
 from data_common import people, CITIES, COMPANIES
 
-KEY = open('/workspace/clone-farm/etherpad/APIKEY.txt').read().strip()
+with open('/workspace/clone-farm/etherpad/APIKEY.txt') as input_file:
+    KEY = input_file.read().strip()
 API = 'http://127.0.0.1:7132/api/1.3.0'
 SNAP = '/workspace/clone-farm/snap/etherpad'
 os.makedirs(SNAP, exist_ok=True)
@@ -95,5 +96,6 @@ for pid, html in pads:
 for pid in facts:
     facts[pid]['rev'] = call('getRevisionsCount', padID=pid)['revisions']
     facts[pid]['html'] = call('getHTML', padID=pid)['html']
-json.dump(facts, open(f'{SNAP}/facts.json', 'w'), indent=1)
+with open(f'{SNAP}/facts.json', 'w') as output_file:
+    json.dump(facts, output_file, indent=1)
 print('pads', len(pads))

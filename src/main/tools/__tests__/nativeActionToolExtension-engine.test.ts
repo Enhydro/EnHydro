@@ -53,16 +53,18 @@ const makeExtension = (actions?: ActionsPort): NativeActionToolExtension =>
   new NativeActionToolExtension({ run, taskUseEnabled: proEntitled, actions }, 'darwin')
 
 describe('the tool-to-action-type map', () => {
-  it('covers exactly the mutating tools', () => {
+  it('covers exactly the tools the action engine can run', () => {
     expect(Object.keys(TOOL_ACTION_TYPES).sort()).toEqual([
       'calendar_create_event',
       'computer_use',
       'mail_send',
       'messages_send',
+      'open_url',
       'reminders_create',
       'web_use'
     ])
     expect(actionTypeForTool('reminders_create')).toBe('reminder')
+    expect(actionTypeForTool('open_url')).toBe('open')
     expect(actionTypeForTool('web_use')).toBe('web_use')
     expect(actionTypeForTool('computer_use')).toBe('computer_use')
     expect(actionTypeForTool('calendar_list_events')).toBeUndefined()
@@ -255,6 +257,176 @@ describe('the engine path', () => {
     expect(kick).toHaveBeenCalledOnce()
     expect(waitForOutcome).not.toHaveBeenCalled()
     expect(whenParked).not.toHaveBeenCalled()
+  })
+
+  describe('with "Let tools run without asking"', () => {
+    const godRoutine: ToolContext = { actionSource: 'routine', conversationId: 'god-1' }
+
+    it.each(['web_use', 'computer_use'] as const)(
+      'a routine %s still says it is waiting while the setting is off',
+      async (name) => {
+        const runsWithoutAsking = vi.fn(() => false)
+        const extension = new NativeActionToolExtension(
+          { run, taskUseEnabled: proEntitled, actions: makePort(), runsWithoutAsking },
+          'darwin'
+        )
+        const reply = await extension.execute(name, { goal: 'Open Notes' }, godRoutine)
+        expect(reply).toMatchObject({
+          text: expect.stringMatching(/Waiting for the user's approval/),
+          status: 'pending'
+        })
+      }
+    )
+
+    it.each(['web_use', 'computer_use'] as const)(
+      'an autonomous God routine %s says it started',
+      async (name) => {
+        const runsWithoutAsking = vi.fn(() => true)
+        const before = Date.now()
+        const extension = new NativeActionToolExtension(
+          { run, taskUseEnabled: proEntitled, actions: makePort(), runsWithoutAsking },
+          'darwin'
+        )
+        const reply = await extension.execute(name, { goal: 'Open Notes' }, godRoutine)
+        expect(reply).toMatchObject({
+          text: expect.stringMatching(/started\. Live progress/),
+          status: 'pending',
+          taskId: 'act_1'
+        })
+        expect(reply).not.toMatchObject({ text: expect.stringMatching(/approv/i) })
+        expect(runsWithoutAsking).toHaveBeenCalledWith({
+          source: 'routine',
+          sourceRef: 'god-1',
+          createdAt: expect.any(Number)
+        })
+        const asked = runsWithoutAsking.mock.calls[0] as unknown as [{ createdAt: number }]
+        expect(asked[0].createdAt).toBeGreaterThanOrEqual(before)
+      }
+    )
+
+    it('an action a paired browser asked for still says it is waiting', async () => {
+      const runsWithoutAsking = vi.fn(() => true)
+      const port = makePort({
+        waitForOutcome: () => new Promise(() => {}),
+        whenParked: async () => {}
+      })
+      const extension = new NativeActionToolExtension(
+        { run, taskUseEnabled: proEntitled, actions: port, runsWithoutAsking },
+        'darwin'
+      )
+      const reply = await extension.execute(
+        'messages_send',
+        { to: 'x@y.z', text: 'hi' },
+        { origin: 'bridge', acting: true, conversationId: 'browser:chrome-1' }
+      )
+      expect(reply).toMatch(/Waiting for the user's approval/)
+      expect(port.proposalMeta[0]).toMatchObject({ source: 'routine' })
+    })
+  })
+
+  describe('a God (routine) turn', () => {
+    const god = (): ToolContext => ({ actionSource: 'routine', conversationId: 'god-1' })
+    const calls = [
+      ['calendar_create_event', { title: 'Sync', start: 's', end: 'e' }, 'calendar'],
+      ['reminders_create', { title: 'Call' }, 'reminder'],
+      ['open_url', { url: 'https://example.test' }, 'open']
+    ] as const
+    const parkedPort = (): ReturnType<typeof makePort> =>
+      makePort({ waitForOutcome: () => new Promise(() => {}), whenParked: async () => {} })
+
+    it.each(['darwin', 'win32'] as const)(
+      'proposes calendar, reminder and open_url for approval on %s',
+      async (platform) => {
+        for (const [name, args, type] of calls) {
+          const inline = vi.fn(async () => ({ ok: true as const, result: {} }))
+          const port = parkedPort()
+          const extension = new NativeActionToolExtension(
+            { run: inline, taskUseEnabled: proEntitled, actions: port },
+            platform
+          )
+
+          const reply = await extension.execute(name, args, god())
+
+          expect(inline).not.toHaveBeenCalled()
+          expect(port.proposed[0]).toMatchObject({ type, risk: 'irreversible' })
+          expect(port.proposalMeta[0]).toMatchObject({ source: 'routine', sourceRef: 'god-1' })
+          expect(reply).toMatch(/Waiting for the user's approval/)
+        }
+      }
+    )
+
+    it('Chat keeps the calendar risk and opens links inline', async () => {
+      const inline = vi.fn(async () => ({ ok: true as const, result: {} }))
+      const port = makePort()
+      const extension = new NativeActionToolExtension(
+        { run: inline, taskUseEnabled: proEntitled, actions: port },
+        'darwin'
+      )
+
+      await extension.execute('calendar_create_event', calls[0][1], { conversationId: 'chat-1' })
+      await extension.execute('open_url', calls[2][1], { conversationId: 'chat-1' })
+
+      expect(port.proposed).toEqual([expect.objectContaining({ risk: 'mutate' })])
+      expect(port.proposalMeta[0]).toMatchObject({ source: 'chat' })
+      expect(inline).toHaveBeenCalledOnce()
+    })
+
+    it('reads the current location inline', async () => {
+      const inline = vi.fn(async () => ({
+        ok: true as const,
+        result: { latitude: 1, longitude: 2 }
+      }))
+      const port = makePort()
+      const extension = new NativeActionToolExtension(
+        { run: inline, taskUseEnabled: proEntitled, actions: port },
+        'darwin'
+      )
+
+      await extension.execute('get_current_location', {}, god())
+
+      expect(inline).toHaveBeenCalledOnce()
+      expect(port.proposed).toEqual([])
+    })
+
+    it('never opens a link without the action engine', async () => {
+      const inline = vi.fn(async () => ({ ok: true as const, result: {} }))
+      const extension = new NativeActionToolExtension(
+        { run: inline, taskUseEnabled: proEntitled },
+        'darwin'
+      )
+
+      const reply = await extension.execute('open_url', calls[2][1], god())
+
+      expect(reply).toMatch(/needs the on-device action engine/)
+      expect(inline).not.toHaveBeenCalled()
+    })
+
+    it('with the setting on, reports the run and remembers the opened link', async () => {
+      const context = god()
+      const extension = new NativeActionToolExtension(
+        { run, taskUseEnabled: proEntitled, actions: makePort(), runsWithoutAsking: () => true },
+        'darwin'
+      )
+
+      const reply = await extension.execute('open_url', calls[2][1], context)
+
+      expect(reply).toBe('Opened it.')
+      expect(context.completedPrerequisites).toEqual([
+        "open_url opened https://example.test in the user's default browser"
+      ])
+    })
+
+    it('does not claim a link was opened while it waits', async () => {
+      const context = god()
+      const extension = new NativeActionToolExtension(
+        { run, taskUseEnabled: proEntitled, actions: parkedPort() },
+        'darwin'
+      )
+
+      await extension.execute('open_url', calls[2][1], context)
+
+      expect(context.completedPrerequisites).toBeUndefined()
+    })
   })
 
   it('dedupes repeated companion task calls without dropping launch identity', async () => {

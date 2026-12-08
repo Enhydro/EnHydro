@@ -45,6 +45,7 @@ export async function selectChatToolSchemas(
     conversationId?: string
     projectId?: string
     allMemory?: boolean
+    noMemory?: boolean
     imageAvailable?: boolean
     history?: { role: string; content: string }[]
     /** The embedding model boundary; defaults to the app's local MiniLM. */
@@ -126,16 +127,33 @@ export async function selectChatToolSchemas(
     const wordTools = rankedByMiniLM ? lexicalTools.filter(namedByWords) : lexicalTools
     relevantTools = [...wordTools, ...relevantTools.filter((tool) => !wordTools.includes(tool))]
   }
-  const scopeToolName = options.projectId
-    ? 'search_knowledge_base'
-    : options.allMemory
-      ? 'search_memory'
-      : null
+  const scopeToolName = options.noMemory
+    ? null
+    : options.projectId
+      ? 'search_knowledge_base'
+      : options.allMemory
+        ? 'search_memory'
+        : null
+  const workspaceIntent =
+    /\b(?:file|files|folder|directory|code|script|create|write|edit|read|save|run|command|test|build|project|workspace)\b/i.test(
+      query
+    )
+  const workspaceToolSet = new Set([
+    'read_file',
+    'write_file',
+    'edit_file',
+    'list_dir',
+    'search_files',
+    'run_command',
+    'get_workspace'
+  ])
   const explicitlyNamedTools = rawTools.filter((schema) => {
     const name = (schema as { function?: { name?: unknown } }).function?.name
     return (
       typeof name === 'string' &&
-      (name === scopeToolName || query.toLowerCase().includes(name.toLowerCase()))
+      (name === scopeToolName ||
+        (workspaceIntent && workspaceToolSet.has(name)) ||
+        query.toLowerCase().includes(name.toLowerCase()))
     )
   })
   if (explicitlyNamedTools.length) {

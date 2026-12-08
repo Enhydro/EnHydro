@@ -38,11 +38,12 @@ def family_of_seed(run_dirs):
     out = {}
     for run in run_dirs:
         for path in glob.glob(os.path.join(run, 'episodes-w*.jsonl')):
-            for line in open(path):
-                e = parse(line)
-                if e is None:
-                    continue
-                out[e['seed']] = (e.get('family'), e.get('completed'))
+            with open(path) as input_file:
+                for line in input_file:
+                    e = parse(line)
+                    if e is None:
+                        continue
+                    out[e['seed']] = (e.get('family'), e.get('completed'))
     return out
 
 

@@ -70,6 +70,7 @@ import { vision } from '../vision'
 import { modelScreenshot } from '../vision/vision-policy-runner'
 import { showSupervisorWindow } from '../vision/supervisor-window'
 import { getDB } from '../database'
+import { writeBareNameExecutableFixture } from './harness/executable-fixture'
 
 beforeAll(() => {
   // Each worker must own its SQLite file, even when the push hook sets a data dir.
@@ -108,15 +109,13 @@ describe('Computer Use visible capture journey', () => {
     const helper = path.join(binDir, 'computer-use-capture')
     fs.mkdirSync(binDir, { recursive: true })
     fs.writeFileSync(visibleSource, obstructedFrame)
-    fs.writeFileSync(
+    writeBareNameExecutableFixture(
       helper,
       [
-        '#!/usr/bin/env node',
         "const fs = require('node:fs')",
         'fs.writeFileSync(process.env.OFFGRID_CAPTURE_ARGUMENTS, JSON.stringify(process.argv.slice(2)))',
         'fs.copyFileSync(process.env.OFFGRID_CAPTURE_CLEAN_SOURCE, process.argv[2])'
-      ].join('\n'),
-      { mode: 0o755 }
+      ].join('\n')
     )
     process.env.OFFGRID_CAPTURE_ARGUMENTS = captureArguments
     process.env.OFFGRID_CAPTURE_CLEAN_SOURCE = visibleSource

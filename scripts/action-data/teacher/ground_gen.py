@@ -35,19 +35,20 @@ def screens(runs, limit, rng, skip):
         run = os.path.dirname(f)
         if any(s in run for s in skip):
             continue
-        for line in open(f):
-            try:
-                r = json.loads(line)
-            except Exception:
-                continue
-            img = r.get('image')
-            if not img or '\nAX:\n' not in r.get('request', ''):
-                continue
-            key = (run, img)
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append((run, r))
+        with open(f) as input_file:
+            for line in input_file:
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                img = r.get('image')
+                if not img or '\nAX:\n' not in r.get('request', ''):
+                    continue
+                key = (run, img)
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append((run, r))
     rng.shuffle(out)
     return out[:limit]
 
@@ -56,7 +57,8 @@ def ask(base, model, text, image_path, tries=4):
     import base64
     parts = [{'type': 'text', 'text': text}]
     if image_path and os.path.exists(image_path):
-        b64 = base64.b64encode(open(image_path, 'rb').read()).decode()
+        with open(image_path, 'rb') as input_file:
+            b64 = base64.b64encode(input_file.read()).decode()
         parts.insert(0, {'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
     body = json.dumps({'model': model, 'temperature': 0.7, 'max_tokens': 2000, 'messages': [{'role': 'user', 'content': parts}],
                        'chat_template_kwargs': {'enable_thinking': False}}).encode()
@@ -86,8 +88,6 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     todo = screens(a.runs, a.screens, rng, a.skip.split(','))
     print(json.dumps({'screens': len(todo)}), flush=True)
-    actor_f = open(os.path.join(a.out, 'actor-w0.jsonl'), 'a')
-    ep_f = open(os.path.join(a.out, 'episodes-w0.jsonl'), 'a')
     stats = {'screens': 0, 'kept': 0, 'bad_ref': 0, 'bad_verb': 0, 'unparsed': 0}
 
     def work(item):
@@ -147,21 +147,25 @@ def main():
         return rows
 
     n = 0
-    with ThreadPoolExecutor(a.workers) as pool:
-        for rows in pool.map(work, todo):
-            stats['screens'] += 1
-            for row in rows:
-                n += 1
-                seed = f'ground:{n}'
-                row.update(id=f'{seed}:a0', seed=seed, family='ground')
-                actor_f.write(json.dumps(row) + '\n')
-                ep_f.write(json.dumps({'seed': seed, 'family': 'ground', 'completed': True}) + '\n')
-                stats['kept'] += 1
-            if stats['screens'] % 100 == 0:
-                actor_f.flush(); ep_f.flush()
-                print(json.dumps(stats), flush=True)
-    actor_f.close(); ep_f.close()
-    json.dump(stats, open(os.path.join(a.out, 'summary-w0.json'), 'w'))
+    with (
+        open(os.path.join(a.out, 'actor-w0.jsonl'), 'a') as actor_f,
+        open(os.path.join(a.out, 'episodes-w0.jsonl'), 'a') as ep_f,
+    ):
+        with ThreadPoolExecutor(a.workers) as pool:
+            for rows in pool.map(work, todo):
+                stats['screens'] += 1
+                for row in rows:
+                    n += 1
+                    seed = f'ground:{n}'
+                    row.update(id=f'{seed}:a0', seed=seed, family='ground')
+                    actor_f.write(json.dumps(row) + '\n')
+                    ep_f.write(json.dumps({'seed': seed, 'family': 'ground', 'completed': True}) + '\n')
+                    stats['kept'] += 1
+                if stats['screens'] % 100 == 0:
+                    actor_f.flush(); ep_f.flush()
+                    print(json.dumps(stats), flush=True)
+    with open(os.path.join(a.out, 'summary-w0.json'), 'w') as output_file:
+        json.dump(stats, output_file)
     print(json.dumps(stats), flush=True)
 
 

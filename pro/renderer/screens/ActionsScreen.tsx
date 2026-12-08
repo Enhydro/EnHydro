@@ -29,6 +29,10 @@ interface ApprovalItem {
   createdAt: number
 }
 
+/** Approving answers false when no action is parked behind the row, so nothing would run. */
+const NOT_RUN_MESSAGE =
+  'Nothing is waiting to run this action, so it was not approved. You can reject it.'
+
 export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
   const [tab, setTab] = useState<'todo' | 'approvals'>(ctx.actionsMode ?? 'todo')
   const [todoFilter, setTodoFilter] = useState<'suggested' | 'open' | 'done' | 'dismissed'>('open')
@@ -45,6 +49,7 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
   const [chatPrompt, setChatPrompt] = useState('')
   const [chatTitle, setChatTitle] = useState('')
   const [chatProject, setChatProject] = useState('')
+  const [notRun, setNotRun] = useState(false)
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async (): Promise<void> => {
@@ -152,16 +157,27 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
         </div>
       }
     >
+      {notRun ? (
+        <p role="alert" className="mb-4 text-sm text-red-400">
+          {NOT_RUN_MESSAGE}
+        </p>
+      ) : null}
+
       {chatFormApproval ? (
         <form
           aria-label="Add the final details, then start it in Chat"
           className="mb-6 max-w-xl space-y-3 rounded-xl border border-neutral-700 bg-neutral-900 p-4"
           onSubmit={async (e) => {
             e.preventDefault()
-            const claimed = await window.api.proInvoke?.(
-              'approvals:approve-for-chat',
-              chatFormApproval.id
-            )
+            setNotRun(false)
+            const claimed =
+              chatFormApproval.source === 'intent-bridge'
+                ? await window.api.proInvoke?.('approvals:approve-for-chat', chatFormApproval.id)
+                : await availableDesktopApi().approvalsReject?.(
+                    chatFormApproval.id,
+                    'Moved to Chat for review.'
+                  )
+            setNotRun(claimed === false)
             setChatFormApproval(null)
             await load()
             if (claimed) {
@@ -451,7 +467,11 @@ export function ActionsScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Eleme
                           <Button
                             size="sm"
                             onClick={async () => {
-                              await availableDesktopApi().approvalsApprove?.(app.id)
+                              setNotRun(false)
+                              const approved = await availableDesktopApi().approvalsApprove?.(
+                                app.id
+                              )
+                              setNotRun(approved === false)
                               await load()
                             }}
                           >

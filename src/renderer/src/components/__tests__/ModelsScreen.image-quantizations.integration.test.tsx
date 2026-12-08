@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import '../../__tests__/harness/preload-icons'
 
 const FULL = {
   id: 'offgrid-ai/realvisxl-v5.0-GGUF',
@@ -101,16 +102,28 @@ describe('<ModelsScreen/> image quantizations', () => {
     expect(screen.queryByText('RealVisXL v5.0 (Light)')).toBeNull()
 
     // Download on the card opens the side panel to choose the size; nothing downloads yet.
-    const card = screen.getByText('RealVisXL v5.0 (photoreal)').closest('[role="listitem"]') as HTMLElement
+    const card = screen
+      .getByText('RealVisXL v5.0 (photoreal)')
+      .closest('[role="listitem"]') as HTMLElement
     await user.click(within(card).getByRole('button', { name: 'Download' }))
     const panel = await screen.findByRole('dialog', { name: /RealVisXL v5.0/ })
     expect(downloads).toEqual([])
 
     const choice = within(panel).getByRole('radiogroup', { name: 'Quantization' })
-    expect(within(choice).getByRole('radio', { name: /Full quality/ }).getAttribute('aria-checked')).toBe('true')
+    expect(
+      within(choice)
+        .getByRole('radio', { name: /Full quality/ })
+        .getAttribute('aria-checked')
+    ).toBe('true')
     await user.click(within(choice).getByRole('radio', { name: /Light/ }))
-    expect(within(choice).getByRole('radio', { name: /Light/ }).getAttribute('aria-checked')).toBe('true')
-    await user.click(within(screen.getByRole('dialog', { name: /RealVisXL v5.0/ })).getByRole('button', { name: /Download/ }))
+    expect(within(choice).getByRole('radio', { name: /Light/ }).getAttribute('aria-checked')).toBe(
+      'true'
+    )
+    await user.click(
+      within(screen.getByRole('dialog', { name: /RealVisXL v5.0/ })).getByRole('button', {
+        name: /Download/
+      })
+    )
     await waitFor(() => expect(downloads).toEqual([{ id: LIGHT.id, fileName: undefined }]))
   })
 
@@ -164,7 +177,9 @@ describe('<ModelsScreen/> image quantizations', () => {
         name: 'Chroma-GGUF',
         kind: 'image',
         org: 'someone',
-        files: [{ name: 'chroma-unlocked-v50-Q4_K_M.gguf', role: 'primary', sizeBytes: 5.2e9, url: 'x' }]
+        files: [
+          { name: 'chroma-unlocked-v50-Q4_K_M.gguf', role: 'primary', sizeBytes: 5.2e9, url: 'x' }
+        ]
       }
     ]
     installed = [HF_REPO]

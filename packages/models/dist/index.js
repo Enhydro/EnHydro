@@ -2695,17 +2695,13 @@ function videoTakesStartImage(weight) {
 }
 function videoArchitecture(weight) {
   const name = weight.split(/[/\\]/).pop() ?? "";
-  if (!/\.(safetensors|gguf)$/i.test(name) || /(?:lora|mmproj|nvfp4|distilled|vae|embeddings|[.-]\d{5}-of-\d{5})/i.test(
-    name
-  ))
+  if (!/\.(safetensors|gguf)$/i.test(name) || /(?:lora|mmproj|nvfp4|distilled|vae|embeddings|[.-]\d{5}-of-\d{5})/i.test(name))
     return null;
   if (/^wan2[._-]?1[_-]?t2v[_-]?1[._]?3b/i.test(name)) return "wan21";
   if (/^wan2[._-]?2[_-]?ti2v[_-]?5b/i.test(name)) return "wan22";
   if (/^ltx[._-]2[._-]3[._-]22b[._-]dev/i.test(name)) return "ltx23";
-  if (/^ltx[._-]2[._-]5[._-]22b[._-]dev[._-]transformer/i.test(name))
-    return "ltx25";
-  if (/^hunyuanvideo1[._]5[_-](480|720)p[_-]t2v[_-]/i.test(name))
-    return "hunyuan15";
+  if (/^ltx[._-]2[._-]5[._-]22b[._-]dev[._-]transformer/i.test(name)) return "ltx25";
+  if (/^hunyuanvideo1[._]5[_-](480|720)p[_-]t2v[_-]/i.test(name)) return "hunyuan15";
   if (/^lingbot[._-]video[._-]dense[._-]1[._]3b/i.test(name)) return "lingbot";
   return null;
 }
@@ -2799,22 +2795,16 @@ function resolveVideoRequest(input, defaults = {}) {
   const values = {
     ...videoModelDefaults(input.model ?? defaults.model),
     ...defaults,
-    ...Object.fromEntries(
-      Object.entries(input).filter(([, value]) => value !== void 0)
-    )
+    ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== void 0))
   };
   const prompt = input.prompt.trim();
   const { width, height, frames, fps, steps, guidance } = values;
   const requestedSeed = values.seed ?? -1;
   if (!prompt) throw new Error("Enter a video prompt.");
-  if (![width, height, frames, fps, steps, guidance, requestedSeed].every(
-    Number.isFinite
-  ))
+  if (![width, height, frames, fps, steps, guidance, requestedSeed].every(Number.isFinite))
     throw new Error("Video settings must be numbers.");
   if (![width, height, frames, fps, steps, requestedSeed].every(Number.isInteger))
-    throw new Error(
-      "Video size, frame count, FPS, steps and seed must be whole numbers."
-    );
+    throw new Error("Video size, frame count, FPS, steps and seed must be whole numbers.");
   const limits = videoModelLimits(input.model ?? defaults.model);
   if (width < 256 || width > limits.widthMax || height < 192 || height > limits.heightMax || width % limits.sizeStep || height % limits.sizeStep)
     throw new Error(
@@ -2851,22 +2841,14 @@ var VIDEO_SETTING_KEYS = [
 ];
 function acceptsVideoSetting(key, value) {
   if (key === "enhanceVideoPrompts") return typeof value === "boolean";
-  if (key === "videoNegative")
-    return typeof value === "string" && value.length <= 8192;
+  if (key === "videoNegative") return typeof value === "string" && value.length <= 8192;
   if (key === "videoSeed")
     return typeof value === "number" && Number.isInteger(value) && value >= -1 && value <= 2147483647;
   if (key !== "videoParams" || !value || typeof value !== "object" || Array.isArray(value))
     return false;
   const entries = Object.entries(value);
   if (entries.length > 256) return false;
-  const allowed = /* @__PURE__ */ new Set([
-    "width",
-    "height",
-    "frames",
-    "fps",
-    "steps",
-    "guidance"
-  ]);
+  const allowed = /* @__PURE__ */ new Set(["width", "height", "frames", "fps", "steps", "guidance"]);
   return entries.every(([model, params]) => {
     if (!model || model.length > 512 || !params || typeof params !== "object" || Array.isArray(params))
       return false;
@@ -4439,8 +4421,6 @@ var ModelDownloader = class {
     this.bridge = bridge;
     this.store = store;
   }
-  bridge;
-  store;
   aborts = /* @__PURE__ */ new Map();
   listeners = /* @__PURE__ */ new Set();
   onProgress(cb) {
@@ -4875,7 +4855,13 @@ var GGUF_KINDS = /* @__PURE__ */ new Set([
   "image"
 ]);
 var HF_API = "https://huggingface.co/api";
-var defaultFetch = (url, init) => fetch(url, init);
+var defaultFetch = (url, init) => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.hostname !== "huggingface.co" && !parsed.hostname.endsWith(".huggingface.co")) {
+    throw new Error(`Disallowed Hugging Face URL: ${parsed.origin}`);
+  }
+  return fetch(parsed.toString(), init);
+};
 var isMmproj = (name) => /mmproj|clip/i.test(name);
 var baseName = (p) => p.split("/").pop() ?? p;
 function modelFile(repoId, sibling, role) {
@@ -6966,9 +6952,7 @@ function readVideoEngineLog(previous, chunk, steps) {
       }
     }
   }
-  const decoded = [
-    ...state.tail.matchAll(/OFFGRID_VIDEO_DECODE (\d+) (\d+)(?=\r?\n)/g)
-  ].at(-1);
+  const decoded = [...state.tail.matchAll(/OFFGRID_VIDEO_DECODE (\d+) (\d+)(?=\r?\n)/g)].at(-1);
   if (decoded && decoded[0] !== state.decodeMarker) {
     state.decodeMarker = decoded[0];
     state.decoding = true;
@@ -7104,7 +7088,9 @@ function videoModelInfo(weight) {
     }
   };
 }
-var nearestNumber = (values, target) => values.reduce((best, value) => Math.abs(value - target) < Math.abs(best - target) ? value : best);
+var nearestNumber = (values, target) => values.reduce(
+  (best, value) => Math.abs(value - target) < Math.abs(best - target) ? value : best
+);
 function snapToGrid(limits, request) {
   const fit = (value, max, min) => Math.max(min, Math.floor(Math.min(value, max) / limits.size_step) * limits.size_step);
   const width = fit(request.width, limits.width_max, 256);
@@ -7164,7 +7150,9 @@ function snapToPublished(info, request) {
 function videoCreateRequest(input) {
   const { dialect, model, request, info } = input;
   if (input.startImage && info?.supported_frame_images && !info.supported_frame_images.includes("first_frame"))
-    throw new Error(`${model} cannot start from a picture. Pick a video model that can, or remove the picture.`);
+    throw new Error(
+      `${model} cannot start from a picture. Pick a video model that can, or remove the picture.`
+    );
   const snapped = info?.limits ? snapToGrid(info.limits, request) : info || dialect === "openrouter" ? snapToPublished(info ?? { id: model }, request) : {
     effective: {},
     duration: Number(videoApiSeconds(request.frames, request.fps)),
@@ -7188,7 +7176,11 @@ function videoCreateRequest(input) {
         ...info?.seed && request.seed >= 0 ? { seed: request.seed } : {},
         ...input.startImage ? {
           frame_images: [
-            { type: "image_url", image_url: { url: input.startImage }, frame_type: "first_frame" }
+            {
+              type: "image_url",
+              image_url: { url: input.startImage },
+              frame_type: "first_frame"
+            }
           ]
         } : {}
       }
@@ -7236,7 +7228,8 @@ function readVideoCreateBody(body, defaultModel) {
   const enhance = flag(body.enhance_prompt ?? body.enhancePrompt);
   if (typeof enhance === "boolean") request.enhancePrompt = enhance;
   for (const key of ["width", "height", "frames", "fps", "steps", "guidance", "seed"])
-    if (body[key] !== void 0) request[key] = numeric(body[key]);
+    if (body[key] !== void 0)
+      request[key] = numeric(body[key]);
   if (body.size !== void 0) {
     const size = typeof body.size === "string" ? SIZE_FORMAT.exec(body.size.trim()) : null;
     if (!size) throw new Error("size must be WIDTHxHEIGHT, for example 832x480.");
@@ -7245,7 +7238,8 @@ function readVideoCreateBody(body, defaultModel) {
   }
   if (body.seconds !== void 0 && request.frames === void 0) {
     const seconds = Number(numeric(body.seconds));
-    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("seconds must be a positive number.");
+    if (!Number.isFinite(seconds) || seconds <= 0)
+      throw new Error("seconds must be a positive number.");
     const fps = typeof request.fps === "number" ? request.fps : videoModelDefaults(weight).fps;
     const limits = videoModelLimits(weight);
     const steps = Math.round(seconds * fps / limits.frameStep);
@@ -7290,7 +7284,10 @@ function videoApiObject(job) {
     seconds: videoApiSeconds(shape.frames, shape.fps),
     size: videoApiSize(shape.width, shape.height),
     remixed_from_video_id: null,
-    error: job.status === "failed" ? { code: job.error?.type ?? "server_error", message: job.error?.message ?? "Video generation failed." } : null,
+    error: job.status === "failed" ? {
+      code: job.error?.type ?? "server_error",
+      message: job.error?.message ?? "Video generation failed."
+    } : null,
     stage: job.status === "running" ? job.stage ?? null : null,
     step_progress: job.status === "running" ? job.progress ?? null : null,
     preview: job.status === "running" ? job.preview ?? null : null,
@@ -7369,16 +7366,52 @@ async function pollVideoJob(options) {
 }
 var VIDEO_PLATFORM_SUPPORT = Object.freeze({
   // Completed on macOS (Metal), iOS (Metal), Windows, Linux (CUDA/Vulkan) and Android.
-  wan21: { macos: "supported", windows: "supported", linux: "supported", ios: "supported", android: "supported" },
+  wan21: {
+    macos: "supported",
+    windows: "supported",
+    linux: "supported",
+    ios: "supported",
+    android: "supported"
+  },
   // 5B weights and a 3D VAE. Off Grid AI's Light build (Q4, 2.9 GB) completes on 11 GB+ Android
   // phones. The 20-step build with the full decoder did not fit iOS; the Turbo build with the tiny
   // decoder runs on an iPhone 17 Pro Max (jc-builds/Wan2.2-TI2V-5B-Turbo-iOS), so iOS is experimental.
-  wan22: { macos: "supported", windows: "supported", linux: "supported", ios: "experimental", android: "supported" },
+  wan22: {
+    macos: "supported",
+    windows: "supported",
+    linux: "supported",
+    ios: "experimental",
+    android: "supported"
+  },
   // 22B packs (24-44 GB). They load on desktop runtimes but no clip has been verified.
-  ltx23: { macos: "experimental", windows: "experimental", linux: "experimental", ios: "unsupported", android: "unsupported" },
-  ltx25: { macos: "experimental", windows: "experimental", linux: "experimental", ios: "unsupported", android: "unsupported" },
-  hunyuan15: { macos: "experimental", windows: "experimental", linux: "experimental", ios: "unsupported", android: "unsupported" },
-  lingbot: { macos: "experimental", windows: "experimental", linux: "experimental", ios: "unsupported", android: "unsupported" }
+  ltx23: {
+    macos: "experimental",
+    windows: "experimental",
+    linux: "experimental",
+    ios: "unsupported",
+    android: "unsupported"
+  },
+  ltx25: {
+    macos: "experimental",
+    windows: "experimental",
+    linux: "experimental",
+    ios: "unsupported",
+    android: "unsupported"
+  },
+  hunyuan15: {
+    macos: "experimental",
+    windows: "experimental",
+    linux: "experimental",
+    ios: "unsupported",
+    android: "unsupported"
+  },
+  lingbot: {
+    macos: "experimental",
+    windows: "experimental",
+    linux: "experimental",
+    ios: "unsupported",
+    android: "unsupported"
+  }
 });
 function videoSupportPlatform(platform) {
   if (platform === "darwin" || platform === "macos") return "macos";
@@ -10780,7 +10813,10 @@ function toDevice(question) {
   return deviceAfter(question, "to");
 }
 function deviceAfter(question, word) {
-  const named = new RegExp(`\\b${word} (?:my |the |this |your |a |another )?(\\w+(?: \\w+)?)`, "i").exec(question)?.[1];
+  const named = new RegExp(
+    `\\b${word} (?:my |the |this |your |a |another )?(\\w+(?: \\w+)?)`,
+    "i"
+  ).exec(question)?.[1];
   return named ? DEVICES.find(([, words]) => words.test(named))?.[0] ?? null : null;
 }
 var DEVICES_OF = /* @__PURE__ */ new Map();
@@ -10813,7 +10849,11 @@ function guideFindFlows(app, question, options = {}) {
     boostDocument: (id) => lift(ENTRIES2[id])
   }).slice(0, options.max ?? 3).map((r) => {
     const inLead = Object.values(r.match).filter((fields) => fields.includes("lead")).length;
-    return { ...ENTRIES2[r.id], score: r.score, coverage: Math.min(1, inLead / asked.size) };
+    return {
+      ...ENTRIES2[r.id],
+      score: r.score,
+      coverage: Math.min(1, inLead / asked.size)
+    };
   });
 }
 var WORD_WEIGHT = 0.3;
@@ -10836,7 +10876,9 @@ function int8FromBase64(text) {
   return out;
 }
 var MEANINGS = null;
-var meanings = () => MEANINGS ??= ENTRIES2.map((e) => GUIDE_KB_VECTORS[e.item.id] ? int8FromBase64(GUIDE_KB_VECTORS[e.item.id].v) : null);
+var meanings = () => MEANINGS ??= ENTRIES2.map(
+  (e) => GUIDE_KB_VECTORS[e.item.id] ? int8FromBase64(GUIDE_KB_VECTORS[e.item.id].v) : null
+);
 function nearest(question, vectors) {
   let best = -1;
   for (let row = 0; row + GUIDE_KB_VECTOR_DIM <= vectors.length; row += GUIDE_KB_VECTOR_DIM) {
@@ -10884,7 +10926,10 @@ function findByMeaning(app, question, vector, options) {
 var WHERE = {
   desktop: { desktop: "", mobile: "On your computer, in Off Grid AI Desktop:" },
   mobile: { desktop: "On your phone, in the Off Grid AI app:", mobile: "" },
-  extension: { desktop: "In the browser extension:", mobile: "In the browser extension on your computer:" },
+  extension: {
+    desktop: "In the browser extension:",
+    mobile: "In the browser extension on your computer:"
+  },
   cross: { desktop: "", mobile: "" }
 };
 var DEVICES = [
@@ -10942,7 +10987,10 @@ var MEANING_PICK_WITHIN = 0.12;
 var TROUBLE = /\b(why|crash\w*|slow\w*|error\w*|fail\w*|broken|stuck|freez\w*|hang\w*|not working|doesn'?t work|won'?t|can'?t find|missing)\b/i;
 function pickLabel(app, match) {
   const where = WHERE[match.item.surface][app].replace(/:$/, "").replace(/, in (?:the Off Grid AI app|Off Grid AI Desktop)$/, "");
-  const asked = match.kind === "flow" ? match.item.task : match.item.ask[0].replace(/\?$/, "").replace(/^(how (do|can) i|can i|can it|is there a way to|does it)\s+/i, "");
+  const asked = match.kind === "flow" ? match.item.task : match.item.ask[0].replace(/\?$/, "").replace(
+    /^(how (do|can) i|can i|can it|is there a way to|does it)\s+/i,
+    ""
+  );
   const what = asked.charAt(0).toUpperCase() + asked.slice(1);
   return where ? `${what} (${where.replace(/^On /, "on ").replace(/^In /, "in ")})` : what;
 }
@@ -10955,17 +11003,50 @@ function guideFlowOutcome(app, question, options = {}) {
   if (found[0]?.meaning !== void 0) {
     const best2 = found[0];
     if (best2.meaning < MEANING_FLOOR) return { kind: "model" };
-    if (!found[1] || best2.score - found[1].score >= MEANING_LEAD) return { kind: "flow", match: best2 };
-    return { kind: "pick", matches: found.filter((m) => best2.score - m.score <= MEANING_PICK_WITHIN).slice(0, PICK_MAX) };
+    if (!found[1] || best2.score - found[1].score >= MEANING_LEAD)
+      return { kind: "flow", match: best2 };
+    return {
+      kind: "pick",
+      matches: found.filter((m) => best2.score - m.score <= MEANING_PICK_WITHIN).slice(0, PICK_MAX)
+    };
   }
   const best = found[0];
   if (!best || best.coverage < SURE_COVERAGE) return { kind: "model" };
   const next = found[1];
   if (!next || next.score < best.score * CLEAR_LEAD) return { kind: "flow", match: best };
-  return { kind: "pick", matches: found.filter((m) => m.score >= best.score * PICK_WITHIN).slice(0, PICK_MAX) };
+  return {
+    kind: "pick",
+    matches: found.filter((m) => m.score >= best.score * PICK_WITHIN).slice(0, PICK_MAX)
+  };
 }
 var entryById = (id) => ENTRIES2.find((e) => e.item.id === id);
-var STOP2 = /* @__PURE__ */ new Set(["the", "and", "both", "are", "with", "for", "you", "your", "has", "have", "must", "need", "needs", "be", "on", "in", "a", "an", "of", "to", "is", "it", "that", "this", "or"]);
+var STOP2 = /* @__PURE__ */ new Set([
+  "the",
+  "and",
+  "both",
+  "are",
+  "with",
+  "for",
+  "you",
+  "your",
+  "has",
+  "have",
+  "must",
+  "need",
+  "needs",
+  "be",
+  "on",
+  "in",
+  "a",
+  "an",
+  "of",
+  "to",
+  "is",
+  "it",
+  "that",
+  "this",
+  "or"
+]);
 var conditionWords = (text) => text.toLowerCase().replace(/wi-?fi/g, "wifi").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP2.has(w));
 var NEGATED = /\b(not|no|don'?t|doesn'?t|isn'?t|aren'?t|without|different|another|other|away|outside|lack|missing)\b/i;
 function guideBranchFor(afterId, question, platform) {
@@ -10978,7 +11059,8 @@ function guideBranchFor(afterId, question, platform) {
     if (words.length === 0) continue;
     const share = words.filter((w) => asked.has(w)).length / words.length;
     const entry = entryById(r.otherwise);
-    if (entry && visible(entry.item, platform) && share >= 0.5 && (!best || share > best.share)) best = { entry, share };
+    if (entry && visible(entry.item, platform) && share >= 0.5 && (!best || share > best.share))
+      best = { entry, share };
   }
   return best?.entry ?? null;
 }
@@ -11011,7 +11093,8 @@ function guideLastFlowId(answers) {
 function guideFlowAnswer(app, question, topics, options = {}) {
   const outcome = guideFlowOutcome(app, question, options);
   if (outcome.kind === "model") return null;
-  if (outcome.kind === "flow") return guideFlowText(app, outcome.match, new Set(topics.map((t) => t.id)), options.platform);
+  if (outcome.kind === "flow")
+    return guideFlowText(app, outcome.match, new Set(topics.map((t) => t.id)), options.platform);
   return ["Which one?", ...outcome.matches.map((m) => pickMarker(app, m))].join("\n");
 }
 function guideFlowAnswerById(app, id, topics, platform) {
@@ -11026,7 +11109,10 @@ function guideFlowFacts(app, found) {
     const f = m.item;
     return `- ${where ? `${where} ` : ""}${f.task}: ${f.steps.map(sayStep).join(" \u2192 ")}. ${f.pro ? "Pro." : "Free."}${f.note ? ` ${f.note}` : ""}`;
   });
-  return ["Exact steps in the app (give them exactly as written, in this order; never other menus):", ...lines2].join("\n");
+  return [
+    "Exact steps in the app (give them exactly as written, in this order; never other menus):",
+    ...lines2
+  ].join("\n");
 }
 
 // src/product-guide.ts
@@ -11045,9 +11131,21 @@ var DESKTOP_BEYOND_GROUP = { id: "beyond", title: "On your phone and browser" };
 var PRICE = "Pro costs $119 once or $7.99 a month and covers up to 5 devices.";
 var STARTERS = {
   desktop: [
-    { question: "What can it do with my meetings?", intro: { topic: "meetings" }, show: ["meetings", "entities", "actions"] },
-    { question: "What works on my phone?", intro: { topic: "phone" }, show: ["phone", "phone-voice", "phone-video"] },
-    { question: "How do I fix my writing in any app?", intro: { topic: "scribe" }, show: ["scribe"] },
+    {
+      question: "What can it do with my meetings?",
+      intro: { topic: "meetings" },
+      show: ["meetings", "entities", "actions"]
+    },
+    {
+      question: "What works on my phone?",
+      intro: { topic: "phone" },
+      show: ["phone", "phone-voice", "phone-video"]
+    },
+    {
+      question: "How do I fix my writing in any app?",
+      intro: { topic: "scribe" },
+      show: ["scribe"]
+    },
     {
       question: "What does the browser extension do?",
       intro: { topic: "extension" },
@@ -11061,7 +11159,14 @@ var STARTERS = {
       show: ["phone-chat", "phone-voice", "phone-images"],
       also: {
         say: "Also offline:",
-        ids: ["phone-vision", "phone-speech", "phone-documents", "phone-notes", "phone-improve", "phone-vault"]
+        ids: [
+          "phone-vision",
+          "phone-speech",
+          "phone-documents",
+          "phone-notes",
+          "phone-improve",
+          "phone-vault"
+        ]
       },
       outro: ["Downloading a model needs internet once."]
     },
@@ -11079,9 +11184,16 @@ var STARTERS = {
       question: "What does Pro add on my phone?",
       intro: "Free on this phone: {free}. Pro adds:",
       show: ["pro-here"],
-      outro: ["On your computer, Pro also writes up your meetings and finds anything that was on your screen.", PRICE]
+      outro: [
+        "On your computer, Pro also writes up your meetings and finds anything that was on your screen.",
+        PRICE
+      ]
     },
-    { question: "What can my computer add?", intro: { topic: "computer" }, show: ["computer", "extension"] }
+    {
+      question: "What can my computer add?",
+      intro: { topic: "computer" },
+      show: ["computer", "extension"]
+    }
   ]
 };
 var GUIDE_STARTERS = {
@@ -11132,7 +11244,11 @@ var GUIDE_TOPICS = [
     label: import_features.FEATURE_NAMES.models,
     tagline: "Pick the AI that fits your computer.",
     description: "Download chat, vision, voice and image models in one click. Off Grid AI picks the size that fits your memory, or you can connect your own Ollama or LM Studio server.",
-    highlights: ["Sized for your computer", "Vision models read images", "Remote servers over your network"],
+    highlights: [
+      "Sized for your computer",
+      "Vision models read images",
+      "Remote servers over your network"
+    ],
     where: "computer",
     pro: false,
     groups: { desktop: "private" }
@@ -11270,7 +11386,11 @@ var GUIDE_TOPICS = [
     labels: { mobile: import_features.FEATURE_NAMES.video },
     tagline: "One sentence becomes a short clip.",
     description: "Type a line or pick a photo and the phone makes a short film. It can also send the work to your computer when the phone is slower.",
-    highlights: ["Made on your phone or your computer", "Every film carries an AI label", "Part of Pro"],
+    highlights: [
+      "Made on your phone or your computer",
+      "Every film carries an AI label",
+      "Part of Pro"
+    ],
     where: "phone",
     pro: true,
     groups: phoneGroup("create", true),
@@ -11344,11 +11464,26 @@ var GUIDE_TOPICS = [
   },
   {
     id: "phone-models",
-    keywords: ["model", "download", "server", "ollama", "gpu", "faster", "speed", "slow", "hardware"],
+    keywords: [
+      "model",
+      "download",
+      "server",
+      "ollama",
+      "gpu",
+      "faster",
+      "speed",
+      "slow",
+      "hardware"
+    ],
     label: import_features.FEATURE_NAMES.models,
     tagline: "Pick the AI that fits your phone.",
     description: "Download chat, vision, image and voice models sized for your phone's memory. Or use the bigger models on your computer or your own server over your network. For faster answers, run the model on the phone's GPU: Settings, then Model settings, then General, then Text model hardware, then GPU.",
-    highlights: ["Sized for your phone", "GPU for faster answers", "Remote servers over your network", "Free"],
+    highlights: [
+      "Sized for your phone",
+      "GPU for faster answers",
+      "Remote servers over your network",
+      "Free"
+    ],
     where: "phone",
     pro: false,
     groups: phoneGroup("connect")
@@ -11407,7 +11542,10 @@ function topicFor(byId, raw) {
   return void 0;
 }
 var ID_NOTE = /\s*\(\s*(?:id\s*:\s*)?([a-z0-9-]+)\s*\)/gi;
-var tidy = (text, ids) => text.replace(ID_NOTE, (note, id) => ids.has(id.toLowerCase()) || /^\s*\(\s*id\s*:/i.test(note) ? "" : note).replace(EMPTY_ITEM, "").replace(/\n{3,}/g, "\n\n").trim();
+var tidy = (text, ids) => text.replace(
+  ID_NOTE,
+  (note, id) => ids.has(id.toLowerCase()) || /^\s*\(\s*id\s*:/i.test(note) ? "" : note
+).replace(EMPTY_ITEM, "").replace(/\n{3,}/g, "\n\n").trim();
 var STOP3 = new Set(
   "the and for with what how can does do did you your this that there are is was it its can't cant my me our off grid app use using get make want need about from into have has will would could should when where which who why any all".split(
     " "
@@ -11467,7 +11605,9 @@ function guideGrounding(surface, topics, history, options = {}) {
     (m) => m.meaning !== void 0 ? m.meaning >= 0.5 : m.coverage >= 0.5 && m.score * 2 >= found[0].score
   );
   const relevant = guideRelevantTopics(history, topics);
-  const flowTopics = topics.filter((t) => flows.some((m) => m.item.topic === t.id) && !relevant.includes(t));
+  const flowTopics = topics.filter(
+    (t) => flows.some((m) => m.item.topic === t.id) && !relevant.includes(t)
+  );
   const prompt = guideSystemPrompt(surface, [...flowTopics, ...relevant]);
   return flows.length > 0 ? `${prompt}
 
@@ -11485,7 +11625,9 @@ function guideProSummary(surface, topics) {
       for (const h of t.highlights)
         if (/\(Pro\)$/.test(h)) add(t.where, `- ${h.replace(/\s*\(Pro\)$/, "")} [[show:${t.id}]]`);
   }
-  const free = topics.filter((t) => !t.pro && t.where === (surface === "desktop" ? "computer" : "phone"));
+  const free = topics.filter(
+    (t) => !t.pro && t.where === (surface === "desktop" ? "computer" : "phone")
+  );
   return [
     "Off Grid AI is free to use. Pro adds more. When asked what Pro adds, name these:",
     // This device first: on the phone, what the phone gains leads.
@@ -11500,12 +11642,19 @@ function guideStarterAnswer(surface, question, topics) {
   if (!starter) return null;
   const byId = new Map(topics.map((t) => [t.id, t]));
   const here = surface === "desktop" ? "computer" : "phone";
-  const show = starter.show.flatMap((id) => id === "pro-here" ? topics.filter((t) => t.pro && t.where === here).map((t) => t.id) : [id]).filter((id) => byId.has(id));
+  const show = starter.show.flatMap(
+    (id) => id === "pro-here" ? topics.filter((t) => t.pro && t.where === here).map((t) => t.id) : [id]
+  ).filter((id) => byId.has(id));
   if (show.length === 0) return null;
   let intro;
   if (typeof starter.intro === "string") {
     const free = topics.filter((t) => !t.pro && t.where === here).map((t, i) => i === 0 ? t.label : t.label.toLowerCase());
-    intro = [starter.intro.replace("{free}", free.length > 1 ? `${free.slice(0, -1).join(", ")} and ${free.at(-1)}` : free.join(""))];
+    intro = [
+      starter.intro.replace(
+        "{free}",
+        free.length > 1 ? `${free.slice(0, -1).join(", ")} and ${free.at(-1)}` : free.join("")
+      )
+    ];
   } else {
     const topic = byId.get(starter.intro.topic);
     if (!topic) return null;
@@ -11607,7 +11756,10 @@ function guideTurnsToSend(history, max = 7) {
   );
   return sent.slice(-max).map((t) => {
     const content = t.content;
-    return typeof content === "string" && /\[\[(next|flow):/.test(content) ? { ...t, content: content.replace(NEXT, "").replace(FLOW, "").replace(/\n{3,}/g, "\n\n").trim() } : t;
+    return typeof content === "string" && /\[\[(next|flow):/.test(content) ? {
+      ...t,
+      content: content.replace(NEXT, "").replace(FLOW, "").replace(/\n{3,}/g, "\n\n").trim()
+    } : t;
   });
 }
 var GUIDE_I18N_KEYS = [
@@ -11624,21 +11776,66 @@ var GUIDE_I18N_KEYS = [
 var DEFAULT_WEB_SEARCH_SETTINGS = { provider: "builtin" };
 var WEB_SEARCH_PROVIDERS = [
   { id: "builtin", label: "Built in", detail: "Free. No account or key.", needs: "nothing" },
-  { id: "searxng", label: "Your SearXNG server", detail: "Private search on a server you run.", needs: "address" },
-  { id: "brave", label: "Brave Search API", detail: "Your key from api-dashboard.search.brave.com.", needs: "key" },
+  {
+    id: "searxng",
+    label: "Your SearXNG server",
+    detail: "Private search on a server you run.",
+    needs: "address"
+  },
+  {
+    id: "brave",
+    label: "Brave Search API",
+    detail: "Your key from api-dashboard.search.brave.com.",
+    needs: "key"
+  },
   { id: "tavily", label: "Tavily", detail: "Your key from app.tavily.com.", needs: "key" },
   { id: "exa", label: "Exa", detail: "Your key from dashboard.exa.ai.", needs: "key" },
-  { id: "serper", label: "Serper", detail: "Google results. Your key from serper.dev.", needs: "key" },
+  {
+    id: "serper",
+    label: "Serper",
+    detail: "Google results. Your key from serper.dev.",
+    needs: "key"
+  },
   { id: "jina", label: "Jina", detail: "Your key from jina.ai.", needs: "key" },
   { id: "kagi", label: "Kagi", detail: "Your key from kagi.com/settings/api.", needs: "key" },
-  { id: "perplexity", label: "Perplexity", detail: "Your key from perplexity.ai/settings/api.", needs: "key" },
-  { id: "serpapi", label: "SerpApi", detail: "Google results. Your key from serpapi.com.", needs: "key" },
-  { id: "searchapi", label: "SearchApi", detail: "Google results. Your key from searchapi.io.", needs: "key" },
+  {
+    id: "perplexity",
+    label: "Perplexity",
+    detail: "Your key from perplexity.ai/settings/api.",
+    needs: "key"
+  },
+  {
+    id: "serpapi",
+    label: "SerpApi",
+    detail: "Google results. Your key from serpapi.com.",
+    needs: "key"
+  },
+  {
+    id: "searchapi",
+    label: "SearchApi",
+    detail: "Google results. Your key from searchapi.io.",
+    needs: "key"
+  },
   { id: "youcom", label: "You.com", detail: "Your key from api.you.com.", needs: "key" },
   { id: "linkup", label: "Linkup", detail: "Your key from app.linkup.so.", needs: "key" },
-  { id: "mojeek", label: "Mojeek", detail: "Its own index, no tracking. Your key from mojeek.com.", needs: "key" },
-  { id: "serpstack", label: "Serpstack", detail: "Google results. Your key from serpstack.com.", needs: "key" },
-  { id: "ollama", label: "Ollama web search", detail: "Your key from ollama.com/settings/keys.", needs: "key" },
+  {
+    id: "mojeek",
+    label: "Mojeek",
+    detail: "Its own index, no tracking. Your key from mojeek.com.",
+    needs: "key"
+  },
+  {
+    id: "serpstack",
+    label: "Serpstack",
+    detail: "Google results. Your key from serpstack.com.",
+    needs: "key"
+  },
+  {
+    id: "ollama",
+    label: "Ollama web search",
+    detail: "Your key from ollama.com/settings/keys.",
+    needs: "key"
+  },
   { id: "bocha", label: "Bocha", detail: "Your key from open.bochaai.com.", needs: "key" }
 ];
 function webSearchNeeds(provider) {
@@ -11679,9 +11876,15 @@ var WebSearchUnavailableError = class extends Error {
     this.reasons = reasons;
     this.name = "WebSearchUnavailableError";
   }
-  reasons;
 };
-var NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+var NAMED_ENTITIES = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " "
+};
 function decodeEntities(text) {
   return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (entity, body) => {
     if (body.startsWith("#x")) return String.fromCodePoint(Number.parseInt(body.slice(2), 16));
@@ -11714,7 +11917,11 @@ function parseBingRss(xml) {
   return results;
 }
 function parseDuckDuckGoLite(html) {
-  const links = [...html.matchAll(/<a[^>]*href="(https?:\/\/[^"]+)"[^>]*class='result-link'[^>]*>([\s\S]*?)<\/a>/g)];
+  const links = [
+    ...html.matchAll(
+      /<a[^>]*href="(https?:\/\/[^"]+)"[^>]*class='result-link'[^>]*>([\s\S]*?)<\/a>/g
+    )
+  ];
   const snippets = [...html.matchAll(/class='result-snippet'[^>]*>([\s\S]*?)<\/td>/g)];
   return links.map((m, i) => ({
     title: textOf(m[2] ?? ""),
@@ -11729,7 +11936,11 @@ function parseBravePage(html) {
     const title = /class="[^"]*title[^"]*"[^>]*>([^<]+)</.exec(block)?.[1] ?? /<a[^>]*href="https?:\/\/[^"]*"[^>]*>\s*<span[^>]*>([^<]+)/.exec(block)?.[1];
     const snippet = braveSnippet(block);
     if (!title && !snippet) continue;
-    results.push({ title: title ? textOf(title) : "(no title)", url: url ? decodeEntities(url) : "", snippet: snippet ? textOf(snippet) : "" });
+    results.push({
+      title: title ? textOf(title) : "(no title)",
+      url: url ? decodeEntities(url) : "",
+      snippet: snippet ? textOf(snippet) : ""
+    });
   }
   return results.length ? results : parseBraveLinks(html);
 }
@@ -11738,9 +11949,12 @@ function braveSnippet(block) {
 }
 function parseBraveLinks(html) {
   const results = [];
-  for (const m of html.matchAll(/<a[^>]*href="(https?:\/\/(?!search\.brave)[^"]*)"[^>]*>([^<]{10,})<\/a>/g)) {
+  for (const m of html.matchAll(
+    /<a[^>]*href="(https?:\/\/(?!search\.brave)[^"]*)"[^>]*>([^<]{10,})<\/a>/g
+  )) {
     const title = textOf(m[2] ?? "");
-    if (!title.includes("Brave")) results.push({ title, url: decodeEntities(m[1] ?? ""), snippet: "" });
+    if (!title.includes("Brave"))
+      results.push({ title, url: decodeEntities(m[1] ?? ""), snippet: "" });
   }
   return results;
 }
@@ -11801,25 +12015,50 @@ function normalizeSearxngUrl(raw) {
   return url.replace(/\/+$/, "").replace(/\/search$/i, "");
 }
 var q = encodeURIComponent;
-var bearer = (key) => ({ "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${key}` });
-var postJson = (url, headers, body) => ({ url, init: { method: "POST", headers, body: JSON.stringify(body) } });
+var bearer = (key) => ({
+  "Content-Type": "application/json",
+  Accept: "application/json",
+  Authorization: `Bearer ${key}`
+});
+var postJson = (url, headers, body) => ({
+  url,
+  init: { method: "POST", headers, body: JSON.stringify(body) }
+});
 var KEYED_APIS = {
   exa: {
-    request: (s, k) => postJson("https://api.exa.ai/search", bearer(k), { query: s, numResults: 10, type: "auto", contents: { text: { maxCharacters: 400 } } }),
+    request: (s, k) => postJson("https://api.exa.ai/search", bearer(k), {
+      query: s,
+      numResults: 10,
+      type: "auto",
+      contents: { text: { maxCharacters: 400 } }
+    }),
     list: (d) => d?.results,
     title: ["title"],
     url: ["url"],
     snippet: ["text"]
   },
   serper: {
-    request: (s, k) => postJson("https://google.serper.dev/search", { "Content-Type": "application/json", "X-API-KEY": k }, { q: s }),
+    request: (s, k) => postJson(
+      "https://google.serper.dev/search",
+      { "Content-Type": "application/json", "X-API-KEY": k },
+      { q: s }
+    ),
     list: (d) => d?.organic,
     title: ["title"],
     url: ["link"],
     snippet: ["snippet"]
   },
   jina: {
-    request: (s, k) => postJson("https://s.jina.ai/", { "Content-Type": "application/json", Accept: "application/json", Authorization: k, "X-Retain-Images": "none" }, { q: s, count: 10 }),
+    request: (s, k) => postJson(
+      "https://s.jina.ai/",
+      {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: k,
+        "X-Retain-Images": "none"
+      },
+      { q: s, count: 10 }
+    ),
     list: (d) => d?.data,
     title: ["title"],
     url: ["url"],
@@ -11840,42 +12079,62 @@ var KEYED_APIS = {
     snippet: ["snippet"]
   },
   serpapi: {
-    request: (s, k) => ({ url: `https://serpapi.com/search?engine=google&q=${q(s)}&api_key=${q(k)}`, init: { headers: { Accept: "application/json" } } }),
+    request: (s, k) => ({
+      url: `https://serpapi.com/search?engine=google&q=${q(s)}&api_key=${q(k)}`,
+      init: { headers: { Accept: "application/json" } }
+    }),
     list: (d) => d?.organic_results,
     title: ["title"],
     url: ["link"],
     snippet: ["snippet"]
   },
   searchapi: {
-    request: (s, k) => ({ url: `https://www.searchapi.io/api/v1/search?engine=google&q=${q(s)}&api_key=${q(k)}`, init: { headers: { Accept: "application/json" } } }),
+    request: (s, k) => ({
+      url: `https://www.searchapi.io/api/v1/search?engine=google&q=${q(s)}&api_key=${q(k)}`,
+      init: { headers: { Accept: "application/json" } }
+    }),
     list: (d) => d?.organic_results,
     title: ["title"],
     url: ["link"],
     snippet: ["snippet"]
   },
   youcom: {
-    request: (s, k) => ({ url: `https://ydc-index.io/v1/search?query=${q(s)}&count=10`, init: { headers: { Accept: "application/json", "X-API-KEY": k } } }),
+    request: (s, k) => ({
+      url: `https://ydc-index.io/v1/search?query=${q(s)}&count=10`,
+      init: { headers: { Accept: "application/json", "X-API-KEY": k } }
+    }),
     list: (d) => d?.results?.web,
     title: ["title"],
     url: ["url"],
     snippet: ["description", "snippets"]
   },
   linkup: {
-    request: (s, k) => postJson("https://api.linkup.so/v1/search", bearer(k), { q: s, depth: "standard", outputType: "searchResults", maxResults: 10 }),
+    request: (s, k) => postJson("https://api.linkup.so/v1/search", bearer(k), {
+      q: s,
+      depth: "standard",
+      outputType: "searchResults",
+      maxResults: 10
+    }),
     list: (d) => d?.results ?? d?.sources,
     title: ["name", "title"],
     url: ["url"],
     snippet: ["content", "snippet"]
   },
   mojeek: {
-    request: (s, k) => ({ url: `https://api.mojeek.com/search?q=${q(s)}&api_key=${q(k)}&fmt=json&t=10`, init: { headers: { Accept: "application/json" } } }),
+    request: (s, k) => ({
+      url: `https://api.mojeek.com/search?q=${q(s)}&api_key=${q(k)}&fmt=json&t=10`,
+      init: { headers: { Accept: "application/json" } }
+    }),
     list: (d) => d?.response?.results,
     title: ["title"],
     url: ["url"],
     snippet: ["desc"]
   },
   serpstack: {
-    request: (s, k) => ({ url: `https://api.serpstack.com/search?access_key=${q(k)}&query=${q(s)}`, init: { headers: { Accept: "application/json" } } }),
+    request: (s, k) => ({
+      url: `https://api.serpstack.com/search?access_key=${q(k)}&query=${q(s)}`,
+      init: { headers: { Accept: "application/json" } }
+    }),
     list: (d) => d?.organic_results,
     title: ["title"],
     url: ["url"],
@@ -11889,7 +12148,12 @@ var KEYED_APIS = {
     snippet: ["content"]
   },
   bocha: {
-    request: (s, k) => postJson("https://api.bochaai.com/v1/web-search", bearer(k), { query: s, summary: true, freshness: "noLimit", count: 10 }),
+    request: (s, k) => postJson("https://api.bochaai.com/v1/web-search", bearer(k), {
+      query: s,
+      summary: true,
+      freshness: "noLimit",
+      count: 10
+    }),
     list: (d) => d?.data?.webPages?.value,
     title: ["name"],
     url: ["url"],
@@ -11908,7 +12172,11 @@ function parseKeyedApi(provider, body) {
   const api = KEYED_APIS[provider];
   const list = api ? api.list(parseJson(body)) : null;
   if (!api || !Array.isArray(list)) return [];
-  return list.map((item) => ({ title: fieldOf(item, api.title), url: fieldOf(item, api.url), snippet: fieldOf(item, api.snippet) })).filter((r) => r.url && r.title).map((r) => ({ title: textOf(r.title), url: r.url, snippet: textOf(r.snippet).slice(0, 400) }));
+  return list.map((item) => ({
+    title: fieldOf(item, api.title),
+    url: fieldOf(item, api.url),
+    snippet: fieldOf(item, api.snippet)
+  })).filter((r) => r.url && r.title).map((r) => ({ title: textOf(r.title), url: r.url, snippet: textOf(r.snippet).slice(0, 400) }));
 }
 function chosenProvider(settings, apiKey) {
   switch (settings?.provider) {
@@ -11952,7 +12220,11 @@ function chosenProvider(settings, apiKey) {
       const id = settings?.provider;
       const api = id ? KEYED_APIS[id] : void 0;
       if (!id || !api || !apiKey) return null;
-      return { name: id, request: (s) => api.request(s, apiKey), parse: (body) => parseKeyedApi(id, body) };
+      return {
+        name: id,
+        request: (s) => api.request(s, apiKey),
+        parse: (body) => parseKeyedApi(id, body)
+      };
     }
   }
 }
@@ -11980,7 +12252,8 @@ async function ask(provider, query, env) {
     const body = await response.text();
     if (isChallengePage(body)) return { refused: WEB_SEARCH_REASONS.botCheck };
     const results = provider.parse(body);
-    if (provider.checkRelevance && results.length && !mentionsQuery(query, results)) return { refused: WEB_SEARCH_REASONS.unrelated };
+    if (provider.checkRelevance && results.length && !mentionsQuery(query, results))
+      return { refused: WEB_SEARCH_REASONS.unrelated };
     return { results };
   } catch (error) {
     if (controller.signal.aborted) return { refused: WEB_SEARCH_REASONS.late };

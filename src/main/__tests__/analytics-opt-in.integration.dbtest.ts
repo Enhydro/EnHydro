@@ -62,6 +62,7 @@ import { POSTHOG_HOST } from '../analytics/config'
 import { ANALYTICS_CHANNELS, ANALYTICS_SETTING_KEYS } from '../../shared/analytics'
 import { createOfflineFetchBoundary } from './harness/offline-fetch'
 import { startFakePostHog, type FakePostHog } from './harness/fake-posthog'
+import { removeProfile } from './harness/remove-profile'
 
 configureRuntime({ dataDir: TMP_DIR, modelsDir: path.join(TMP_DIR, 'models') })
 
@@ -133,8 +134,8 @@ afterEach(async () => {
   }
 })
 
-afterAll(() => {
-  fs.rmSync(TMP_DIR, { recursive: true, force: true })
+afterAll(async () => {
+  await removeProfile(TMP_DIR)
 })
 
 describe('opt-in analytics', () => {

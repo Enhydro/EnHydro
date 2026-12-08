@@ -148,8 +148,13 @@ export async function startKevRuntimeStore(root: string): Promise<KevRuntimeStor
     )
   }
 
+  let runIndex = 0
+  let currentData = data
+
   return {
-    data,
+    get data(): string {
+      return currentData
+    },
     archive,
     sha256,
     recordFile,
@@ -162,22 +167,27 @@ export async function startKevRuntimeStore(root: string): Promise<KevRuntimeStor
     },
     writeManifest,
     reset: async () => {
-      fs.rmSync(data, { recursive: true, force: true })
+      const prevData = currentData
+      runIndex += 1
+      currentData = path.join(root, `data-${runIndex}`)
+      void fs.promises
+        .rm(prevData, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+        .catch(() => undefined)
       fs.rmSync(recordFile, { force: true })
       requests.length = 0
       served = archive
       override = null
-      configureRuntime({ dataDir: data, binRoots: [bin], resourceDirs: [resources] })
+      configureRuntime({ dataDir: currentData, binRoots: [bin], resourceDirs: [resources] })
       sparseFile(path.join(bin, 'kev-local-server.py'), 1)
       writeManifest()
-      await installKevModelFiles(path.join(data, 'models'))
+      await installKevModelFiles(path.join(currentData, 'models'))
       process.env.KEV_TEST_RECORD = recordFile
     },
     close: async () => {
       delete process.env.KEV_TEST_RECORD
       configureRuntime({ dataDir: undefined, binRoots: undefined, resourceDirs: undefined })
       await new Promise<void>((resolve) => server.close(() => resolve()))
-      fs.rmSync(root, { recursive: true, force: true })
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
     }
   }
 }

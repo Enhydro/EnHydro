@@ -58,6 +58,10 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
     Array<{ id: number; title: string; startTs: number; location?: string }>
   >([])
   const [dayTab, setDayTab] = useState<'behind' | 'ahead'>('behind')
+  const [calendarConnected, setCalendarConnected] = useState(false)
+  const [icsInput, setIcsInput] = useState('')
+  const [icsBusy, setIcsBusy] = useState(false)
+  const [icsStatus, setIcsStatus] = useState<string | null>(null)
   const [exportNote, setExportNote] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -67,7 +71,7 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
     try {
-      const [actRes, journalRes, actionsRes, aheadRes] = await Promise.all([
+      const [actRes, journalRes, actionsRes, aheadRes, todayRes, icsRes] = await Promise.all([
         availableDesktopApi()
           .crmDayActivity?.(dayStart, dayEnd)
           .catch(() => null),
@@ -77,11 +81,35 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
           .catch(() => []),
         availableDesktopApi()
           .crmAhead?.()
-          .catch(() => null)
+          .catch(() => null),
+        window.api.proInvoke?.('crm:today').catch(() => null),
+        window.api.proInvoke?.('crm:calendar-ics:get').catch(() => null)
       ])
-      if (aheadRes && typeof aheadRes === 'object' && 'events' in aheadRes) {
-        const ev = (aheadRes as { events?: typeof aheadEvents }).events
-        if (Array.isArray(ev)) setAheadEvents(ev)
+      if (icsRes && typeof icsRes === 'object' && 'url' in icsRes) {
+        const savedUrl = (icsRes as { url?: string | null }).url
+        setIcsInput(typeof savedUrl === 'string' ? savedUrl : '')
+      }
+      if (todayRes && typeof todayRes === 'object') {
+        const today = todayRes as {
+          calendarConnected?: boolean
+          events?: typeof aheadEvents
+          todos?: typeof openTodos
+        }
+        setCalendarConnected(Boolean(today.calendarConnected))
+        if (Array.isArray(today.events)) setAheadEvents(today.events)
+        if (Array.isArray(today.todos)) setOpenTodos(today.todos)
+      } else {
+        if (aheadRes && typeof aheadRes === 'object' && 'events' in aheadRes) {
+          const ev = (aheadRes as { events?: typeof aheadEvents }).events
+          if (Array.isArray(ev)) setAheadEvents(ev)
+        }
+        if (Array.isArray(actionsRes)) {
+          setOpenTodos(
+            (actionsRes as Array<{ id: number; text: string; due?: string; status: string }>).filter(
+              (a) => a.status === 'open'
+            )
+          )
+        }
       }
       if (actRes && typeof actRes === 'object') {
         setActivity(actRes as DayActivityData)
@@ -90,13 +118,6 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
         setJournal(String((journalRes as { text?: string }).text ?? ''))
       } else {
         setJournal('')
-      }
-      if (Array.isArray(actionsRes)) {
-        setOpenTodos(
-          (actionsRes as Array<{ id: number; text: string; due?: string; status: string }>).filter(
-            (a) => a.status === 'open'
-          )
-        )
       }
     } finally {
       setLoading(false)
@@ -219,7 +240,9 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
           </div>
           {aheadEvents.length === 0 ? (
             <p className="text-xs text-neutral-500">
-              No upcoming scheduled meetings yet. Great window for protected deep work.
+              {calendarConnected
+                ? 'No upcoming scheduled meetings yet. Great window for protected deep work.'
+                : 'Calendar not connected. Add a read-only ICS calendar link below to see upcoming events.'}
             </p>
           ) : (
             <ul className="space-y-2">
@@ -234,6 +257,101 @@ export function DayScreen({ ctx }: { ctx: ProViewContext }): React.JSX.Element {
               ))}
             </ul>
           )}
+          <form
+            aria-label="Read-only ICS calendar link"
+            className="mt-3 flex flex-wrap items-center gap-2 border-t border-neutral-800/80 pt-3"
+            onSubmit={async (event) => {
+              event.preventDefault()
+              setIcsBusy(true)
+              setIcsStatus(null)
+              try {
+                const res = (await window.api.proInvoke?.(
+                  'crm:calendar-ics:set',
+                  icsInput
+                )) as { url?: string | null; syncedCount?: number } | undefined
+                setIcsStatus(
+                  res?.url
+                    ? `Synced ${res.syncedCount ?? 0} calendar events.`
+                    : 'Calendar link removed.'
+                )
+                await load()
+              } catch (error) {
+                setIcsStatus(error instanceof Error ? error.message : String(error))
+              } finally {
+                setIcsBusy(false)
+              }
+            }}
+          >
+            <input
+              aria-label="Private ICS calendar URL"
+              type="url"
+              placeholder="Paste Google or Outlook.com private .ics link"
+              value={icsInput}
+              onChange={(event) => setIcsInput(event.target.value)}
+              className="min-w-64 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-xs text-neutral-100"
+            />
+            <Button type="submit" size="sm" variant="secondary" disabled={icsBusy}>
+              Save &amp; sync
+            </Button>
+            {calendarConnected ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={icsBusy}
+                  onClick={async () => {
+                    setIcsBusy(true)
+                    setIcsStatus(null)
+                    try {
+                      const res = (await window.api.proInvoke?.('crm:calendar-ics:sync')) as
+                        | { syncedCount?: number }
+                        | undefined
+                      setIcsStatus(`Synced ${res?.syncedCount ?? 0} calendar events.`)
+                      await load()
+                    } catch (error) {
+                      setIcsStatus(error instanceof Error ? error.message : String(error))
+                    } finally {
+                      setIcsBusy(false)
+                    }
+                  }}
+                >
+                  Sync now
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={icsBusy}
+                  onClick={async () => {
+                    setIcsBusy(true)
+                    setIcsStatus(null)
+                    try {
+                      await window.api.proInvoke?.('crm:calendar-ics:set', null)
+                      setIcsInput('')
+                      setIcsStatus('Calendar link removed.')
+                      await load()
+                    } catch (error) {
+                      setIcsStatus(error instanceof Error ? error.message : String(error))
+                    } finally {
+                      setIcsBusy(false)
+                    }
+                  }}
+                >
+                  Disconnect
+                </Button>
+              </>
+            ) : null}
+            {icsStatus ? (
+              <span role="status" className="w-full text-xs text-neutral-400">
+                {icsStatus}
+              </span>
+            ) : null}
+          </form>
+          <p className="mt-1.5 text-[11px] text-neutral-500">
+            Note: Only https:// and webcal:// feeds are supported; recurring rules (RRULE) and
+            non-UTC/local TZID timezones are not expanded.
+          </p>
         </section>
       ) : null}
 

@@ -1,8 +1,11 @@
 import crypto from 'node:crypto'
 import type { ProMainApi } from '@offgrid/core/main/bootstrap/loadProFeaturesMain'
+import { HOOKS } from '@offgrid/core/main/bootstrap/hookRegistry'
 import { ensureProCrmSchema, getProKv, setProKv } from '../crm/schema'
+import { formatTodayPromptNote, getTodaySummary } from '../crm/today-context'
 import { isGodPersonalityId } from '../../shared/god-personalities'
 import { startGodRoutineScheduler } from './god-routine-scheduler'
+import { createGodStage2ToolExtension } from './god-tools'
 import {
   DEFAULT_GOD_SETTINGS,
   resolveGodSettings,
@@ -15,6 +18,8 @@ const GOD_ROUTINES_KEY = 'god:routines'
 
 export function registerGodService(api: ProMainApi): void {
   ensureProCrmSchema(api)
+  api.registerHook(HOOKS.godTodayContext, () => formatTodayPromptNote(getTodaySummary(api)))
+  api.registerToolExtension(createGodStage2ToolExtension(api))
 
   const getSettings = (): GodSettings =>
     resolveGodSettings(getProKv<Partial<GodSettings> | null>(api, GOD_SETTINGS_KEY, {}) ?? {})
@@ -29,13 +34,20 @@ export function registerGodService(api: ProMainApi): void {
     if (isGodPersonalityId(patch?.personality)) next.personality = patch.personality
     if (typeof patch?.useMemory === 'boolean') next.useMemory = patch.useMemory
     if (Array.isArray(patch?.rules)) {
-      next.rules = patch.rules.filter((rule) => typeof rule === 'string' && rule.trim())
+      next.rules = patch.rules
+        .filter((rule): rule is string => typeof rule === 'string' && rule.trim().length > 0)
+        .map((rule) => rule.trim().slice(0, 300))
+        .slice(0, 30)
     }
-    if (typeof patch?.wakeWord === 'string') next.wakeWord = patch.wakeWord
     if (typeof patch?.proactiveEnabled === 'boolean') next.proactiveEnabled = patch.proactiveEnabled
-    if (typeof patch?.morningBriefTime === 'string') next.morningBriefTime = patch.morningBriefTime
-    if (Number.isFinite(patch?.meetingPrepMinutes) && patch?.meetingPrepMinutes !== undefined) {
-      next.meetingPrepMinutes = patch.meetingPrepMinutes
+    if (
+      typeof patch?.morningBriefTime === 'string' &&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.morningBriefTime.trim())
+    ) {
+      next.morningBriefTime = patch.morningBriefTime.trim()
+    }
+    if (typeof patch?.meetingPrepMinutes === 'number' && Number.isFinite(patch.meetingPrepMinutes)) {
+      next.meetingPrepMinutes = Math.max(0, Math.min(120, Math.round(patch.meetingPrepMinutes)))
     }
     setProKv(api, GOD_SETTINGS_KEY, next)
     return next
@@ -97,6 +109,48 @@ export function registerGodService(api: ProMainApi): void {
       )
         return null
       const next = { ...routine, daily: input.daily, schedule: input.schedule }
+      storeRoutines(current.map((item) => (item.id === next.id ? next : item)))
+      return next
+    }
+  )
+
+  api.registerIpcHandler(
+    'god:routines:update',
+    (
+      _e,
+      input?: {
+        id?: string
+        name?: string
+        prompt?: string
+        schedule?: string
+        daily?: boolean
+        enabled?: boolean
+      } | null
+    ) => {
+      const current = getRoutines()
+      const routine = current.find(({ id }) => id === input?.id)
+      if (!routine) return null
+      const name = typeof input?.name === 'string' ? input.name.trim() : routine.name
+      const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : routine.prompt
+      const schedule =
+        typeof input?.schedule === 'string' ? input.schedule.trim() : routine.schedule
+      if (
+        !name ||
+        name.length > 100 ||
+        !prompt ||
+        prompt.length > 8000 ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule)
+      ) {
+        return null
+      }
+      const next: GodRoutine = {
+        ...routine,
+        name,
+        prompt,
+        schedule,
+        daily: typeof input?.daily === 'boolean' ? input.daily : routine.daily,
+        enabled: typeof input?.enabled === 'boolean' ? input.enabled : routine.enabled
+      }
       storeRoutines(current.map((item) => (item.id === next.id ? next : item)))
       return next
     }

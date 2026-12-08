@@ -41,12 +41,13 @@ vi.mock('electron', async () => {
 })
 import { OnnxSpeechRuntime } from '../tts-onnx'
 import { configureRuntime } from '../runtime-env'
+import { removeProfile } from './harness/remove-profile'
 // A temp profile for the real settings the runtime reads (the backend choice).
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-tts-onnx-'))
 configureRuntime({ dataDir: profile })
-afterAll(() => {
+afterAll(async () => {
   configureRuntime({ dataDir: undefined })
-  fs.rmSync(profile, { recursive: true, force: true })
+  await removeProfile(profile)
 })
 beforeEach(() => {
   host.workers.length = 0

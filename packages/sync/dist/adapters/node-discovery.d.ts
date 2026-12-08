@@ -1,5 +1,5 @@
-import { D as DiscoveryService, a as DeviceInfo, b as DiscoveredDevice, S as SyncDiscoveryHealthSnapshot } from '../index-BoobMSrk.mjs';
-import { w as watchLocalAddress } from '../local-address-watch-BBgYp1-c.mjs';
+import { D as DiscoveryService, a as DeviceInfo, b as DiscoveredDevice, S as SyncDiscoveryHealthSnapshot } from '../index-BoobMSrk.js';
+import { w as watchLocalAddress } from '../local-address-watch-BBgYp1-c.js';
 
 type DiscoveryErrorHandler = (error: Error) => void;
 interface BonjourServiceRecord {

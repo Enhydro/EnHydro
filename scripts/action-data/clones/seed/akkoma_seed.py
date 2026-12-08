@@ -9,9 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from social_content import people, post_text, reply_text, TOPICS  # noqa: E402
+from social_content import people, post_text, reply_text  # noqa: E402
 
-PW = json.load(open(os.path.join(HERE, '..', 'farm', 'accounts.json')))['password']
+with open(os.path.join(HERE, '..', 'farm', 'accounts.json')) as input_file:
+    PW = json.load(input_file)['password']
 API = 'http://127.0.0.1:7140'
 CTL = '/opt/clone-farm/akkoma/release/bin/pleroma_ctl'
 ENV = dict(os.environ, AKKOMA_CONFIG_PATH='/opt/clone-farm/akkoma/config.exs')
@@ -27,6 +28,7 @@ def req(method, path, token=None, data=None, tries=6):
             if e.code < 500 or t == tries - 1:
                 raise
             time.sleep(0.3 * (t + 1))
+    raise ValueError("tries must be at least 1")
 
 
 def _req(method, path, token=None, data=None):

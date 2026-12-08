@@ -188,39 +188,42 @@ def graph(m, spec, screens, calls):
 
 
 def main(spec_path, out):
-    spec = json.load(open(spec_path))
+    with open(spec_path) as input_file:
+        spec = json.load(input_file)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files, screens, proves = {}, [], {}
     for r in spec['reviews']:
         d = ROOT / r['dir']
-        for s in json.load(open(d / 'screens.json')):
-            s = dict(s)
-            s['id'] = f"{r['surface']}-{s['id']}"
-            # A shot may name its own platform (one review folder holding Chrome and Firefox).
-            s['platform'], s['surface'] = s.get('platform') or r['platform'], r['surface']
+        with open(d / 'screens.json') as input_file:
+            for s in json.load(input_file):
+                s = dict(s)
+                s['id'] = f"{r['surface']}-{s['id']}"
+                # A shot may name its own platform (one review folder holding Chrome and Firefox).
+                s['platform'], s['surface'] = s.get('platform') or r['platform'], r['surface']
 
-            def pub(p):
-                if not p:
-                    return p
-                key = f"{r['surface']}/{p}"
-                files[key] = str(d / p)
-                return key
-            for k in ('file', 'clip', 'before', 'beforeClip'):
-                if s.get(k):
-                    s[k] = pub(s[k])
-            for v in s.get('versions', []):
-                for k in ('file', 'clip', 'android', 'androidClip'):
-                    if v.get(k):
-                        v[k] = pub(v[k])
-            screens.append(s)
-            # Which release features this shot proves: the review's own list, else its group.
-            proves[id(s)] = set(r.get('features', [])) | {str(s.get('group', '')).lower()}
+                def pub(p):
+                    if not p:
+                        return p
+                    key = f"{r['surface']}/{p}"
+                    files[key] = str(d / p)
+                    return key
+                for k in ('file', 'clip', 'before', 'beforeClip'):
+                    if s.get(k):
+                        s[k] = pub(s[k])
+                for v in s.get('versions', []):
+                    for k in ('file', 'clip', 'android', 'androidClip'):
+                        if v.get(k):
+                            v[k] = pub(v[k])
+                screens.append(s)
+                # Which release features this shot proves: the review's own list, else its group.
+                proves[id(s)] = set(r.get('features', [])) | {str(s.get('group', '')).lower()}
 
     rel = {}
     p = Path.home() / '.olympus/argus/sources/release.json'
     if p.exists():
-        rel = json.load(open(p)).get('data', {})
+        with open(p) as input_file:
+            rel = json.load(input_file).get('data', {})
     feats = [f for f in rel.get('features', []) if f['key'] in spec['features']]
     epics = [e for e in rel.get('ship', {}).get('epics', []) if e['key'] in spec['features']]
     shown = {pl for e in epics for pl in e.get('shown', [])} | {s['platform'] for s in screens} | \
@@ -332,7 +335,10 @@ def main(spec_path, out):
     # what goes wrong and what to do) replace them, and `cleared` names the suspects that turned out fine.
     # What earlier rounds taught (learned.json, kept by the graph-engineering-loop skill): suspects already judged
     # fine never come back, and a kind of call Mac always answers the same way carries that answer as a standing rule.
-    learned = json.load(open(HERE / 'learned.json')) if (HERE / 'learned.json').exists() else {}
+    learned = {}
+    if (HERE / 'learned.json').exists():
+        with open(HERE / 'learned.json') as input_file:
+            learned = json.load(input_file)
     calls = [c for c in (without_cleared(c, learned.get('cleared', [])) for c in calls) if c]
     if spec.get('calls'):
         print('Suspects (spec calls used instead):')
@@ -370,9 +376,12 @@ def main(spec_path, out):
     change = {'title': spec['title'], 'verdict': rel.get('verdict', ''), 'lenses': lenses, 'map': cmap, 'collides': collides,
               'platforms': platforms, 'missing': missing, 'noScreen': no_screen, 'proven': proven,
               'graph': graph(m, spec, screens, calls)}
-    json.dump(screens, open(out / 'screens.json', 'w'), indent=1)
-    json.dump(change, open(out / 'change.json', 'w'), indent=1)
-    json.dump(files, open(out / 'files.json', 'w'), indent=1)
+    with open(out / 'screens.json', 'w') as output_file:
+        json.dump(screens, output_file, indent=1)
+    with open(out / 'change.json', 'w') as output_file:
+        json.dump(change, output_file, indent=1)
+    with open(out / 'files.json', 'w') as output_file:
+        json.dump(files, output_file, indent=1)
     (out / 'index.html').write_text((HERE / 'review.html').read_text().replace('<title>Change Review</title>', f"<title>{spec['title']} Review</title>"))
     print(f"{len(screens)} screens, {len(files)} files, {len(calls)} calls, {len(missing)} missing shots -> {out}")
 

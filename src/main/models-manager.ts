@@ -1876,12 +1876,55 @@ type LlamaModelKindGate = (kind: string) => boolean
 
 type LlamaModelFiles = { id: string; primary: string; mmproj: string | null }
 
+/** Board relay uses only installed local chat weights and never changes the active model. */
+export async function resolveInstalledChatModel(modelId: string): Promise<{
+  id: string
+  primaryPath: string
+  bytes: number
+}> {
+  const result = await resolveLlamaModelFiles(
+    modelId,
+    (kind) => kind === 'text' || kind === 'vision',
+    'a chat model',
+    { installedOnly: true }
+  )
+  if ('error' in result) throw new Error(result.error)
+  if (
+    result.files.id.toLowerCase().startsWith('prism-ml/') ||
+    result.files.primary.toLowerCase().includes('ternary-bonsai')
+  ) {
+    throw new Error('Bonsai Prism models are not supported for explicit Board agent selection.')
+  }
+  const directory = llm.getModelsDir()
+  const shardMatch = /-(\d{5})-of-(\d{5})\.gguf$/i.exec(result.files.primary)
+  let bytes = 0
+  if (shardMatch) {
+    const totalShards = Number(shardMatch[2])
+    for (let i = 1; i <= totalShards; i += 1) {
+      const shardName = result.files.primary.replace(
+        /-\d{5}-of-\d{5}\.gguf$/i,
+        `-${String(i).padStart(5, '0')}-of-${shardMatch[2]}.gguf`
+      )
+      const shardBytes = fileSizeOf(directory, shardName)
+      if (shardBytes <= 0) {
+        throw new Error(`Missing model shard ${shardName} for the selected chat weights.`)
+      }
+      bytes += shardBytes
+    }
+  } else {
+    bytes = fileSizeOf(directory, result.files.primary)
+  }
+  if (bytes <= 0) throw new Error('The selected chat weights are no longer installed.')
+  return { id: result.files.id, primaryPath: modelFilePath(directory, result.files.primary), bytes }
+}
+
 /** The files an installed llama.cpp model loads from (file names in the models directory, or an
  *  imported model's own paths), or why it cannot load as `expectedKind`. Changes nothing. */
 async function resolveLlamaModelFiles(
   modelId: string,
   acceptsKind: LlamaModelKindGate,
-  expectedKind: string
+  expectedKind: string,
+  { installedOnly = false }: { installedOnly?: boolean } = {}
 ): Promise<{ files: LlamaModelFiles } | { error: string }> {
   // Imported local model: resolve from the local registry (not the catalog).
   if (modelId.startsWith('local:') || modelId.startsWith('external:')) {
@@ -1918,7 +1961,7 @@ async function resolveLlamaModelFiles(
     const mmproj = downloadedProjector(transferred) ?? null
     return { files: { id: transferred.id, primary, mmproj } }
   }
-  const entry = catalogEntry ?? (await resolveHuggingFaceModel(modelId))
+  const entry = catalogEntry ?? (installedOnly ? null : await resolveHuggingFaceModel(modelId))
   if (!entry) return { error: 'unknown model' }
   if (!acceptsKind(entry.kind)) {
     return { error: `${entry.kind} models are not loadable as ${expectedKind}` }
@@ -2587,7 +2630,6 @@ function localProtectedNames(): Set<string> {
   return s
 }
 
-/** A real GGUF starts with the "GGUF" magic and is more than a few bytes. */
 /** Import a local .gguf: validate, stream-copy into the models dir (with progress),
  *  and register it so it shows up as an installed, activatable model. */
 export async function importLocalModel(

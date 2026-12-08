@@ -12,7 +12,8 @@ import requests
 
 R = random.Random(20261016)
 HERE = os.path.dirname(os.path.abspath(__file__))
-PASSWORD = json.load(open(os.path.join(HERE, '..', 'farm', 'accounts.json')))['password']
+with open(os.path.join(HERE, '..', 'farm', 'accounts.json')) as input_file:
+    PASSWORD = json.load(input_file)['password']
 API = 'http://127.0.0.1:7120/api/v4'
 MMCTL = ['/workspace/clone-farm/bin-native/mmctl', '--local']
 os.environ['MMCTL_LOCAL_SOCKET_PATH'] = '/dev/shm/clone-farm/mattermost/local.sock'
@@ -310,7 +311,8 @@ def main():
     me_admin = admin.req('GET', '/users/me')
     tok = admin.req('POST', f'/users/{me_admin["id"]}/tokens', json={'description': 'farm reset'})
     os.makedirs('/workspace/clone-farm/mattermost', exist_ok=True)
-    open('/workspace/clone-farm/mattermost/admin.token', 'w').write(tok['token'])
+    with open('/workspace/clone-farm/mattermost/admin.token', 'w') as output_file:
+        output_file.write(tok['token'])
     print(json.dumps({'users': len(unames), 'teams': len(teams), 'channels': len(CHANNELS), 'posts': total}))
 
 

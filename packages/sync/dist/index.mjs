@@ -274,7 +274,6 @@ var CompositeDiscoveryService = class {
       throw new Error("discovery source ids must be non-empty and unique");
     }
   }
-  options;
   activeSourceIds = /* @__PURE__ */ new Set();
   presence = /* @__PURE__ */ new Map();
   selectedSourceByDevice = /* @__PURE__ */ new Map();
@@ -555,7 +554,6 @@ var PersistentPairingCode = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   snapshot = pairingCodeSnapshot("idle");
   listeners = /* @__PURE__ */ new Set();
   startPromise = null;
@@ -906,7 +904,6 @@ var PairingAttemptError = class extends Error {
     super(message2);
     this.code = code;
   }
-  code;
   name = "PairingAttemptError";
 };
 function pairingFailureMessage(code) {
@@ -1021,7 +1018,6 @@ var PersonalMeshEntitlementError = class extends Error {
     super(message2);
     this.code = code;
   }
-  code;
   name = "PersonalMeshEntitlementError";
 };
 function hasProAccess(input) {
@@ -1032,7 +1028,6 @@ var PersonalMeshReconciliationCoordinator = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   snapshot = reconciliationSnapshot(
     "idle",
     { freshness: "unavailable", maxDevices: 0, installations: [] }
@@ -1192,7 +1187,6 @@ var PersonalMeshDeviceEvictionCoordinator = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   /**
    * Remove a device from the mesh. Answers the installation that was released, or nothing when the
    * registry had none to release.
@@ -1295,7 +1289,6 @@ var PersonalMeshCapacityCoordinator = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   prepared = /* @__PURE__ */ new Map();
   async prepare(input) {
     const seats = await listPersonalMeshInstallations(this.options.registry);
@@ -1428,7 +1421,6 @@ var PersonalMeshRegistrationCoordinator = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   prepared = /* @__PURE__ */ new Map();
   async prepare(input) {
     const installations = await listPersonalMeshInstallations(
@@ -1438,7 +1430,7 @@ var PersonalMeshRegistrationCoordinator = class {
       (installation) => installation.syncDeviceId === input.syncDeviceId
     );
     if (existing) {
-      let ensured = existing;
+      let ensured;
       try {
         ensured = await this.options.registry.ensureInstallation?.(existing, input) ?? existing;
       } catch (cause) {
@@ -1700,7 +1692,6 @@ var PairingEntitlementCoordinator = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   localClaim;
   remoteClaim;
   preparedImportId;
@@ -2786,7 +2777,6 @@ var PeerLinkService = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   links = /* @__PURE__ */ new Map();
   /**
    * What this device believes about one peer.
@@ -2917,7 +2907,6 @@ var MembershipRevocationCoordinator = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   snapshots = /* @__PURE__ */ new Map();
   deliveries = /* @__PURE__ */ new Map();
   async start() {
@@ -3295,7 +3284,6 @@ var PersonalMeshGossipCoordinator = class {
   constructor(adapter) {
     this.adapter = adapter;
   }
-  adapter;
   seen = /* @__PURE__ */ new Map();
   async publishRegistryChanged() {
     const message2 = {
@@ -4810,7 +4798,6 @@ var ControlledFileSync = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   controls = /* @__PURE__ */ new Map();
   tombstones = /* @__PURE__ */ new Set();
   queues = new KeyedSerialQueue();
@@ -5207,7 +5194,6 @@ var NoteFileSync = class {
       metadataMatchesControl: noteFileMetadataMatchesControl
     });
   }
-  adapter;
   controlled;
   paths = new KeyedSerialQueue();
   /** Tombstones that arrived before their vault. The durable log replays them after a restart. */
@@ -5623,9 +5609,6 @@ var VaultSyncCoordinator = class {
     this.peers = peers;
     this.options = options;
   }
-  store;
-  peers;
-  options;
   chain = Promise.resolve();
   /**
    * Tell peers what this vault holds and ask for theirs: on unlock, on connect, after a local edit,
@@ -7252,7 +7235,6 @@ var FileTransferManager = class {
       );
     }
   }
-  options;
   chunkSize;
   windowChunks;
   maxFileSize;
@@ -8978,8 +8960,6 @@ var RoutedSyncConnection = class {
     this.id = connection.id;
     this.remoteHost = connection.remoteHost;
   }
-  connection;
-  routeId;
   id;
   remoteHost;
   send(data) {
@@ -9020,7 +9000,6 @@ var MultiTransportBridge = class {
       );
     }
   }
-  options;
   activeRouteIds = /* @__PURE__ */ new Set();
   listener = { state: "idle" };
   routeHealth = /* @__PURE__ */ new Map();
@@ -9281,9 +9260,6 @@ var PeerSession = class {
       this.helloSent = true;
     }
   }
-  conn;
-  engine;
-  opts;
   buffer = new FrameBuffer();
   pairing;
   sharedSecret;
@@ -9850,10 +9826,10 @@ var PeerSession = class {
     this.engine._releasePairingTransaction(this.remoteDevice.id, this);
   }
   async rollbackPairingTransaction() {
-    await Promise.allSettled([
-      this.rollbackPairingTrust(),
-      this.entitlement?.rollback() ?? Promise.resolve()
-    ]);
+    const rollbackEntitlement = async () => {
+      await this.entitlement?.rollback();
+    };
+    await Promise.allSettled([this.rollbackPairingTrust(), rollbackEntitlement()]);
   }
   async failPairingWith(failure) {
     await this.rollbackPairingTransaction();
@@ -9910,7 +9886,6 @@ var SyncEngine = class {
       });
     }
   }
-  opts;
   sessions = /* @__PURE__ */ new Set();
   paired = /* @__PURE__ */ new Map();
   /** Devices whose next close this device asked for, so it is not mistaken for a failure. */
@@ -10138,11 +10113,11 @@ var SyncEngine = class {
     }
     return this.membershipRevocation.forget(deviceId, expectedMembershipId);
   }
-  retryMembershipRevocation(device) {
-    return this.membershipRevocation?.retry(device) ?? Promise.resolve(false);
+  async retryMembershipRevocation(device) {
+    return await this.membershipRevocation?.retry(device) ?? false;
   }
-  dismissMembershipRevocation(revocationId) {
-    return this.membershipRevocation?.dismiss(revocationId) ?? Promise.resolve(false);
+  async dismissMembershipRevocation(revocationId) {
+    return await this.membershipRevocation?.dismiss(revocationId) ?? false;
   }
   listMembershipRevocations() {
     return this.membershipRevocation?.list() ?? [];
@@ -10495,7 +10470,6 @@ var DiscoveryOrchestrator = class {
       onChanged: (deviceId, link) => opts.onPeerLinkChanged?.(deviceId, link)
     });
   }
-  opts;
   browsing;
   /**
    * What this device's relationship with each peer is - the ONE owner.
@@ -11234,7 +11208,6 @@ var OpLog = class {
       if (op.lamport > this.clock) this.clock = op.lamport;
     }
   }
-  opts;
   ops = /* @__PURE__ */ new Map();
   // opId -> op
   winnerByRecord = /* @__PURE__ */ new Map();
@@ -11540,7 +11513,9 @@ var OpLog = class {
     return accepted;
   }
   noteSeen(op) {
-    const vector = this.seenByEntity[op.entity] ??= {};
+    if (op.entity === "__proto__" || op.entity === "constructor" || op.entity === "prototype") return;
+    if (op.deviceId === "__proto__" || op.deviceId === "constructor" || op.deviceId === "prototype") return;
+    const vector = this.seenByEntity[op.entity] ??= /* @__PURE__ */ Object.create(null);
     if ((vector[op.deviceId] ?? 0) < op.lamport) vector[op.deviceId] = op.lamport;
   }
   /**
@@ -11895,7 +11870,6 @@ var StateSync = class {
       (opts.entityOrder ?? []).map((entity, index) => [entity, index])
     );
   }
-  opts;
   entityRank;
   pendingBackfill = /* @__PURE__ */ new Map();
   scheduledBackfill = /* @__PURE__ */ new Set();
@@ -12645,9 +12619,6 @@ var PeerSharingStateExchange = class {
     this.peers = peers;
     this.now = now;
   }
-  facts;
-  peers;
-  now;
   states = /* @__PURE__ */ new Map();
   listeners = /* @__PURE__ */ new Set();
   /** Tell one device, or every connected one, what this device lets through. */
@@ -12863,7 +12834,6 @@ var SharedFileDelivery = class {
   constructor(adapter) {
     this.adapter = adapter;
   }
-  adapter;
   /** Duplicate submissions share work. This map does not schedule; FileTransferManager does. */
   inFlight = /* @__PURE__ */ new Map();
   activeControls = /* @__PURE__ */ new Map();
@@ -13011,7 +12981,6 @@ var SharedFilePeerSelector = class {
   constructor(adapter) {
     this.adapter = adapter;
   }
-  adapter;
   probes = /* @__PURE__ */ new Map();
   async select(deviceIds, syncId, need) {
     if (!isUuid(syncId)) return void 0;
@@ -13115,7 +13084,6 @@ var SharedFileRepairScheduler = class {
   constructor(adapter) {
     this.adapter = adapter;
   }
-  adapter;
   pending = /* @__PURE__ */ new Map();
   need(deviceId, syncId, need) {
     if (!deviceId || !isUuid(syncId)) return;
@@ -13223,7 +13191,6 @@ var SharedFileRepairCoordinator = class {
       ...adapter.createProbeId ? { createProbeId: adapter.createProbeId } : {}
     });
   }
-  adapter;
   delivery;
   peerSelector;
   /** Repeated repair requests share one operation; transfer ordering stays in FileTransferManager. */
@@ -13830,7 +13797,6 @@ var ChatStreamCoordinator = class {
     this.staleMs = options.staleMs ?? CHAT_STREAM_STALE_MS;
     this.settleMs = options.settleMs ?? CHAT_STREAM_SETTLE_MS;
   }
-  options;
   previews = /* @__PURE__ */ new Map();
   staleMs;
   settleMs;
@@ -13966,9 +13932,6 @@ var ChatStreamSender = class {
     this.options = options;
     this.minIntervalMs = options.minIntervalMs ?? 100;
   }
-  conversationId;
-  messageId;
-  options;
   seq = 0;
   lastSentAt = 0;
   flushTimer;
@@ -14062,7 +14025,6 @@ var ChatStreamOrchestrator = class {
       onChange: (previews) => this.publish(previews)
     });
   }
-  host;
   coordinator;
   senders = /* @__PURE__ */ new Map();
   lastObserved = /* @__PURE__ */ new Map();
@@ -14305,7 +14267,6 @@ var AmbientDirectorySource = class {
     this.historyLimit = options.historyLimit ?? DEFAULT_AMBIENT_DIRECTORY_HISTORY_LIMIT;
     this.state = options.adapter.supported ? "unconfigured" : "unsupported";
   }
-  options;
   now;
   completedFileSettleMs;
   historyLimit;
@@ -14699,7 +14660,6 @@ var ModelTransferJobStore = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   jobs = /* @__PURE__ */ new Map();
   loaded = false;
   async load() {
@@ -14977,7 +14937,6 @@ var ModelPackageReceiveTransaction = class {
   constructor(options) {
     this.options = options;
   }
-  options;
   released = false;
   get context() {
     return this.options.context;
@@ -15167,7 +15126,6 @@ var ClipboardSyncCoordinator = class {
   constructor(opts) {
     this.opts = opts;
   }
-  opts;
   records = /* @__PURE__ */ new Map();
   pendingDeliveries = /* @__PURE__ */ new Map();
   echoUntilByText = /* @__PURE__ */ new Map();
@@ -16169,7 +16127,10 @@ function isSupportingChatContext(input) {
 }
 var CHAT_PREVIEW_MAX_CHARS = 140;
 function chatPreviewPlainText(content) {
-  const decoded = content.replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
+  const decoded = content.replace(
+    /&(amp|lt|gt|quot|#39);/gi,
+    (match, key) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[key.toLowerCase()] ?? match
+  );
   const hasHtmlImage = /<img\b/i.test(decoded);
   let text5 = decoded.replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ").replace(/!\[([^\]]*)\]\([^)]*\)/g, (_match, alt) => alt || "Image").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(
     /<img\b[^>]*\balt=(?:"([^"]*)"|'([^']*)')[^>]*>/gi,
@@ -16429,7 +16390,6 @@ var CompletedTransferHistory = class {
     );
     this.now = options.now ?? Date.now;
   }
-  options;
   records = /* @__PURE__ */ new Map();
   listeners = /* @__PURE__ */ new Set();
   maxItems;

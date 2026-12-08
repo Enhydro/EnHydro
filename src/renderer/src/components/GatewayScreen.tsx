@@ -223,11 +223,11 @@ export function GatewayScreen(): React.ReactElement {
       actions={
         <div className="flex items-center gap-2">
           <GatewayStatus />
-          <IconTip label="Interactive playground">
+          <IconTip label="EnHydro Interactive Playground">
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label="Interactive playground"
+              aria-label="EnHydro Interactive Playground"
               onClick={() => open('/docs')}
             >
               <IconExternalLink className="h-4 w-4" />

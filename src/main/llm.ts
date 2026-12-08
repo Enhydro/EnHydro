@@ -105,8 +105,10 @@ import { waitForEngineResumeHealth } from './engine-resume-health'
 import { getBackendPreference } from './backend-preferences'
 import { dataDir } from './runtime-env'
 import {
+  EXTENSA_IDLE_SLEEP_SEC,
   buildExtensaLaunchArgs,
   classifyExtensaError,
+  extensaMayBeAsleep,
   parseExtensaHealthResponse,
   resolveVerifiedExtensaExecutable,
   timeoutWithWakeAllowance,
@@ -474,8 +476,8 @@ export class LLMService {
   private recoveryModel: { path: string; mmproj: string } | null = null
   private currentBackend: NativeBackend | undefined
   private extensaApiKey: string | undefined
-  /** Extensa's last /health said the server is idle-asleep: weights are unloaded until the next request. */
-  private extensaSleeping = false
+  /** When a request last started on the Extensa server: the server cannot sleep for a while after. */
+  private extensaLastUseAt: number | null = null
   // Launch-setting restarts are serialized and last-wins. A slider drag or a fast
   // sequence of settings writes used to call stop()+init() once per change, so several
   // spawns raced and an EARLIER one could win and leave the engine running arguments the
@@ -1526,7 +1528,7 @@ export class LLMService {
       // A successful spawn records the settings its arguments were built from as the working
       // launch (launchWithFallback), so a save made while this loads is never mistaken for it.
       const relaunch = async (): Promise<void> => {
-        this.stop()
+        await this.stopAndWait()
         await this.init()
       }
       // Team mode: streams in flight finish (up to a deadline) and none start meanwhile.
@@ -1965,7 +1967,7 @@ export class LLMService {
       ...(drafterDir ? { drafterDir } : {}),
       port: this.port,
       ctx: this.ctxSize,
-      idleSleepSec: 300,
+      idleSleepSec: EXTENSA_IDLE_SLEEP_SEC,
       apiKeyFile: keyFile,
       modelName: path.basename(this.modelPath)
     }
@@ -2373,7 +2375,10 @@ export class LLMService {
     this.thinkingDialect = 'enable-thinking'
     this.mediaMarker = null
     try {
-      const res = await fetch(`http://127.0.0.1:${this.port}/props`)
+      const res = await fetch(`http://127.0.0.1:${this.port}/props`, {
+        signal: AbortSignal.timeout(READY_PROBE_TIMEOUT_MS),
+        headers: this.serverAuthHeaders()
+      })
       if (!res.ok) return
       const body = (await res.json()) as { chat_template?: string; media_marker?: unknown }
       this.thinkingDialect = detectThinkingDialect(body.chat_template)
@@ -2394,11 +2399,17 @@ export class LLMService {
       if (!this.server) throw new Error('llama-server exited during startup — model failed to load')
       try {
         if (!healthOk) {
-          const res = await fetch(`http://127.0.0.1:${this.port}/health`)
+          const res = await fetch(`http://127.0.0.1:${this.port}/health`, {
+            signal: AbortSignal.timeout(READY_PROBE_TIMEOUT_MS),
+            headers: this.serverAuthHeaders()
+          })
           healthOk = res.ok
         }
         if (healthOk) {
-          const res = await fetch(`http://127.0.0.1:${this.port}/v1/models`)
+          const res = await fetch(`http://127.0.0.1:${this.port}/v1/models`, {
+            signal: AbortSignal.timeout(READY_PROBE_TIMEOUT_MS),
+            headers: this.serverAuthHeaders()
+          })
           if (res.ok) {
             const body = await res.json().catch(() => null)
             if (Array.isArray(body?.data) && body.data.length > 0) {
@@ -3088,7 +3099,7 @@ export class LLMService {
     this.launchGeneration++
     this.initialized = false
     this.intentionalStop = true
-    this.extensaSleeping = false
+    this.extensaLastUseAt = null
     if (this.server) {
       this.intentionalStop = true // deliberate shutdown — don't auto-restart
       this.server.kill()
@@ -3096,6 +3107,14 @@ export class LLMService {
       this.initialized = false
       this.invalidateHealth()
     }
+  }
+
+  /** stop(), then wait for the old process to really exit (escalating to a hard kill if it hangs),
+   *  so a respawn never starts while the old server still holds the port and its GPU memory. */
+  private async stopAndWait(): Promise<void> {
+    const proc = this.server
+    this.stop()
+    if (proc) await this.terminateProc(proc)
   }
 
   /** Resolve true if `proc` exits within `timeoutMs`, false on timeout — the wait primitive the
@@ -3296,32 +3315,43 @@ export class LLMService {
     }
   }
 
-  /** GET /health and, for an Extensa server, remember whether it is asleep. */
+  /** GET /health. An Extensa server also reports whether it has idled to sleep. */
   private async probeHealth(timeoutMs: number): Promise<{ ok: boolean; sleeping: boolean }> {
     const isExtensa = this.extensaApiKey !== undefined
     const response = await fetch(`http://127.0.0.1:${this.port}/health`, {
       signal: AbortSignal.timeout(timeoutMs),
-      ...(isExtensa ? { headers: { Authorization: `Bearer ${this.extensaApiKey}` } } : {})
+      headers: this.serverAuthHeaders()
     })
     if (!isExtensa) {
       await response.body?.cancel()
       return { ok: response.status === 200, sleeping: false }
     }
-    const state = parseExtensaHealthResponse(response.status, await response.text())
-    this.extensaSleeping = state.sleeping
-    return state
+    return parseExtensaHealthResponse(response.status, await response.text())
   }
 
-  /** A request's timeout, lengthened when the Extensa server is asleep and must reload first.
-   *  Best-effort: a probe that fails leaves the timeout as given. */
+  /** The bearer header the Extensa server wants on every request, nothing for llama-server. */
+  private serverAuthHeaders(): Record<string, string> {
+    return this.extensaApiKey === undefined
+      ? {}
+      : { Authorization: `Bearer ${this.extensaApiKey}` }
+  }
+
+  /** A request's timeout, lengthened when the Extensa server may be asleep and must reload first.
+   *  A server used a moment ago cannot be asleep, so it is not probed. When the probe fails (a
+   *  server mid-reload answers slowly) the state is unknown and the request gets the allowance. */
   private async wakeAdjustedTimeout(timeoutMs: number | undefined): Promise<number | undefined> {
     if (this.extensaApiKey === undefined || timeoutMs === undefined) return timeoutMs
+    const now = Date.now()
+    const maybeAsleep = extensaMayBeAsleep(this.extensaLastUseAt, now)
+    this.extensaLastUseAt = now
+    if (!maybeAsleep) return timeoutMs
+    let sleeping: boolean
     try {
-      await this.probeHealth(1500)
+      sleeping = (await this.probeHealth(1500)).sleeping
     } catch {
-      /* the request itself reports a dead server */
+      sleeping = true
     }
-    return timeoutWithWakeAllowance(timeoutMs, this.extensaSleeping)
+    return timeoutWithWakeAllowance(timeoutMs, sleeping)
   }
 
   /** Fault recovery shares the crash budget and never writes the user's settings. */
@@ -3338,7 +3368,7 @@ export class LLMService {
     this.restartTimes.push(now)
     this.recoveryModel = { path: this.modelPath, mmproj: this.mmProjPath }
     this.recoveryPromise = (async () => {
-      this.stop()
+      await this.stopAndWait()
       await this.init()
       if (!this.isReady())
         throw new Error('Server did not come back up — check the model is downloaded')
@@ -3356,7 +3386,7 @@ export class LLMService {
    *  throws if the server fails to come back up so the caller can surface it. */
   async restart(): Promise<void> {
     this.paused = false
-    this.stop()
+    await this.stopAndWait()
     this.initialized = false
     this.resolveModel()
     await this.init()
@@ -3367,6 +3397,10 @@ export class LLMService {
       throw new Error('Server did not come back up — check the model is downloaded')
   }
 }
+
+/** A readiness probe that gets no answer in this long counts as "not up yet" and is retried, so a
+ *  listening-but-wedged server cannot stall the startup loop past its own quiet limit. */
+const READY_PROBE_TIMEOUT_MS = 3000
 
 /** A remote server that does not report its window: budget as if it were 1M tokens. */
 const UNKNOWN_REMOTE_CONTEXT_TOKENS = 1_000_000

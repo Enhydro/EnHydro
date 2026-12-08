@@ -126,6 +126,18 @@ export function parseExtensaHealthResponse(status: number, bodyText: string): Ex
   }
 }
 
+/** Seconds of inactivity after which `extensa serve` unloads its weights. */
+export const EXTENSA_IDLE_SLEEP_SEC = 300
+
+/** A server used within this window cannot have slept yet. Shorter than the idle-sleep time so
+ *  the clock skew between our last request and the server's idle timer never hides a sleep. */
+const EXTENSA_AWAKE_WINDOW_MS = (EXTENSA_IDLE_SLEEP_SEC - 60) * 1000
+
+/** Whether the server may have gone to sleep since `lastUseAt` (epoch ms, null if never used). */
+export function extensaMayBeAsleep(lastUseAt: number | null, now: number): boolean {
+  return lastUseAt === null || now - lastUseAt >= EXTENSA_AWAKE_WINDOW_MS
+}
+
 /** Extra time a request gets when the server was asleep: it reloads weights before answering. */
 export const EXTENSA_WAKE_ALLOWANCE_MS = 180_000
 

@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildExtensaLaunchArgs,
   classifyExtensaError,
+  EXTENSA_IDLE_SLEEP_SEC,
   EXTENSA_WAKE_ALLOWANCE_MS,
+  extensaMayBeAsleep,
   parseExtensaHealthResponse,
   timeoutWithWakeAllowance,
   writeExtensaApiKeyFile
@@ -76,5 +78,23 @@ describe('timeoutWithWakeAllowance', () => {
 
   it('leaves a request with no timeout without one', () => {
     expect(timeoutWithWakeAllowance(undefined, true)).toBeUndefined()
+  })
+})
+
+describe('extensaMayBeAsleep', () => {
+  const now = 1_000_000_000
+
+  it('treats a server that was never used as possibly asleep', () => {
+    expect(extensaMayBeAsleep(null, now)).toBe(true)
+  })
+
+  it('knows a server used a moment ago cannot have slept', () => {
+    expect(extensaMayBeAsleep(now - 10_000, now)).toBe(false)
+  })
+
+  it('probes again before the idle-sleep time has fully passed', () => {
+    const idleMs = EXTENSA_IDLE_SLEEP_SEC * 1000
+    expect(extensaMayBeAsleep(now - idleMs, now)).toBe(true)
+    expect(extensaMayBeAsleep(now - (idleMs - 30_000), now)).toBe(true)
   })
 })

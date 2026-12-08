@@ -13,5 +13,21 @@
       "bytes": 7376707093,
       "version": "2026-12-04-auto-r53"
     }
+  },
+  "extensa": {
+    "win32": {
+      "url": "https://github.com/Enhydro/EnHydro/releases/download/extensa-2026-12-08-r1/extensa-win32-2026-12-08-r1.tar.gz",
+      "version": "2026-12-08-r1",
+      "sha256": "dd4c1c4f6ad293d3257448518686b5662b20ecd1d7a490b0f10f5787802328f2",
+      "binarySha256": "fad6f6e724ae483fb09a3d5f49b61f25b8ed623ff2f3b24dd48aaa5076d83b1e",
+      "bytes": 1353499
+    },
+    "linux": {
+      "url": "https://github.com/Enhydro/EnHydro/releases/download/extensa-2026-12-08-r1/extensa-linux-2026-12-08-r1.tar.gz",
+      "sha256": "e38e70482691a01f2b8d3a6c9240bcd3317c33376f33cfb0a2bd75afd61185ee",
+      "bytes": 1526274,
+      "version": "2026-12-08-r1",
+      "binarySha256": "a1954df1300a2f729daa06982fcc59f61c4a35fbf588a0718229f15e5189d76c"
+    }
   }
 }

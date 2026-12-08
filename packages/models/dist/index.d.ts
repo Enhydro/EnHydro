@@ -3074,9 +3074,6 @@ declare function guideTurnsToSend<T extends {
     role: 'user' | 'assistant';
 }>(history: T[], max?: number): T[];
 
-/** The words of a flow that must appear in its app's code: each step's labels, with actions "(…)"
- * and names the app fills in "<…>" left out and choices "A / B" split; or its own `check` words
- * where a label is built in code. The build and each app's test look for these. */
 declare function guideFlowLabels(flow: {
     steps?: string[];
     check?: string[];

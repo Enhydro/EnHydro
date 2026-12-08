@@ -634,9 +634,9 @@ export function withoutControls(
 
 /** The user's site a step opens ("Open Sandbox work"), from the task's account list; null otherwise. */
 export function siteOfStep(title: string, goal: string): { title: string; host: string } | null {
-  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+(?=\S))?(.+)$/i
-    .exec(title.trim())?.[1]
-    ?.toLowerCase()
+  const trimmed = title.trim()
+  const prefix = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+)?/i.exec(trimmed)
+  const name = prefix ? trimmed.slice(prefix[0].length).trimStart().toLowerCase() : ''
   if (!name) return null
   return accountSites(goal).find((x) => x.title.toLowerCase() === name || x.host === name) ?? null
 }
@@ -4034,8 +4034,9 @@ async function runLevel<Image>(
 
 /** The action clicked the button or link a "Click X" / "Press X" step names. */
 export function clickedNamed(title: string, line: string, snapshot: string): boolean {
-  let rawName =
-    /^(?:click|press|tap|hit)\s+(?:the\s+(?=\S))?(.+)$/i.exec(title.trim())?.[1] ?? ''
+  const trimmed = title.trim()
+  const prefix = /^(?:click|press|tap|hit)\s+(?:the\s+)?/i.exec(trimmed)
+  let rawName = prefix ? trimmed.slice(prefix[0].length).trimStart() : ''
   if (rawName.endsWith('.')) rawName = rawName.slice(0, -1)
   rawName = rawName.replace(/(?<=\s)(?:button|link)$/i, '').trimEnd()
   if (rawName.length > 1 && rawName.startsWith('"')) rawName = rawName.slice(1)

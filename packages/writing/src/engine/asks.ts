@@ -19,7 +19,7 @@ function stems(text: string): string[] {
     .map((w) => w.slice(0, 5))
 }
 
-const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/
+const BULLET = /^(?:[-*•]|\d+[.)])\s+/
 /** A dash between words: " - ", or "budget- what" (shorthand). Not "MVP-built" or "follow-up". */
 const INLINE_DASH = /\s-\s*|-\s+/
 
@@ -47,9 +47,11 @@ function stripParentheticals(text: string): string {
 export function draftAsks(draft: string): string[] {
   const asks: string[] = []
   for (const line of stripParentheticals(draft).split('\n')) {
-    const bullet = BULLET.exec(line)
+    const trimmed = line.trimStart()
+    const bullet = BULLET.exec(trimmed)
     if (bullet) {
-      asks.push(bullet[1]!.trim())
+      const rest = trimmed.slice(bullet[0].length).trim()
+      if (rest) asks.push(rest)
       continue
     }
     const parts = line.split(INLINE_DASH)

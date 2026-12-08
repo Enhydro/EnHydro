@@ -85,11 +85,37 @@ function stripParentheticals(text: string): string {
 /** The words of a flow that must appear in its app's code: each step's labels, with actions "(…)"
  * and names the app fills in "<…>" left out and choices "A / B" split; or its own `check` words
  * where a label is built in code. The build and each app's test look for these. */
+function splitPlaceholders(s: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === "…") {
+      parts.push(s.slice(start, i));
+      start = i + 1;
+      i++;
+    } else if (s[i] === "<") {
+      const close = s.indexOf(">", i + 1);
+      if (close !== -1) {
+        parts.push(s.slice(start, i));
+        start = close + 1;
+        i = close + 1;
+      } else {
+        i++;
+      }
+    } else {
+      i++;
+    }
+  }
+  parts.push(s.slice(start));
+  return parts;
+}
+
 export function guideFlowLabels(flow: { steps?: string[]; check?: string[] }): string[] {
   if (flow.check) return flow.check;
   return (flow.steps ?? [])
     .flatMap((step) => step.split(" / "))
-    .flatMap((alt) => stripParentheticals(alt).split(/<[^>]*>|…/))
+    .flatMap((alt) => splitPlaceholders(stripParentheticals(alt)))
     .map((s) => s.trim())
     .filter((s) => s.length >= 3);
 }

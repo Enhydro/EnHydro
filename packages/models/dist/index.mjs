@@ -3963,7 +3963,14 @@ function stripClosedThinkBlocks(text) {
 }
 function normalizeConversationSummary(reply, budget) {
   if (budget) validateTokenBudget(budget.maxTokens);
-  const text = stripClosedThinkBlocks(reply).trim().replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/, "$1").trim();
+  let text = stripClosedThinkBlocks(reply).trim();
+  if (text.startsWith("```") && text.endsWith("\n```")) {
+    const nl = text.indexOf("\n");
+    const fenceLang = nl === -1 ? "" : text.slice(3, nl).trim();
+    if (nl !== -1 && (fenceLang === "" || fenceLang === "markdown" || fenceLang === "md")) {
+      text = text.slice(nl + 1, -4).trim();
+    }
+  }
   if (text.length < MIN_SUMMARY_CHARS) return null;
   if (budget) {
     const bounded = trimToTokenBudget(text, Math.floor(budget.maxTokens));
@@ -10426,9 +10433,34 @@ function stripParentheticals(text) {
   }
   return result;
 }
+function splitPlaceholders(s) {
+  const parts = [];
+  let start = 0;
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === "\u2026") {
+      parts.push(s.slice(start, i));
+      start = i + 1;
+      i++;
+    } else if (s[i] === "<") {
+      const close = s.indexOf(">", i + 1);
+      if (close !== -1) {
+        parts.push(s.slice(start, i));
+        start = close + 1;
+        i = close + 1;
+      } else {
+        i++;
+      }
+    } else {
+      i++;
+    }
+  }
+  parts.push(s.slice(start));
+  return parts;
+}
 function guideFlowLabels(flow) {
   if (flow.check) return flow.check;
-  return (flow.steps ?? []).flatMap((step) => step.split(" / ")).flatMap((alt) => stripParentheticals(alt).split(/<[^>]*>|…/)).map((s) => s.trim()).filter((s) => s.length >= 3);
+  return (flow.steps ?? []).flatMap((step) => step.split(" / ")).flatMap((alt) => splitPlaceholders(stripParentheticals(alt))).map((s) => s.trim()).filter((s) => s.length >= 3);
 }
 
 // src/guide-kb-vectors.generated.ts

@@ -108,9 +108,9 @@ const QUOTE_LEAD_RE = /\b((?:\p{Lu}[\p{L}'-]*|she|he|they|I|you|we)\s+(?:said|sa
 function matchSpokenQuote(s: string): { lead: string; quote: string } | null {
   let body = s
   if (body.length > 0 && '.!?'.includes(body[body.length - 1]!)) body = body.slice(0, -1)
-  const endQuote = /\s+(?:end quote|unquote|close quote)$/i.exec(body)
+  const endQuote = /(?<=\s)(?:end quote|unquote|close quote)$/i.exec(body)
   if (endQuote && endQuote.index > 0) {
-    body = body.slice(0, endQuote.index)
+    body = body.slice(0, endQuote.index).trimEnd()
     if (body.length > 0 && ',.'.includes(body[body.length - 1]!)) body = body.slice(0, -1)
   }
   const m = QUOTE_LEAD_RE.exec(body)

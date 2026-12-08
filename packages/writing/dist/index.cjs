@@ -2868,9 +2868,9 @@ var QUOTE_LEAD_RE = /\b((?:\p{Lu}[\p{L}'-]*|she|he|they|I|you|we)\s+(?:said|says
 function matchSpokenQuote(s) {
   let body = s;
   if (body.length > 0 && ".!?".includes(body[body.length - 1])) body = body.slice(0, -1);
-  const endQuote = /\s+(?:end quote|unquote|close quote)$/i.exec(body);
+  const endQuote = /(?<=\s)(?:end quote|unquote|close quote)$/i.exec(body);
   if (endQuote && endQuote.index > 0) {
-    body = body.slice(0, endQuote.index);
+    body = body.slice(0, endQuote.index).trimEnd();
     if (body.length > 0 && ",.".includes(body[body.length - 1])) body = body.slice(0, -1);
   }
   const m = QUOTE_LEAD_RE.exec(body);
@@ -3759,7 +3759,7 @@ var STOP = new Set(
 function stems(text) {
   return (_nullishCoalesce(text.toLowerCase().replace(/['’]/g, "").match(/[a-z]{4,}/g), () => ( []))).filter((w) => !STOP.has(w)).map((w) => w.slice(0, 5));
 }
-var BULLET = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/;
+var BULLET = /^(?:[-*•]|\d+[.)])\s+/;
 var INLINE_DASH = /\s-\s*|-\s+/;
 function stripParentheticals(text) {
   let out = "";
@@ -3783,9 +3783,11 @@ function stripParentheticals(text) {
 function draftAsks(draft) {
   const asks = [];
   for (const line of stripParentheticals(draft).split("\n")) {
-    const bullet = BULLET.exec(line);
+    const trimmed = line.trimStart();
+    const bullet = BULLET.exec(trimmed);
     if (bullet) {
-      asks.push(bullet[1].trim());
+      const rest = trimmed.slice(bullet[0].length).trim();
+      if (rest) asks.push(rest);
       continue;
     }
     const parts = line.split(INLINE_DASH);

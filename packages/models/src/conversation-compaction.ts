@@ -202,10 +202,14 @@ export function normalizeConversationSummary(
   budget?: ConversationCompactionTokenBudget
 ): string | null {
   if (budget) validateTokenBudget(budget.maxTokens)
-  const text = stripClosedThinkBlocks(reply)
-    .trim()
-    .replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/, '$1')
-    .trim()
+  let text = stripClosedThinkBlocks(reply).trim()
+  if (text.startsWith('```') && text.endsWith('\n```')) {
+    const nl = text.indexOf('\n')
+    const fenceLang = nl === -1 ? '' : text.slice(3, nl).trim()
+    if (nl !== -1 && (fenceLang === '' || fenceLang === 'markdown' || fenceLang === 'md')) {
+      text = text.slice(nl + 1, -4).trim()
+    }
+  }
   if (text.length < MIN_SUMMARY_CHARS) return null
   if (budget) {
     const bounded = trimToTokenBudget(text, Math.floor(budget.maxTokens))

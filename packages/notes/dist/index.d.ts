@@ -103,10 +103,6 @@ declare function tableOfContents(text: string): TocEntry[];
 
 /** A new note's file name: its first heading, else its first line; 'Untitled' when it has none. */
 declare function titleOf(text: string): string;
-/**
- * What a note says, for a list row: its text after the title line, as plain words (no Markdown
- * marks, links shown by their names), on one line. '' when there is nothing more.
- */
 declare function excerptOf(text: string, title: string, max?: number): string;
 
 interface ResolvedLink {

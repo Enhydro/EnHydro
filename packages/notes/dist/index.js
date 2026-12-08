@@ -496,6 +496,34 @@ function stripWikilinks(s) {
   }
   return out;
 }
+function stripMarkdownLinks(s) {
+  let out = "";
+  let i = 0;
+  while (i < s.length) {
+    const isImg = s[i] === "!" && s[i + 1] === "[";
+    const open = isImg ? i + 1 : s[i] === "[" ? i : -1;
+    if (open === -1) {
+      out += s[i];
+      i++;
+      continue;
+    }
+    const closeBracket = s.indexOf("]", open + 1);
+    if (closeBracket === -1 || s[closeBracket + 1] !== "(") {
+      out += s[i];
+      i++;
+      continue;
+    }
+    const closeParen = s.indexOf(")", closeBracket + 2);
+    if (closeParen === -1) {
+      out += s[i];
+      i++;
+      continue;
+    }
+    out += s.slice(open + 1, closeBracket);
+    i = closeParen + 1;
+  }
+  return out;
+}
 function excerptOf(text, title, max = 140) {
   const lines = text.replace(FRONTMATTER, "").split(/\r?\n/);
   const plain = [];
@@ -509,9 +537,11 @@ function excerptOf(text, title, max = 140) {
       continue;
     }
     const line = unescape(
-      stripWikilinks(
-        raw.replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, "").replace(/\\$/, "")
-      ).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(MARKS, "").replace(/^\[TOC\]$/i, "").replace(/^(-{3,}|\*{3,}|_{3,})$/, "")
+      stripMarkdownLinks(
+        stripWikilinks(
+          raw.replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, "").replace(/\\$/, "")
+        )
+      ).replace(MARKS, "").replace(/^\[TOC\]$/i, "").replace(/^(-{3,}|\*{3,}|_{3,})$/, "")
     ).trim();
     if (!line || fence) continue;
     if (!skippedTitle) {

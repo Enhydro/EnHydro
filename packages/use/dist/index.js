@@ -3708,7 +3708,9 @@ function withoutControls(snapshot, refused, asked) {
   return out.join("\n");
 }
 function siteOfStep(title, goal) {
-  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+(?=\S))?(.+)$/i.exec(title.trim())?.[1]?.toLowerCase();
+  const trimmed = title.trim();
+  const prefix = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+)?/i.exec(trimmed);
+  const name = prefix ? trimmed.slice(prefix[0].length).trimStart().toLowerCase() : "";
   if (!name) return null;
   return accountSites(goal).find((x) => x.title.toLowerCase() === name || x.host === name) ?? null;
 }
@@ -5980,7 +5982,9 @@ ${level.memory.text}`);
   }
 }
 function clickedNamed(title, line, snapshot) {
-  let rawName = /^(?:click|press|tap|hit)\s+(?:the\s+(?=\S))?(.+)$/i.exec(title.trim())?.[1] ?? "";
+  const trimmed = title.trim();
+  const prefix = /^(?:click|press|tap|hit)\s+(?:the\s+)?/i.exec(trimmed);
+  let rawName = prefix ? trimmed.slice(prefix[0].length).trimStart() : "";
   if (rawName.endsWith(".")) rawName = rawName.slice(0, -1);
   rawName = rawName.replace(/(?<=\s)(?:button|link)$/i, "").trimEnd();
   if (rawName.length > 1 && rawName.startsWith('"')) rawName = rawName.slice(1);

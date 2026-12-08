@@ -101,6 +101,35 @@ function stripWikilinks(s: string): string {
  * What a note says, for a list row: its text after the title line, as plain words (no Markdown
  * marks, links shown by their names), on one line. '' when there is nothing more.
  */
+function stripMarkdownLinks(s: string): string {
+  let out = ''
+  let i = 0
+  while (i < s.length) {
+    const isImg = s[i] === '!' && s[i + 1] === '['
+    const open = isImg ? i + 1 : s[i] === '[' ? i : -1
+    if (open === -1) {
+      out += s[i]
+      i++
+      continue
+    }
+    const closeBracket = s.indexOf(']', open + 1)
+    if (closeBracket === -1 || s[closeBracket + 1] !== '(') {
+      out += s[i]
+      i++
+      continue
+    }
+    const closeParen = s.indexOf(')', closeBracket + 2)
+    if (closeParen === -1) {
+      out += s[i]
+      i++
+      continue
+    }
+    out += s.slice(open + 1, closeBracket)
+    i = closeParen + 1
+  }
+  return out
+}
+
 export function excerptOf(text: string, title: string, max = 140): string {
   const lines = text.replace(FRONTMATTER, '').split(/\r?\n/)
   const plain: string[] = []
@@ -115,13 +144,14 @@ export function excerptOf(text: string, title: string, max = 140): string {
       continue
     }
     const line = unescape(
-      stripWikilinks(
-        raw
-          .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, '')
-          // A line break inside a paragraph is a backslash at the end of the line.
-          .replace(/\\$/, '')
+      stripMarkdownLinks(
+        stripWikilinks(
+          raw
+            .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, '')
+            // A line break inside a paragraph is a backslash at the end of the line.
+            .replace(/\\$/, '')
+        )
       )
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(MARKS, '')
         .replace(/^\[TOC\]$/i, '')
         .replace(/^(-{3,}|\*{3,}|_{3,})$/, '')

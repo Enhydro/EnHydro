@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildExtensaLaunchArgs,
   classifyExtensaError,
+  EXTENSA_WAKE_ALLOWANCE_MS,
   parseExtensaHealthResponse,
+  timeoutWithWakeAllowance,
   writeExtensaApiKeyFile
 } from '../extensa-runtime'
 
@@ -63,5 +65,16 @@ describe('extensa-runtime', () => {
       code: 'cuda-oom',
       suggestBufferedPle: false
     })
+  })
+})
+
+describe('timeoutWithWakeAllowance', () => {
+  it('adds the wake allowance only when the server is asleep', () => {
+    expect(timeoutWithWakeAllowance(60_000, true)).toBe(60_000 + EXTENSA_WAKE_ALLOWANCE_MS)
+    expect(timeoutWithWakeAllowance(60_000, false)).toBe(60_000)
+  })
+
+  it('leaves a request with no timeout without one', () => {
+    expect(timeoutWithWakeAllowance(undefined, true)).toBeUndefined()
   })
 })

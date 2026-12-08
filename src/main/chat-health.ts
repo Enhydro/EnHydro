@@ -16,6 +16,8 @@ export interface ChatHealthInputs {
   /** The server process is alive but hasn't finished loading the model yet, OR
    *  /health answered 503 "loading". This is the normal warm-up window. */
   loading: boolean
+  /** An Extensa server that idled: alive, weights unloaded, reloaded by the next message. */
+  sleeping?: boolean
   /** A chat model exists on disk. */
   modelsExist: boolean
   /** Name of the active model (shown as detail when ready). */
@@ -32,6 +34,7 @@ export function decideChatStatus(i: ChatHealthInputs): {
   detail?: string
 } {
   if (i.remote) return { status: 'ready', detail: i.remote }
+  if (i.healthy && i.sleeping) return { status: 'idle', detail: 'Sleeping. Wakes when you chat' }
   if (i.healthy) return { status: 'ready', detail: i.activeModel ?? undefined }
   if (!i.modelsExist) return { status: 'not_installed', detail: 'No model installed' }
   // Alive-but-loading must be checked BEFORE "down" — otherwise the warm-up

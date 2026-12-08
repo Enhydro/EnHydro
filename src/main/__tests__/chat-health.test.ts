@@ -59,4 +59,16 @@ describe('decideChatStatus', () => {
     expect(r.status).toBe('idle')
     expect(r.detail).toMatch(/first chat/i)
   })
+
+  it('idle, not ready, when an Extensa server answers but has idled to sleep', () => {
+    const r = decideChatStatus({
+      healthy: true,
+      sleeping: true,
+      loading: false,
+      modelsExist: true,
+      activeModel: 'Qwen4 35B-A3B'
+    })
+    expect(r.status).toBe('idle')
+    expect(r.detail).toMatch(/sleeping/i)
+  })
 })

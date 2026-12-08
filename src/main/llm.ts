@@ -107,7 +107,9 @@ import { dataDir } from './runtime-env'
 import {
   buildExtensaLaunchArgs,
   classifyExtensaError,
+  parseExtensaHealthResponse,
   resolveVerifiedExtensaExecutable,
+  timeoutWithWakeAllowance,
   writeExtensaApiKeyFile
 } from './llm/extensa-runtime'
 import { streamCompletion, type StreamResult } from './llm/stream'
@@ -472,6 +474,8 @@ export class LLMService {
   private recoveryModel: { path: string; mmproj: string } | null = null
   private currentBackend: NativeBackend | undefined
   private extensaApiKey: string | undefined
+  /** Extensa's last /health said the server is idle-asleep: weights are unloaded until the next request. */
+  private extensaSleeping = false
   // Launch-setting restarts are serialized and last-wins. A slider drag or a fast
   // sequence of settings writes used to call stop()+init() once per change, so several
   // spawns raced and an EARLIER one could win and leave the engine running arguments the
@@ -2417,7 +2421,7 @@ export class LLMService {
   // (see llm/http-post.ts) and is integration-tested against a real socket-closing server.
   // A background job's request also stops when speech or a chat turn preempts that job
   // (`modalityQueue.currentSignal`), which frees the model for them within ~1.6 s.
-  private httpPost(
+  private async httpPost(
     body: string,
     timeoutMs: number | undefined,
     signal?: AbortSignal
@@ -2425,7 +2429,7 @@ export class LLMService {
     return postCompletionOnce(
       this.port,
       body,
-      timeoutMs,
+      await this.wakeAdjustedTimeout(timeoutMs),
       withJobSignal(signal),
       '/v1/chat/completions',
       this.extensaApiKey
@@ -2942,7 +2946,7 @@ export class LLMService {
           log.useRuntime(this.runtimeBackend())
           const result = await streamCompletion(this.port, body, onDelta, {
             signal: opts.signal,
-            timeoutMs,
+            timeoutMs: await this.wakeAdjustedTimeout(timeoutMs),
             apiKey: this.extensaApiKey
           })
           return {
@@ -3063,7 +3067,7 @@ export class LLMService {
           log.useRuntime(this.runtimeBackend())
           const result = await streamCompletion(this.port, body, onDelta, {
             signal: opts.signal,
-            timeoutMs,
+            timeoutMs: await this.wakeAdjustedTimeout(timeoutMs),
             apiKey: this.extensaApiKey,
             onToolCallStart: opts.onToolCallStart,
             onToolCallReady: opts.onToolCallReady
@@ -3084,6 +3088,7 @@ export class LLMService {
     this.launchGeneration++
     this.initialized = false
     this.intentionalStop = true
+    this.extensaSleeping = false
     if (this.server) {
       this.intentionalStop = true // deliberate shutdown — don't auto-restart
       this.server.kill()
@@ -3281,15 +3286,42 @@ export class LLMService {
     )
       return false
     try {
-      const response = await fetch(`http://127.0.0.1:${this.port}/health`, {
-        signal: AbortSignal.timeout(3000)
-      })
-      await response.body?.cancel()
+      const state = await this.probeHealth(3000)
       // The process may have been replaced while the request was in flight.
-      return response.status === 200 && (this.server as ChildProcess | null) === proc
+      if ((this.server as ChildProcess | null) !== proc) return false
+      // An idle-asleep Extensa server answers 200 and wakes on the next request: it is alive.
+      return state.ok
     } catch {
       return false
     }
+  }
+
+  /** GET /health and, for an Extensa server, remember whether it is asleep. */
+  private async probeHealth(timeoutMs: number): Promise<{ ok: boolean; sleeping: boolean }> {
+    const isExtensa = this.extensaApiKey !== undefined
+    const response = await fetch(`http://127.0.0.1:${this.port}/health`, {
+      signal: AbortSignal.timeout(timeoutMs),
+      ...(isExtensa ? { headers: { Authorization: `Bearer ${this.extensaApiKey}` } } : {})
+    })
+    if (!isExtensa) {
+      await response.body?.cancel()
+      return { ok: response.status === 200, sleeping: false }
+    }
+    const state = parseExtensaHealthResponse(response.status, await response.text())
+    this.extensaSleeping = state.sleeping
+    return state
+  }
+
+  /** A request's timeout, lengthened when the Extensa server is asleep and must reload first.
+   *  Best-effort: a probe that fails leaves the timeout as given. */
+  private async wakeAdjustedTimeout(timeoutMs: number | undefined): Promise<number | undefined> {
+    if (this.extensaApiKey === undefined || timeoutMs === undefined) return timeoutMs
+    try {
+      await this.probeHealth(1500)
+    } catch {
+      /* the request itself reports a dead server */
+    }
+    return timeoutWithWakeAllowance(timeoutMs, this.extensaSleeping)
   }
 
   /** Fault recovery shares the crash budget and never writes the user's settings. */

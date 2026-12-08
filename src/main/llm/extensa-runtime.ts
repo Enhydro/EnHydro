@@ -126,6 +126,19 @@ export function parseExtensaHealthResponse(status: number, bodyText: string): Ex
   }
 }
 
+/** Extra time a request gets when the server was asleep: it reloads weights before answering. */
+export const EXTENSA_WAKE_ALLOWANCE_MS = 180_000
+
+/** A request's timeout, lengthened by the wake allowance when the server is sleeping. A request
+ *  with no timeout stays without one. */
+export function timeoutWithWakeAllowance(
+  timeoutMs: number | undefined,
+  sleeping: boolean
+): number | undefined {
+  if (timeoutMs === undefined || !sleeping) return timeoutMs
+  return timeoutMs + EXTENSA_WAKE_ALLOWANCE_MS
+}
+
 /** Classify Extensa startup/runtime errors into actionable hints (e.g. --buffered-ple or driver/VRAM). */
 export function classifyExtensaError(output: string): {
   code: 'o-direct-unsupported' | 'cuda-oom' | 'unsupported-gpu' | 'unknown'

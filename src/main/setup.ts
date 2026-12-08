@@ -106,6 +106,7 @@ export async function getChatHealth(): Promise<HealthComponent> {
       : null,
     // A healthy socket is not sufficient: another app/profile can own this port.
     healthy: !!llamaHealth && llm.isReady(),
+    sleeping: (llamaHealth as { sleeping?: unknown } | null)?.sleeping === true,
     loading: llm.isStarting(),
     modelsExist,
     activeModel: displayModelName(activeModel),

@@ -79,15 +79,24 @@ export function denormalize(nx: number, ny: number, bounds: Bounds): Point {
  *  `<point>x y</point>`, `(x,y)`, `x,y`, or `start_box='(x,y)'`. */
 type CoordinateMapper = (x: number, y: number, bounds: Bounds) => Point | null
 
+function parseNumberPair(raw: string): [number, number] | null {
+  const first = /-?\d+(?:\.\d+)?/.exec(raw)
+  if (!first) return null
+  const rest = raw.slice(first.index + first[0].length).trimStart()
+  const afterComma = rest.startsWith(',') ? rest.slice(1).trimStart() : rest
+  if (afterComma === rest && rest === raw.slice(first.index + first[0].length)) return null
+  const second = /^-?\d+(?:\.\d+)?/.exec(afterComma)
+  if (!second) return null
+  return [Number(first[0]), Number(second[0])]
+}
+
 function extractPoint(raw: string, bounds: Bounds, map: CoordinateMapper): Point | null {
   const pointTag = /<point>\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*<\/point>/i.exec(raw)
-  const trimmed = raw.replace(/^\(\s*/, '')
-  const paren = /(-?\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(-?\d+(?:\.\d+)?)/.exec(trimmed)
-  const match = pointTag ?? paren
-  if (!match) {
-    return null
+  if (pointTag) {
+    return map(Number(pointTag[1]), Number(pointTag[2]), bounds)
   }
-  return map(Number(match[1]), Number(match[2]), bounds)
+  const pair = parseNumberPair(raw)
+  return pair ? map(pair[0], pair[1], bounds) : null
 }
 
 /** The single-quoted or double-quoted argument value for `name=`, honoring

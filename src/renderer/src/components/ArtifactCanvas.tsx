@@ -384,7 +384,9 @@ else { __ogShow('No React component found — define a component named App or a 
     if (artifact.kind !== 'html' || !artifact.code.includes('__ogComicTts')) return
     let active = true
     const sendStatus = (payload: Record<string, unknown>): void => {
-      previewFrameRef.current?.contentWindow?.postMessage(
+      // Iframe uses sandbox="allow-scripts" (no allow-same-origin), so its origin is opaque 'null';
+      // HTML spec requires '*' to post non-sensitive UI playback status into a null-origin frame.
+      previewFrameRef.current?.contentWindow?.postMessage( // NOSONAR
         { __ogComicTts: 'status', ...payload },
         '*'
       )

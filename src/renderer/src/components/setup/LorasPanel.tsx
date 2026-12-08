@@ -548,7 +548,10 @@ export function LorasPanel(): React.JSX.Element {
         {layout === 'grid' ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {hfResults.map((item) => {
-              const title = item.id.split('/').pop() ?? item.id
+              const title =
+                item.author && item.id.startsWith(`${item.author}/`)
+                  ? item.id.slice(item.author.length + 1)
+                  : item.id
               return (
                 <Card
                   key={item.id}

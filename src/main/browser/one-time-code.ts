@@ -140,9 +140,38 @@ export function extractOneTimeCodes(subject: string, text: string): string[] {
   return [...found]
 }
 
+function extractEmailAddress(from: string): string | null {
+  let pos = 0
+  while (pos < from.length) {
+    const lt = from.indexOf('<', pos)
+    if (lt < 0) break
+    const gt = from.indexOf('>', lt + 1)
+    if (gt < 0) break
+    const inner = from.slice(lt + 1, gt)
+    if (
+      inner.length > 0 &&
+      !inner.includes('<') &&
+      !/\s/.test(inner) &&
+      inner.includes('@') &&
+      !inner.startsWith('@') &&
+      !inner.endsWith('@')
+    ) {
+      return inner
+    }
+    pos = lt + 1
+  }
+  for (const token of from.split(/[\s<>"]+/)) {
+    const at = token.indexOf('@')
+    if (at > 0 && at < token.length - 1) {
+      return token
+    }
+  }
+  return null
+}
+
 /** The address in a From header: `Harbour Bank <no-reply@offgrid-bank.test>` → its domain. */
 export function senderDomain(from: string): string | null {
-  const address = /<([^<>\s]+@[^<>\s]+)>/.exec(from)?.[1] ?? /([^\s<>"]+@[^\s<>"]+)/.exec(from)?.[1]
+  const address = extractEmailAddress(from)
   const domain = address?.split('@').pop()?.toLowerCase().replace(/\.$/, '')
   return domain && /^[a-z0-9.-]+$/.test(domain) ? domain : null
 }

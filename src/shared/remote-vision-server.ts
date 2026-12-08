@@ -220,10 +220,17 @@ const REMOTE_VISION_DEFAULTS: Record<Exclude<RemoteVisionProvider, 'local' | 'cu
   openrouter: 'https://openrouter.ai/api/v1'
 }
 
+function trimTrailingSlashes(value: string): string {
+  let end = value.length
+  while (end > 0 && value[end - 1] === '/') end--
+  return value.slice(0, end)
+}
+
 export function remoteVisionEndpoint(provider: RemoteVisionProvider, endpoint: string): string {
   if (provider === 'local') return ''
-  if (provider === 'custom') return endpoint.trim().replace(/\/+$/, '')
-  return endpoint.trim().replace(/\/+$/, '') || REMOTE_VISION_DEFAULTS[provider] || ''
+  const trimmed = trimTrailingSlashes(endpoint.trim())
+  if (provider === 'custom') return trimmed
+  return trimmed || REMOTE_VISION_DEFAULTS[provider] || ''
 }
 
 export function remoteVisionProviderForEndpoint(endpoint: string): RemoteVisionProvider {
@@ -236,7 +243,7 @@ export function remoteVisionProviderForEndpoint(endpoint: string): RemoteVisionP
 }
 
 export function remoteVisionApiBase(endpoint: string): string {
-  const normalized = endpoint.trim().replace(/\/+$/, '')
+  const normalized = trimTrailingSlashes(endpoint.trim())
   if (!normalized || /\/v1$/i.test(normalized)) return normalized
   return `${normalized}/v1`
 }

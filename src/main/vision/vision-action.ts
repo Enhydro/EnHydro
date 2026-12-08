@@ -81,7 +81,7 @@ type CoordinateMapper = (x: number, y: number, bounds: Bounds) => Point | null
 
 function extractPoint(raw: string, bounds: Bounds, map: CoordinateMapper): Point | null {
   const pointTag = raw.match(/<point>\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*<\/point>/i)
-  const paren = raw.match(/\(?\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\)?/)
+  const paren = raw.match(/\(?\s*(-?\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(-?\d+(?:\.\d+)?)/)
   const match = pointTag ?? paren
   if (!match) {
     return null
@@ -98,6 +98,19 @@ function argOf(raw: string, name: string): string | undefined {
 
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right'])
 
+function extractPrefixedAction(raw: string): string {
+  const lines = raw.split('\n')
+  let offset = 0
+  for (const line of lines) {
+    if (/^\s*action(?:\s+effect)?\s*:/i.test(line)) {
+      const colonIndex = line.indexOf(':')
+      return raw.slice(offset + colonIndex + 1).trimStart()
+    }
+    offset += line.length + 1
+  }
+  return raw
+}
+
 /* eslint-disable complexity -- one dispatch over the fixed UI-TARS verb set;
    splitting each verb into a helper would scatter the grammar this pins. */
 function parseVisionActionWithMapper(
@@ -108,8 +121,7 @@ function parseVisionActionWithMapper(
   // UI-TARS providers may prefix the native DSL with either `Action:` or
   // `action effect:`. Strip only a line-leading protocol label so prose that
   // happens to mention an action cannot become executable.
-  const prefixed = raw.match(/(?:^|\n)\s*action(?:\s+effect)?\s*:\s*([\s\S]*)$/i)
-  const actionText = prefixed?.[1] ?? raw
+  const actionText = extractPrefixedAction(raw)
   const verb = actionText
     .trim()
     .match(/^([a-z_]+)/i)?.[1]

@@ -137,7 +137,7 @@ export function parseReddit(json: unknown): OffgridUpdate[] {
     if (!title || !permalink.startsWith('/r/')) {
       return []
     }
-    const created = typeof post.created_utc === 'number' ? post.created_utc * 1000 : NaN
+    const created = typeof post.created_utc === 'number' ? post.created_utc * 1000 : Number.NaN
     return [
       {
         kind: 'community' as const,
@@ -164,11 +164,41 @@ export const OFFGRID_SITE_PAGES = [
 
 const SOURCE_SITE = 'getoffgridai.co'
 
+function stripHtmlTags(fragment: string): string {
+  let out = ''
+  let i = 0
+  while (i < fragment.length) {
+    const open = fragment.indexOf('<', i)
+    if (open < 0) {
+      out += fragment.slice(i)
+      break
+    }
+    const close = fragment.indexOf('>', open + 1)
+    if (close < 0) {
+      out += fragment.slice(i)
+      break
+    }
+    const nextOpen = fragment.indexOf('<', open + 1)
+    if (nextOpen >= 0 && nextOpen < close) {
+      out += fragment.slice(i, nextOpen)
+      i = nextOpen
+      continue
+    }
+    if (close === open + 1) {
+      out += fragment.slice(i, close + 1)
+      i = close + 1
+      continue
+    }
+    out += `${fragment.slice(i, open)} `
+    i = close + 1
+  }
+  return out
+}
+
 /** Page text as written: tags out, entities decoded once, spaces collapsed. */
 function pageText(fragment: string): string {
   // &amp; last: decoding it first would turn "&amp;quot;" into a quote mark.
-  return fragment
-    .replace(/<[^>]+>/g, ' ')
+  return stripHtmlTags(fragment)
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&')
@@ -365,12 +395,14 @@ function siteSection(site: OffgridSite, query: string): string {
   return parts.join('\n\n')
 }
 
+const EMPTY_OFFGRID_SITE: OffgridSite = { steps: '', pages: [] }
+
 /** What the guide tool returns to the model: the feature overview, the site (its quick start,
  *  pages matching the question or an overview of the library), then the news it found. */
 export function formatGuide(
   updates: readonly OffgridUpdate[],
   failed: readonly string[],
-  site: OffgridSite = { steps: '', pages: [] },
+  site: OffgridSite = EMPTY_OFFGRID_SITE,
   query = ''
 ): string {
   const news = updates.length ? listItems(updates, true) : 'No recent posts could be read.'

@@ -75,8 +75,15 @@ function withVisitHint(snapshot: string, count: number): string {
   )
 }
 
-/** The snapshot line of one ref: `- textbox "Email" [ref=e15]`. Same pattern as capture.mjs. */
-const REF_LINE = /^(\s*)- (.*?)\s*\[ref=((?:f\d+)?e\d+)\]/
+/** Parse a snapshot ref line (`- textbox "Email" [ref=e15]`) without regex backtracking. */
+function parseRefLine(line: string): { element: string; ref: string } | null {
+  const trimmed = line.trimStart()
+  if (!trimmed.startsWith('- ')) return null
+  const body = trimmed.slice(2)
+  const match = /\[ref=((?:f\d+)?e\d+)\]/.exec(body)
+  if (!match) return null
+  return { element: body.slice(0, match.index).trimEnd(), ref: match[1]! }
+}
 /** wait_idle: reads of the page until two in a row match, at most this long. */
 const IDLE_MS = 5_000
 const IDLE_READ_MS = 350
@@ -395,7 +402,7 @@ function refLine(snapshot: string, ref: string): string | undefined {
   return snapshot
     .split('\n')
     .map(plainLine)
-    .find((line) => REF_LINE.exec(line)?.[3] === ref)
+    .find((line) => parseRefLine(line)?.ref === ref)
 }
 
 /** A ref, or the first element whose snapshot line quotes the text. Points need vision. */
@@ -404,8 +411,8 @@ function resolveTarget(target: AgentTarget, snapshot: string): string | null {
   if (target.kind === 'point') return null
   const quoted = JSON.stringify(target.text)
   for (const line of snapshot.split('\n').map(plainLine)) {
-    const match = REF_LINE.exec(line)
-    if (match && line.includes(quoted)) return match[3] ?? null
+    const match = parseRefLine(line)
+    if (match && line.includes(quoted)) return match.ref
   }
   return null
 }
@@ -426,7 +433,7 @@ function semanticDecision(
   return {
     action,
     phase_id: null,
-    element: ref ? (REF_LINE.exec(refLine(snapshot, ref) ?? '')?.[2] ?? ref) : null,
+    element: ref ? (parseRefLine(refLine(snapshot, ref) ?? '')?.element ?? ref) : null,
     ref,
     text: null,
     key: null,
@@ -850,12 +857,26 @@ async function readReaction(input: BrowserAgentTaskInput): Promise<Reaction | nu
   }
 }
 
+function extractResultSection(text: string): string {
+  const marker = '### Result'
+  const start = text.indexOf(marker)
+  if (start < 0) return text.trim()
+  const newline = text.indexOf('\n', start + marker.length)
+  if (newline < 0 || text.slice(start + marker.length, newline).trim().length > 0) {
+    return text.trim()
+  }
+  const contentStart = newline + 1
+  const nextHeading = text.indexOf('\n###', contentStart)
+  const content = nextHeading < 0 ? text.slice(contentStart) : text.slice(contentStart, nextHeading)
+  return content.trim()
+}
+
 /**
  * The value a browser_evaluate function returned. Playwright MCP prints it JSON-encoded under
  * "### Result"; the recorder's functions return JSON text, so it is decoded twice.
  */
 function evaluateResult(text: string): unknown {
-  const section = /### Result\s*\n([\s\S]*?)(?:\n###|$)/.exec(text)?.[1]?.trim() ?? text.trim()
+  const section = extractResultSection(text)
   try {
     return decodeJsonText(JSON.parse(section))
   } catch {

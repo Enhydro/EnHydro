@@ -59,7 +59,7 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
 
   const sessionKey = (browser: PairedBrowser): Promise<CryptoKey> => {
     const cached = sessionKeys.get(browser.id)
-    if (cached) {
+    if (cached !== undefined) {
       return cached
     }
     const derived = (async () => {

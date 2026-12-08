@@ -166,7 +166,8 @@ export function parseParakeetOutput(stdout: string): string {
   // Fall back to the last non-empty "text: ..." line.
   const lines = stdout.split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {
-    const m = /^\s*text\s*[:=]\s*(.+)$/i.exec(lines[i] as string)
+    const trimmed = (lines[i] as string).trimStart()
+    const m = /^text\s*[:=](.+)$/i.exec(trimmed)
     if (m) return (m[1] as string).trim()
   }
   return ''

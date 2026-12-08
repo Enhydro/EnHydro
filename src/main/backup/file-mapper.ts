@@ -9,7 +9,11 @@ import type { DesktopBackupData, DesktopBackupDocument } from './types'
 
 const safeSegment = (value: string): string => {
   const normalized = value.normalize('NFKC').replaceAll(/[^a-zA-Z0-9._-]/g, '_')
-  return normalized.replaceAll(/^\.+|\.+$/g, '') || 'file'
+  let start = 0
+  while (start < normalized.length && normalized[start] === '.') start++
+  let end = normalized.length
+  while (end > start && normalized[end - 1] === '.') end--
+  return normalized.slice(start, end) || 'file'
 }
 
 function documentKey(projectId: string, index: number, document: DesktopBackupDocument): string {

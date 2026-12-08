@@ -418,7 +418,7 @@ export function completionEvidenceMatches(
   // An answer with several values ("a, b and c"): each must be on the page. Found live: the
   // three top repositories, each on the page, refused as one string.
   const parts = (decision.evidence_text ?? '')
-    .split(/\s*(?:[,;\n|]|\band\b)\s*/)
+    .split(/[,;\n|]|\band\b/)
     .map(normalized)
     .filter((part) => part.length > 0)
   return parts.length > 1 && parts.every((part) => part.length >= 3 && page.includes(part))

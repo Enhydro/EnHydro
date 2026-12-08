@@ -40,18 +40,29 @@ const IGNORE_DIRS = new Set([
 const BLOCKED_SEGMENTS = new Set(['.ssh', '.gnupg', '.aws'])
 const BLOCKED_FILENAMES = new Set(['.npmrc', '.netrc', 'id_rsa', 'id_ed25519'])
 
-const DANGEROUS_COMMAND_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
-  { pattern: /\b(?:format|diskpart|bcdedit|cipher\s+\/w)\b/i, reason: 'disk/boot modification' },
-  { pattern: /\breg\s+(?:add|delete|import|save)\b/i, reason: 'Windows registry modification' },
-  { pattern: /\b(?:schtasks|sc\s+create|sc\s+config|net\s+user|net\s+localgroup)\b/i, reason: 'system service/account modification' },
-  { pattern: /\b(?:mshta|rundll32|regsvr32|certutil|bitsadmin|wmic)\b/i, reason: 'restricted Windows system binary' },
-  { pattern: /(?:powershell|pwsh).*?(?:-enc\b|-encodedcommand\b|\biex\b|invoke-expression|downloadstring|downloadfile)/i, reason: 'obfuscated or remote PowerShell execution' },
-  { pattern: /(?:curl|wget|iwr|invoke-webrequest|invoke-restmethod)[^|\n]*\|[^|\n]*(?:sh|bash|zsh|pwsh|powershell|cmd|node|python)/i, reason: 'remote script pipe execution' },
-  { pattern: /\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+(?:\/|~|\$HOME|C:\\)/i, reason: 'catastrophic recursive delete' },
-  { pattern: /\b(?:del|erase)\s+.*\/[sq].*[a-z]:\\/i, reason: 'destructive root delete' },
-  { pattern: /\b(?:rmdir|rd)\s+\/s.*[a-z]:\\/i, reason: 'destructive root directory delete' },
-  { pattern: /\b(?:ssh|scp|sftp|nc|ncat)\b/i, reason: 'remote shell/network transfer binary' },
-  { pattern: /(?:^|\s)(?:~\/\.ssh|\/etc\/shadow|\/etc\/passwd|%APPDATA%|%LOCALAPPDATA%)/i, reason: 'sensitive system or credential path' }
+const DANGEROUS_COMMAND_RULES: Array<{ test: (cmd: string) => boolean; reason: string }> = [
+  { test: (cmd) => /\b(?:format|diskpart|bcdedit|cipher\s+\/w)\b/i.test(cmd), reason: 'disk/boot modification' },
+  { test: (cmd) => /\breg\s+(?:add|delete|import|save)\b/i.test(cmd), reason: 'Windows registry modification' },
+  { test: (cmd) => /\b(?:schtasks|sc\s+create|sc\s+config|net\s+user|net\s+localgroup)\b/i.test(cmd), reason: 'system service/account modification' },
+  { test: (cmd) => /\b(?:mshta|rundll32|regsvr32|certutil|bitsadmin|wmic)\b/i.test(cmd), reason: 'restricted Windows system binary' },
+  { test: (cmd) => /(?:powershell|pwsh).*?(?:-enc\b|-encodedcommand\b|\biex\b|invoke-expression|downloadstring|downloadfile)/i.test(cmd), reason: 'obfuscated or remote PowerShell execution' },
+  { test: (cmd) => /(?:curl|wget|iwr|invoke-webrequest|invoke-restmethod)[^|\n]*\|[^|\n]*(?:sh|bash|zsh|pwsh|powershell|cmd|node|python)/i.test(cmd), reason: 'remote script pipe execution' },
+  { test: (cmd) => /\brm\s+-(?:[a-qs-z]*r[a-eg-z]*f|[a-eg-z]*f[a-qs-z]*r)[a-z]*\s+(?:\/|~|\$HOME|C:\\)/i.test(cmd), reason: 'catastrophic recursive delete' },
+  {
+    test: (cmd) =>
+      cmd.split(/\r?\n/).some((line) => {
+        const delMatch = /\b(?:del|erase)\s+/i.exec(line)
+        if (!delMatch) return false
+        const afterDel = line.slice(delMatch.index + delMatch[0].length)
+        const flagMatch = /\/[sq]/i.exec(afterDel)
+        if (!flagMatch) return false
+        return /[a-z]:\\/i.test(afterDel.slice(flagMatch.index + 2))
+      }),
+    reason: 'destructive root delete'
+  },
+  { test: (cmd) => /\b(?:rmdir|rd)\s+\/s.*[a-z]:\\/i.test(cmd), reason: 'destructive root directory delete' },
+  { test: (cmd) => /\b(?:ssh|scp|sftp|nc|ncat)\b/i.test(cmd), reason: 'remote shell/network transfer binary' },
+  { test: (cmd) => /(?:^|\s)(?:~\/\.ssh|\/etc\/shadow|\/etc\/passwd|%APPDATA%|%LOCALAPPDATA%)/i.test(cmd), reason: 'sensitive system or credential path' }
 ]
 
 const SAFE_SIMPLE_CMD_RE =
@@ -84,8 +95,8 @@ export function getToolPermissionMode(): ToolPermissionMode {
 export function checkCommandSecurity(command: string): { allowed: boolean; reason?: string } {
   const trimmed = command.trim()
   if (!trimmed) return { allowed: false, reason: 'Command cannot be empty.' }
-  for (const rule of DANGEROUS_COMMAND_PATTERNS) {
-    if (rule.pattern.test(trimmed)) {
+  for (const rule of DANGEROUS_COMMAND_RULES) {
+    if (rule.test(trimmed)) {
       return { allowed: false, reason: `Blocked dangerous command (${rule.reason}).` }
     }
   }
@@ -152,7 +163,12 @@ export function defaultWorkspaceRoot(): string {
 }
 
 function sanitizeSegment(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'project'
+  const normalized = raw.replace(/[^A-Za-z0-9._-]+/g, '_')
+  let start = 0
+  while (start < normalized.length && normalized[start] === '_') start++
+  let end = normalized.length
+  while (end > start && normalized[end - 1] === '_') end--
+  return normalized.slice(start, end) || 'project'
 }
 
 function readCodingWorkspaceFromDb(): string | null {

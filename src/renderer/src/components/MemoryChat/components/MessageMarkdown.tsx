@@ -25,7 +25,15 @@ type MarkdownNode = {
 
 const BARE_DOMAIN =
   /(?<![\w@/.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{2,5})?(?:\/[^\s<>]*)?)/gi
-const TRAILING_LINK_PUNCTUATION = /[.,!?;:]+$/
+const TRAILING_LINK_PUNCTUATION = new Set(['.', ',', '!', '?', ';', ':'])
+
+function stripTrailingLinkPunctuation(value: string): string {
+  let end = value.length
+  while (end > 0 && TRAILING_LINK_PUNCTUATION.has(value[end - 1]!)) {
+    end -= 1
+  }
+  return end === value.length ? value : value.slice(0, end)
+}
 
 function splitBareDomains(value: string): MarkdownNode[] {
   const nodes: MarkdownNode[] = []
@@ -34,7 +42,7 @@ function splitBareDomains(value: string): MarkdownNode[] {
   for (const match of value.matchAll(BARE_DOMAIN)) {
     const start = match.index
     const matchedValue = match[1]!
-    let domain = matchedValue.replace(TRAILING_LINK_PUNCTUATION, '')
+    let domain = stripTrailingLinkPunctuation(matchedValue)
     while (domain.endsWith(')') && domain.split(')').length - 1 > domain.split('(').length - 1) {
       domain = domain.slice(0, -1)
     }

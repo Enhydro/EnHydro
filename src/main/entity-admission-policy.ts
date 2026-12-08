@@ -79,7 +79,7 @@ const FILE_EXTENSION =
   /\.(ts|tsx|js|jsx|mjs|cjs|py|rs|go|java|rb|c|cpp|h|swift|kt|sh|bat|ps1|png|jpe?g|webp|gif|svg|ico|pptx?|docx?|xlsx?|pdf|apk|ipa|json|ya?ml|toml|lock|html?|css|scss|md|markdown|txt|csv|sql|env)$/i
 const DOCUMENT_SUFFIX = /\b(md|pdf|docx?|xlsx?|pptx?|csv)$/i
 const DOMAIN = /\.(com|dev|de|net|io|co|online|app|ai|org|gov|in|xyz)$/i
-const CODE_SYMBOL = /^[a-z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*$/
+const CODE_SYMBOL = /^[a-z][a-z0-9]*[A-Z][a-zA-Z0-9]*$/
 const CODE_SUFFIX =
   /(Store|Engine|Bridge|Sheet|Picker|Toggle|Handler|Provider|Context|Wrapper|Schema|Config|Screen|Tab|Modal|Service|Controller|Component|Sink)$/
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)+$/

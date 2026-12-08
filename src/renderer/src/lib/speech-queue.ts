@@ -41,7 +41,7 @@ export function createSpeechQueue(deps: SpeechQueueDeps): SpeechQueue {
     try {
       // The next segment is made while this one plays, so sentences follow without a gap.
       let next = pending.length > 0 ? synthesize(pending.shift()!) : null
-      while (next) {
+      while (next !== null) {
         const dataUrl = await next
         if (signal.aborted) {
           break
@@ -57,7 +57,7 @@ export function createSpeechQueue(deps: SpeechQueueDeps): SpeechQueue {
         } catch {
           /* playback error / aborted — move on */
         }
-        if (!next && pending.length > 0) next = synthesize(pending.shift()!)
+        if (next === null && pending.length > 0) next = synthesize(pending.shift()!)
       }
     } finally {
       running = false

@@ -26,23 +26,44 @@ export function comicBookHeroImage(prompt: string): string | null {
   return value && value !== 'Not provided' ? value : null
 }
 
+function trimTrailingPunctuation(text: string): string {
+  let end = text.length
+  while (end > 0 && '.,;:!?'.includes(text[end - 1]!)) end--
+  return text.slice(0, end)
+}
+
+function findIllustrationSection(text: string): number {
+  const regex = /ILLUSTRATION:/gi
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(text)) !== null) {
+    const lineStart = text.lastIndexOf('\n', match.index - 1)
+    if (lineStart >= 0 && text.slice(lineStart + 1, match.index).trim() === '') {
+      return lineStart
+    }
+  }
+  return -1
+}
+
 export function comicBookTitle(prompt: string): string | null {
   const explicit = prompt.match(/BOOK TITLE:\s*([^\n]+)/i)?.[1]?.trim()
   if (explicit) return explicit.slice(0, 80)
   const brief = prompt.match(/Q: Story brief\s*\nA: ([^\n]+)/i)?.[1]?.trim()
   if (!brief) return null
-  return (
-    brief
-      .split(/\s+/)
-      .slice(0, 8)
-      .join(' ')
-      .replace(/[.,;:!?]+$/, '') || null
-  )
+  return trimTrailingPunctuation(brief.split(/\s+/).slice(0, 8).join(' ')) || null
 }
 
 export function comicBookPageFromPrompt(prompt: string): Omit<ComicBookPage, 'src'> {
-  const story = prompt.match(/PAGE STORY:\s*([\s\S]*?)(?=\n\s*ILLUSTRATION:|$)/i)?.[1]?.trim()
-  const illustration = prompt.match(/ILLUSTRATION:\s*([\s\S]*)/i)?.[1]?.trim()
+  const storyMatch = /PAGE STORY:/i.exec(prompt)
+  let story = ''
+  if (storyMatch) {
+    const afterStory = prompt.slice(storyMatch.index + storyMatch[0].length)
+    const nextSection = findIllustrationSection(afterStory)
+    story = (nextSection >= 0 ? afterStory.slice(0, nextSection) : afterStory).trim()
+  }
+  const illustrationMatch = /ILLUSTRATION:/i.exec(prompt)
+  const illustration = illustrationMatch
+    ? prompt.slice(illustrationMatch.index + illustrationMatch[0].length).trim()
+    : ''
   return {
     story: story || prompt.trim(),
     prompt: illustration || prompt.trim()

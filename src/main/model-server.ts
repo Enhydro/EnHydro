@@ -727,7 +727,9 @@ async function forwardToRemote(
   activity?: AIRequestHandle,
   pooled = false
 ): Promise<void> {
-  const target = new URL(`${remote.endpoint.replace(/\/+$/, '')}/chat/completions`)
+  let endpointEnd = remote.endpoint.length
+  while (endpointEnd > 0 && remote.endpoint[endpointEnd - 1] === '/') endpointEnd--
+  const target = new URL(`${remote.endpoint.slice(0, endpointEnd)}/chat/completions`)
   const thinkingRequested = requestedThinking(body)
   const forwarded: Record<string, unknown> = { ...body, model: remote.model }
   // The phone and the browser send llama.cpp controls to this gateway. OpenRouter needs its own
@@ -2450,8 +2452,8 @@ async function handleImageEdit(
   const tmp = path.join(os.tmpdir(), `offgrid-img2img-${process.pid}-${rid}${ext}`)
   await fs.promises.writeFile(tmp, image.data)
   const { width, height } = resolveDims({
-    width: fields.width ? parseInt(fields.width, 10) : undefined,
-    height: fields.height ? parseInt(fields.height, 10) : undefined,
+    width: fields.width ? Number.parseInt(fields.width, 10) : undefined,
+    height: fields.height ? Number.parseInt(fields.height, 10) : undefined,
     size: fields.size,
     aspect_ratio: fields.aspect_ratio,
     resolution: fields.resolution
@@ -2459,13 +2461,13 @@ async function handleImageEdit(
   const params: ImageGenParams = {
     prompt,
     initImage: tmp,
-    strength: fields.strength ? parseFloat(fields.strength) : undefined,
+    strength: fields.strength ? Number.parseFloat(fields.strength) : undefined,
     negativePrompt: fields.negative_prompt || undefined,
     width,
     height,
-    steps: fields.steps ? parseInt(fields.steps, 10) : undefined,
-    seed: fields.seed ? parseInt(fields.seed, 10) : undefined,
-    cfgScale: fields.cfg_scale ? parseFloat(fields.cfg_scale) : undefined,
+    steps: fields.steps ? Number.parseInt(fields.steps, 10) : undefined,
+    seed: fields.seed ? Number.parseInt(fields.seed, 10) : undefined,
+    cfgScale: fields.cfg_scale ? Number.parseFloat(fields.cfg_scale) : undefined,
     model: fields.model || undefined,
     allowUnsafeMemoryOverride: fields.allow_unsafe_memory_override === 'true'
   }

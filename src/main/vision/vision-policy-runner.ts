@@ -27,8 +27,14 @@ export function answerAfterThinking(response: string): string {
  * same final-answer boundary is used for local and remote models. */
 export function normalizedPolicyAnswer(response: string): string {
   const answer = answerAfterThinking(response)
-  const fenced = answer.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
-  return (fenced?.[1] ?? answer).trim()
+  if (answer.startsWith('```') && answer.endsWith('```') && answer.length >= 6) {
+    const inner = answer.slice(3, -3)
+    const afterLang = inner.toLowerCase().startsWith('json') ? inner.slice(4) : inner
+    if (afterLang.length === 0 || /\s/.test(afterLang[0]!)) {
+      return afterLang.trim()
+    }
+  }
+  return answer
 }
 
 const MALFORMED_POLICY_RETRY =

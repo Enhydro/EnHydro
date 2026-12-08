@@ -27,7 +27,15 @@ const WORD_OR_DOLLAR_BEFORE = /[\p{L}\p{N}$]/u
 const WORD_OR_DOLLAR_AFTER = /[\p{L}\p{N}_$]/u
 const WHITESPACE = /\s/
 const QUOTE_PREFIX = /^(?:[ \t]*>)*/
-const TEX_COMMENT = /(?<!\\)%.*$/
+
+function stripTexComment(line: string): string {
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '%' && line[i - 1] !== '\\') {
+      return line.slice(0, i)
+    }
+  }
+  return line
+}
 /** After a `$`, these mean the sign itself is being written about, as in `Price ($)`. */
 const PUNCTUATION_AFTER_OPENER = /[)\]},.;:!?]/
 const BRACKET_BEFORE_CLOSER = /[([{]/
@@ -209,7 +217,7 @@ function onOneLine(source: string, opener: number, body: string): string {
     .map((line, index) => {
       const content = (index === 0 ? line : stripContainer(line, quoteDepth)).replace(/\r$/, '')
       // A TeX comment on an earlier line would swallow everything joined after it.
-      return index === lines.length - 1 ? content : content.replace(TEX_COMMENT, '')
+      return index === lines.length - 1 ? content : stripTexComment(content)
     })
     .join(' ')
 }

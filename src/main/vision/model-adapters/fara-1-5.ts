@@ -82,10 +82,10 @@ function objectValue(value: unknown): Record<string, unknown> | null {
 }
 
 function faraCallFromContent(content: string): VisionPolicyToolCall | null {
-  const calls = [...content.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi)]
+  const calls = [...content.matchAll(/<tool_call>([\s\S]*?)<\/tool_call>/gi)]
   if (calls.length !== 1) return null
   try {
-    const value = objectValue(JSON.parse(calls[0]?.[1] ?? ''))
+    const value = objectValue(JSON.parse((calls[0]?.[1] ?? '').trim()))
     const args = objectValue(value?.arguments)
     if (value?.name !== 'computer_use' || !args) return null
     return { id: 'fara-1.5-call', name: 'computer_use', arguments: JSON.stringify(args) }

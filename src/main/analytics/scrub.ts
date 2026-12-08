@@ -30,8 +30,34 @@ const MAX_FRAMES = 30
 const MAX_INPUT_CHARS = 2_000
 const MAX_FRAME_LINE_CHARS = 1_000
 
+const QUOTE_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['"', '"'],
+  ["'", "'"],
+  ['`', '`'],
+  ['“', '”'],
+  ['‘', '’']
+]
+
 // A quote can span lines: a multi-line value is still the person's text.
-const QUOTED = /"[^"]*"|'[^']*'|`[^`]*`|“[^”]*”|‘[^’]*’/g
+function redactQuoted(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]
+    const pair = QUOTE_PAIRS.find(([open]) => open === ch)
+    if (pair) {
+      const closeIdx = text.indexOf(pair[1], i + 1)
+      if (closeIdx !== -1) {
+        out += '<redacted>'
+        i = closeIdx + 1
+        continue
+      }
+    }
+    out += ch
+    i++
+  }
+  return out
+}
 const URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)]+/gi
 const EMAIL = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g
 const IPV4 = /\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g
@@ -46,8 +72,33 @@ const HOST =
 // The app's own code: its file name helps find the bug and names nothing of the person's.
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|node|asar|dylib|so|dll|exe|wasm)$/i
 // A bare file name a person owns: a document, media, an archive or a model file.
-const USER_FILE =
-  /[^\s/\\:<>"'`]+\.(?:pdf|docx?|xlsx?|pptx?|txt|md|csv|tsv|json|rtf|pages|key|numbers|html?|png|jpe?g|gif|heic|webp|svg|mp3|m4a|wav|ogg|mp4|mov|mkv|zip|gguf|safetensors|onnx|bin)\b/gi
+const USER_FILE_EXT =
+  /\.(?:pdf|docx?|xlsx?|pptx?|txt|md|csv|tsv|json|rtf|pages|key|numbers|html?|png|jpe?g|gif|heic|webp|svg|mp3|m4a|wav|ogg|mp4|mov|mkv|zip|gguf|safetensors|onnx|bin)\b/gi
+const FILE_NAME_DELIM = new Set([' ', '\t', '\n', '\r', '/', '\\', ':', '<', '>', '"', "'", '`'])
+
+function redactUserFiles(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    if (FILE_NAME_DELIM.has(text.charAt(i))) {
+      out += text.charAt(i)
+      i++
+      continue
+    }
+    let end = i + 1
+    while (end < text.length && !FILE_NAME_DELIM.has(text.charAt(end))) end++
+    const token = text.slice(i, end)
+    USER_FILE_EXT.lastIndex = 0
+    let lastEnd = -1
+    let match: RegExpExecArray | null
+    while ((match = USER_FILE_EXT.exec(token)) !== null) {
+      if (match.index > 0) lastEnd = match.index + match[0].length
+    }
+    out += lastEnd !== -1 ? `<file>${token.slice(lastEnd)}` : token
+    i = end
+  }
+  return out
+}
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -81,7 +132,9 @@ function fileOnly(path: string): string {
 }
 
 function baseName(path: string): string {
-  const trimmed = path.replace(/[\\/]+$/, '')
+  let end = path.length
+  while (end > 0 && (path[end - 1] === '/' || path[end - 1] === '\\')) end--
+  const trimmed = path.slice(0, end)
   return trimmed.split(/[\\/]/).at(-1) ?? ''
 }
 
@@ -114,18 +167,15 @@ function openQuoteAt(value: string): number {
 
 export function scrubText(text: string): string {
   const { home, user } = accountPatterns()
-  let value = bounded(text)
-    .replace(QUOTED, '<redacted>')
+  let value = redactQuoted(bounded(text))
     .replace(URL, '<url>')
     .replace(EMAIL, '<email>')
   // Under the home folder a path is the person's own, and it can hold spaces: drop it to the
   // next separator.
   if (home) value = value.replace(home, '~').replace(/~[\\/][^,;()\n]*/g, '<file>')
   if (user) value = value.replace(user, '<user>')
-  return value
-    .replace(WINDOWS_PATH, fileOnly)
-    .replace(POSIX_PATH, fileOnly)
-    .replace(USER_FILE, '<file>')
+  value = value.replace(WINDOWS_PATH, fileOnly).replace(POSIX_PATH, fileOnly)
+  return redactUserFiles(value)
     .replace(IPV6, '<ip>')
     .replace(IPV4, '<ip>')
     .replace(HOST, '<host>')
@@ -135,15 +185,47 @@ export function scrubText(text: string): string {
 }
 
 /** One V8 stack line: `at fn (file:line:col)` or `at file:line:col`. */
-const FRAME = /^\s*at\s+(?:(.*?)\s+\()?(.+?):(\d+):(\d+)\)?\s*$/
+function parseStackFrameLine(
+  line: string
+): { fn: string | undefined; location: string; lineno: string; colno: string } | null {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith('at')) return null
+  const afterAt = trimmed.slice(2)
+  if (!afterAt || !/\s/.test(afterAt.charAt(0))) return null
+  let body = afterAt.trimStart()
+  if (!body) return null
+
+  let fn: string | undefined
+  if (body.endsWith(')')) {
+    const parenIdx = body.indexOf(' (')
+    if (parenIdx !== -1) {
+      fn = body.slice(0, parenIdx).trimEnd()
+      body = body.slice(parenIdx + 2, -1)
+    }
+  }
+
+  const lastColon = body.lastIndexOf(':')
+  if (lastColon <= 0) return null
+  const colno = body.slice(lastColon + 1)
+  if (!/^\d+$/.test(colno)) return null
+
+  const prevColon = body.lastIndexOf(':', lastColon - 1)
+  if (prevColon <= 0) return null
+  const lineno = body.slice(prevColon + 1, lastColon)
+  if (!/^\d+$/.test(lineno)) return null
+
+  const location = body.slice(0, prevColon)
+  if (!location) return null
+  return { fn, location, lineno, colno }
+}
 
 function frameOf(line: string): ScrubbedFrame | null {
   if (line.length > MAX_FRAME_LINE_CHARS) return null
-  const match = FRAME.exec(line)
-  if (!match) return null
-  const [, fn, location, lineno, colno] = match
-  const file = baseName((location ?? '').replace(/^file:\/\/+/, '/'))
-  const inApp = !/node_modules|node:internal|^node:|electron\/js2c/.test(location ?? '')
+  const parsed = parseStackFrameLine(line)
+  if (!parsed) return null
+  const { fn, location, lineno, colno } = parsed
+  const file = baseName(location.replace(/^file:\/\/+/, '/'))
+  const inApp = !/node_modules|node:internal|^node:|electron\/js2c/.test(location)
   return {
     filename: file || '<unknown>',
     function: fn ? scrubText(fn).slice(0, 120) : '<anonymous>',

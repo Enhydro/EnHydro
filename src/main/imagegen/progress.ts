@@ -29,7 +29,7 @@ export function initialProgressState(seed: number): ProgressState {
 
 // Sampling step lines look like "12/28 - 1.26s/it" (loading lines use MB/s, so
 // the s/it anchor only matches real denoising steps).
-const STEP_RE = /(\d+)\/(\d+)\s*-\s*([\d.]+)s\/it/g
+const STEP_RE = /(?<!\d)(\d+)\/(\d+)\s*-\s*(\d+(?:\.\d+)?)s\/it/g
 const SEED_RE = /seed\s+(-?\d+)/i
 
 /** Feed one output chunk. Returns the next state and, if the chunk contained a
@@ -42,7 +42,7 @@ export function reduceProgress(
 ): { state: ProgressState; event?: ProgressEvent } {
   let resolvedSeed = prev.resolvedSeed
   const sm = chunk.match(SEED_RE)
-  if (sm) resolvedSeed = parseInt(sm[1]!, 10)
+  if (sm) resolvedSeed = Number.parseInt(sm[1]!, 10)
 
   // Find the last "N/N - Xs/it" in the chunk.
   const re = new RegExp(STEP_RE.source, 'g')
@@ -53,7 +53,7 @@ export function reduceProgress(
   // "- Xs/it" suffix. Match that form only when its total is the requested
   // sampling-step count, so model-loading counters cannot become image progress.
   if (!last && expectedTotal && !/(?:MB|MiB)\/s/i.test(chunk)) {
-    const ratioRe = /(\d+)\/(\d+)/g
+    const ratioRe = /(?<!\d)(\d+)\/(\d+)/g
     for (let mm = ratioRe.exec(chunk); mm; mm = ratioRe.exec(chunk)) {
       if (Number(mm[2]) === expectedTotal) last = mm
     }
@@ -63,9 +63,9 @@ export function reduceProgress(
     return { state: { ...prev, resolvedSeed } }
   }
 
-  const step = parseInt(last[1]!, 10)
-  const total = parseInt(last[2]!, 10)
-  const secPerStep = last[3] ? parseFloat(last[3]) : 0
+  const step = Number.parseInt(last[1]!, 10)
+  const total = Number.parseInt(last[2]!, 10)
+  const secPerStep = last[3] ? Number.parseFloat(last[3]) : 0
   let samplingDone = prev.samplingDone
   let phase = prev.phase
   if (!samplingDone) {

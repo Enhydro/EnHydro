@@ -28,14 +28,44 @@ const BLOCKS = new Set([
   'thematicBreak'
 ])
 
+function stripHtmlTags(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const open = text.indexOf('<', i)
+    if (open < 0) {
+      out += text.slice(i)
+      break
+    }
+    const close = text.indexOf('>', open + 1)
+    if (close < 0) {
+      out += text.slice(i)
+      break
+    }
+    const nextOpen = text.indexOf('<', open + 1)
+    if (nextOpen >= 0 && nextOpen < close) {
+      out += text.slice(i, nextOpen)
+      i = nextOpen
+      continue
+    }
+    if (close === open + 1) {
+      out += text.slice(i, close + 1)
+      i = close + 1
+      continue
+    }
+    out += `${text.slice(i, open)} `
+    i = close + 1
+  }
+  return out
+}
+
 function collect(node: Nodes, out: string[]): void {
   // Never pronounce raw HTML markup (block or inline).
   if (node.type === 'html') {
     return
   }
   if (BLOCKS.has(node.type)) {
-    const text = toString(node, { includeImageAlt: true })
-      .replace(/<[^>]+>/g, ' ') // any inline HTML that slipped into a block's text
+    const text = stripHtmlTags(toString(node, { includeImageAlt: true }))
       .replace(/[ \t]+/g, ' ')
       .trim()
     if (text) {

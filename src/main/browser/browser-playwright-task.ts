@@ -359,17 +359,38 @@ function stayOnPage(
  * the top story" with the title only in the evidence. browser-use's done carries the final
  * answer; here the proven evidence joins the summary when the summary does not already hold it.
  */
+function afterRefColon(text: string): string | null {
+  let pos = 0
+  while (pos < text.length) {
+    const start = text.indexOf('[ref=', pos)
+    if (start < 0) return null
+    const end = text.indexOf(']', start + 5)
+    if (end < 0 || end === start + 5) return null
+    let cursor = end + 1
+    while (cursor < text.length && /\s/.test(text[cursor]!)) cursor += 1
+    if (text[cursor] === ':') {
+      const rest = text.slice(cursor + 1).trim()
+      return rest.length > 0 ? rest : null
+    }
+    pos = end + 1
+  }
+  return null
+}
+
 /**
  * Evidence as a person reads it: a snapshot line such as `strong [ref=e2079]: 117.6k` becomes
  * `117.6k` (found live in an answer).
  */
 export function readableEvidence(raw: string | null | undefined): string {
   const text = (raw ?? '').trim()
-  const value = /\[ref=[^\]]+\]\s*:\s*(.+)$/.exec(text)?.[1] ?? text
-  return value
-    .replace(/\s*\[ref=[^\]]+\]/g, '')
-    .replace(/^"(.*)"$/, '$1')
+  const value = afterRefColon(text) ?? text
+  const cleaned = value
+    .replace(/\[ref=[^\]]+\]/g, '')
+    .replace(/\s{2,}/g, ' ')
     .trim()
+  return cleaned.startsWith('"') && cleaned.endsWith('"') && cleaned.length >= 2
+    ? cleaned.slice(1, -1).trim()
+    : cleaned
 }
 
 export function completionSummary(
@@ -602,7 +623,12 @@ async function handleUncertainAction(
 
 /** The model writes its summary as a sentence; drop its full stop before a status joins it. */
 function stepLabel(decision: SemanticDecision): string {
-  return actionLabel(decision).replace(/[.!]+$/, '')
+  const label = actionLabel(decision)
+  let end = label.length
+  while (end > 0 && (label[end - 1] === '.' || label[end - 1] === '!')) {
+    end -= 1
+  }
+  return end === label.length ? label : label.slice(0, end)
 }
 
 async function publishObservation(

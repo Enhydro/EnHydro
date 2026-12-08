@@ -343,7 +343,7 @@ export function createAgentTools(boundary: AgentToolsBoundary = production): Age
     },
     async whenSettled(actionId) {
       const pending = pendingBuiltins.get(actionId)
-      if (pending) {
+      if (pending !== undefined) {
         try {
           return await pending
         } finally {

@@ -42,7 +42,7 @@ export class OAuthLoopbackServer {
   }
 
   start(): Promise<void> {
-    if (this.startPromise) return this.startPromise
+    if (this.startPromise !== null) return this.startPromise
 
     const server = http.createServer((request, response) => this.handleRequest(request, response))
     this.server = server

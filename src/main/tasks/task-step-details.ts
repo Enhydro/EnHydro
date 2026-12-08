@@ -80,6 +80,27 @@ function phase(value: unknown): ComputerUsePhase | undefined {
   }
 }
 
+function stripThoughtPrefaces(text: string): string {
+  const lines = text.split('\n')
+  const kept: string[] = []
+  let skippingThought = false
+  for (const line of lines) {
+    if (skippingThought) {
+      if (/^\s*Action:/i.test(line)) {
+        skippingThought = false
+        kept.push(line)
+      }
+      continue
+    }
+    if (/^\s*Thought:/i.test(line)) {
+      skippingThought = true
+      continue
+    }
+    kept.push(line)
+  }
+  return kept.join('\n')
+}
+
 /** Remove model-only reasoning while retaining the action and tool-call output users can audit. */
 function visibleComputerUseModelOutput(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -93,9 +114,7 @@ function visibleComputerUseModelOutput(value: unknown): string | undefined {
   )
   // UI-TARS can emit an untagged `Thought:` preface before its auditable
   // `Action:` line. It is the same hidden reasoning in a different envelope.
-  const withoutThoughtPreface = withoutOpenReasoning
-    .replace(/^\s*Thought:\s*[\s\S]*?(?=^\s*Action:)/gim, '')
-    .replace(/^\s*Thought:\s*[\s\S]*$/gim, '')
+  const withoutThoughtPreface = stripThoughtPrefaces(withoutOpenReasoning)
   return safeText(redactTypedActionContent(withoutThoughtPreface))
 }
 

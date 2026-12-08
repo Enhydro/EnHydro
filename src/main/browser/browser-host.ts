@@ -135,13 +135,21 @@ type BrowserTaskState = BrowserTaskPointer & { sessionId: string }
 
 export { normalizeBrowserAddress } from './browser-address'
 
+function trimTrailingChars(text: string, chars: string): string {
+  let end = text.length
+  while (end > 0 && chars.includes(text[end - 1]!)) {
+    end -= 1
+  }
+  return end === text.length ? text : text.slice(0, end)
+}
+
 /** Use an address that the user wrote explicitly. This removes a full visual
  * model round trip for simple "open example.com" tasks. */
 export function explicitBrowserAddress(goal: string): string | null {
   const match = goal.match(
     /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,}(?:\/[^\s,;]*)?/i
   )
-  return match ? normalizeBrowserAddress(match[0].replace(/[.)!?]+$/, '')) : null
+  return match ? normalizeBrowserAddress(trimTrailingChars(match[0], '.)!?')) : null
 }
 
 /** Fail-closed parse of the region the renderer reports. A missing/garbage value
@@ -151,7 +159,7 @@ function parseRect(input: unknown): Rect | null {
     return null
   }
   const r = input as Record<string, unknown>
-  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : NaN)
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : Number.NaN)
   const rect = { x: n(r.x), y: n(r.y), width: n(r.width), height: n(r.height) }
   if (Object.values(rect).some(Number.isNaN) || rect.width < 1 || rect.height < 1) {
     return null
@@ -284,7 +292,7 @@ class BrowserHost implements BrowserRailHost {
   ): Promise<boolean> {
     if (record.kind !== 'task' || record.resource.webContents.isDestroyed()) return false
     const existing = this.pointerRestorations.get(record.sessionId)
-    if (existing) return existing
+    if (existing !== undefined) return existing
     const restoration = this.driverFor(record)
       .verifyPointer(true)
       .finally(() => {

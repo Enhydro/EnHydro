@@ -428,7 +428,8 @@ Keep the result under 240 characters. Return only the answer.`
       const enhanced = result.answer
         .trim()
         .replace(/^```(?:text)?\s*/i, '')
-        .replace(/\s*```$/, '')
+        .replace(/```$/, '')
+        .trim()
         .replace(/^['"]|['"]$/g, '')
         .trim()
         .slice(0, 240)

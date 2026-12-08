@@ -17,8 +17,105 @@ export const EMPTY_MSGS: ChatMessage[] = []
 export const OPEN_CHAT_TABS_KEY = 'offgrid:chat:open-tabs'
 export const ACTIVE_CHAT_TAB_KEY = 'offgrid:chat:active-tab'
 
-const ASK_FENCE = /```ask\s*\n[\s\S]*?```/i
-const ARTIFACT_FENCE = /```(?:html|svg|mermaid|jsx|tsx|react|image)\s*\n[\s\S]*?```/gi
+const ARTIFACT_FENCE_TAGS = ['html', 'svg', 'mermaid', 'jsx', 'tsx', 'react', 'image'] as const
+const UNCLOSED_ARTIFACT_FENCE_TAGS = ['html', 'svg', 'mermaid', 'jsx', 'tsx', 'react'] as const
+
+function matchFenceHeader(content: string, fenceStart: number, tags: readonly string[]): number {
+  const lower = content.slice(fenceStart + 3, fenceStart + 20).toLowerCase()
+  const matchedTag = tags.find((tag) => lower.startsWith(tag))
+  if (!matchedTag) return -1
+  let pos = fenceStart + 3 + matchedTag.length
+  let sawNewline = false
+  while (pos < content.length && /\s/.test(content[pos]!)) {
+    if (content[pos] === '\n') sawNewline = true
+    pos += 1
+  }
+  if (!sawNewline) return -1
+  // Backtrack to just after the last newline in the whitespace run, matching `\s*\n`.
+  while (pos > 0 && content[pos - 1] !== '\n') {
+    pos -= 1
+  }
+  return pos
+}
+
+function findAskFence(content: string): { start: number; end: number; body: string } | null {
+  let cursor = 0
+  while (cursor < content.length) {
+    const start = content.indexOf('```', cursor)
+    if (start === -1) return null
+    const bodyStart = matchFenceHeader(content, start, ['ask'])
+    if (bodyStart !== -1) {
+      const close = content.indexOf('```', bodyStart)
+      if (close !== -1) {
+        return { start, end: close + 3, body: content.slice(bodyStart, close) }
+      }
+    }
+    cursor = start + 3
+  }
+  return null
+}
+
+function stripAskFence(content: string): string {
+  const match = findAskFence(content)
+  return match ? `${content.slice(0, match.start)}${content.slice(match.end)}` : content
+}
+
+function stripArtifactFences(
+  content: string,
+  tags: readonly string[],
+  stripUnclosed = false
+): string {
+  let result = ''
+  let cursor = 0
+  while (cursor < content.length) {
+    const start = content.indexOf('```', cursor)
+    if (start === -1) {
+      result += content.slice(cursor)
+      break
+    }
+    const bodyStart = matchFenceHeader(content, start, tags)
+    if (bodyStart === -1) {
+      result += content.slice(cursor, start + 3)
+      cursor = start + 3
+      continue
+    }
+    const close = content.indexOf('```', bodyStart)
+    if (close === -1) {
+      if (stripUnclosed) {
+        result += content.slice(cursor, start)
+        break
+      }
+      result += content.slice(cursor, start + 3)
+      cursor = start + 3
+      continue
+    }
+    result += content.slice(cursor, start)
+    cursor = close + 3
+  }
+  return result
+}
+
+function stripUnfencedHtmlDocument(content: string): string {
+  let lineStart = 0
+  while (lineStart <= content.length) {
+    let pos = lineStart
+    while (pos < content.length && /\s/.test(content[pos]!)) {
+      pos += 1
+    }
+    const restLower = content.slice(pos, pos + 15).toLowerCase()
+    const isHtmlDoc =
+      restLower.startsWith('<!doctype html') ||
+      (restLower.startsWith('<html') &&
+        (pos + 5 === content.length || /[\s>]/.test(content[pos + 5]!)))
+    if (isHtmlDoc) {
+      return content.slice(0, lineStart > 0 ? lineStart - 1 : 0)
+    }
+    const nextNewline = content.indexOf('\n', lineStart)
+    if (nextNewline === -1) break
+    lineStart = nextNewline + 1
+  }
+  return content
+}
 export const IMAGE_MESSAGE_COLUMN_WIDTH = 'w-full max-w-2xl'
 
 export function imageProgressLabel(
@@ -52,10 +149,10 @@ export function isPromptEnhancementMessage(message: ChatMessage): boolean {
 }
 
 export function parseAsk(content: string): AskBlock | null {
-  const match = content.match(/```ask\s*\n([\s\S]*?)```/i)
+  const match = findAskFence(content)
   if (!match) return null
   try {
-    const parsed = JSON.parse(match[1]!.trim())
+    const parsed = JSON.parse(match.body.trim())
     if (
       parsed &&
       typeof parsed.question === 'string' &&
@@ -82,9 +179,9 @@ function mapCitations(text: string, citation: (index: number) => string): string
 }
 
 export function messageToSpeakable(raw: string): string {
-  return toSpeakableText(
-    mapCitations((raw || '').replace(ASK_FENCE, '').replace(ARTIFACT_FENCE, ''), () => '').trim()
-  )
+  const withoutAsk = stripAskFence(raw || '')
+  const withoutArtifacts = stripArtifactFences(withoutAsk, ARTIFACT_FENCE_TAGS)
+  return toSpeakableText(mapCitations(withoutArtifacts, () => '').trim())
 }
 
 export function activityLabel(activity?: {
@@ -132,15 +229,11 @@ export function selectedMessageContent(message: ChatMessage): string {
 
 /** The reply's prose once its artifact code moved into the artifact card. */
 export function withoutArtifactFences(content: string): string {
-  return (
-    content
-      .replace(ARTIFACT_FENCE, '')
-      // A block still open (streaming, or stopped) and an unfenced HTML document are in the card too.
-      .replace(/```(?:html|svg|mermaid|jsx|tsx|react)\s*\n[\s\S]*$/i, '')
-      .replace(/(?:^|\n)\s*(?:<!doctype html|<html[\s>])[\s\S]*$/i, '')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim()
-  )
+  const withoutClosed = stripArtifactFences(content, ARTIFACT_FENCE_TAGS)
+  const withoutUnclosed = stripArtifactFences(withoutClosed, UNCLOSED_ARTIFACT_FENCE_TAGS, true)
+  return stripUnfencedHtmlDocument(withoutUnclosed)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 export function renderedMessageContent(message: ChatMessage): string {
@@ -151,7 +244,7 @@ export function renderedMessageContent(message: ChatMessage): string {
     return videoGenerationErrorContent(selected)
   }
   return mapCitations(
-    selected.replace(ASK_FENCE, ''),
+    stripAskFence(selected),
     (index) => `[S${index}](cite:${index})`
   ).trim()
 }

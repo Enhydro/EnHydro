@@ -110,7 +110,7 @@ export function tensorSplitArg(devices: readonly GpuDeviceInfo[]): string | unde
   const sizes = devices.map((device) => (useFree ? device.freeMB! : (device.totalMB ?? 0)))
   if (sizes.some((size) => !Number.isFinite(size) || size <= 0)) return undefined
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
-  const divisor = sizes.reduce((a, b) => gcd(a, b))
+  const divisor = sizes.reduce((a, b) => gcd(a, b), sizes[0]!)
   return sizes.map((size) => Math.max(1, Math.round(size / divisor))).join(',')
 }
 

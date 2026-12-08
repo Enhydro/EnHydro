@@ -310,7 +310,7 @@ export function compactUIMateResponse(response: string, includeThinking = false)
 }
 
 function actionText(response: string): string {
-  return response.match(/<action>\s*([\s\S]*?)\s*<\/action>/i)?.[1]?.trim() ?? ''
+  return response.match(/<action>([\s\S]*?)<\/action>/i)?.[1]?.trim() ?? ''
 }
 
 function invokedActionText(response: string): string {
@@ -331,21 +331,57 @@ const SENSITIVE_RATIONALE_PATTERNS: ReadonlyArray<[RegExp, string]> = [
   ]
 ]
 
+function stripHtmlTags(text: string): string {
+  let result = ''
+  let i = 0
+  while (i < text.length) {
+    const open = text.indexOf('<', i)
+    if (open === -1) {
+      result += text.slice(i)
+      break
+    }
+    const close = text.indexOf('>', open + 1)
+    if (close === -1) {
+      result += text.slice(i)
+      break
+    }
+    result += text.slice(i, open) + (close === open + 1 ? '<>' : ' ')
+    i = close + 1
+  }
+  return result
+}
+
+function firstTwoSentences(text: string): string {
+  let firstEnd = -1
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '.' || ch === '!' || ch === '?') {
+      const next = text[i + 1]
+      if (next === undefined || /\s/.test(next)) {
+        if (firstEnd === -1) {
+          firstEnd = i
+          if (next === undefined) return text.slice(0, i + 1)
+        } else {
+          return text.slice(0, i + 1)
+        }
+      }
+    }
+  }
+  return firstEnd === -1 ? text : text.slice(0, firstEnd + 1)
+}
+
 /** Convert UI-Mate's explicit thought block into bounded task evidence.
  * The full thought remains model-only; callers receive at most two redacted sentences. */
 export function summarizeUIMateThinking(response: string): string | undefined {
-  const thought = response.match(/<think\b[^>]*>\s*([\s\S]*?)\s*<\/think>/i)?.[1]
+  const thought = response.match(/<think\b[^>]*>([\s\S]*?)<\/think>/i)?.[1]?.trim()
   if (!thought) return undefined
-  const plain = thought
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const plain = stripHtmlTags(thought).replace(/\s+/g, ' ').trim()
   if (!plain) return undefined
   const redacted = SENSITIVE_RATIONALE_PATTERNS.reduce(
     (value, [pattern, replacement]) => value.replace(pattern, replacement),
     plain
   )
-  const concise = redacted.match(/.*?[.!?](?:\s+.*?[.!?])?(?=\s|$)/)?.[0] ?? redacted
+  const concise = firstTwoSentences(redacted)
   return concise.length > MAX_DECISION_RATIONALE_LENGTH
     ? `${concise.slice(0, MAX_DECISION_RATIONALE_LENGTH - 1).trimEnd()}…`
     : concise
@@ -357,7 +393,7 @@ function toolCalls(response: string): Array<Record<string, unknown>> {
     const body = toolMatch[1] ?? ''
     if (body.match(/<function=([^>]+)>/)?.[1] !== 'computer_use') continue
     const values: Record<string, unknown> = {}
-    for (const parameter of body.matchAll(/<parameter=([^>]+)>\s*([\s\S]*?)\s*<\/parameter>/gi)) {
+    for (const parameter of body.matchAll(/<parameter=([^>]+)>([\s\S]*?)<\/parameter>/gi)) {
       const name = parameter[1] ?? ''
       const raw = (parameter[2] ?? '').trim()
       values[name] = parseParameter(raw)

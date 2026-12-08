@@ -44,6 +44,14 @@ export function snapshotElement(line: string): { role: string; name: string } | 
   return { role: match[1]!, name: (match[2] ?? '').replace(/\\"/g, '"').trim() }
 }
 
+function trimTrailingChars(text: string, chars: string): string {
+  let end = text.length
+  while (end > 0 && chars.includes(text[end - 1]!)) {
+    end -= 1
+  }
+  return end === text.length ? text : text.slice(0, end)
+}
+
 /**
  * The commit the click would make, worded for the question ("Send"), or null for an ordinary
  * click. Matches the whole name, so "Sent mail" or "Payment methods" are not gated.
@@ -51,7 +59,7 @@ export function snapshotElement(line: string): { role: string; name: string } | 
 export function commitClick(line: string | undefined): string | null {
   const element = line ? snapshotElement(line) : null
   if (!element || !CLICKABLE.test(element.role)) return null
-  const name = element.name.replace(/\s+/g, ' ').replace(/[.…!]+$/, '')
+  const name = trimTrailingChars(element.name.replace(/\s+/g, ' '), '.…!')
   const longest = element.role === 'button' ? MAX_BUTTON_NAME : MAX_LINK_NAME
   if (!name || name.length > longest) return null
   return COMMIT_NAME.test(name) || COMMIT_VERB_OBJECT.test(name) ? name : null
@@ -128,11 +136,24 @@ interface FocusedSubmit {
   submit: string | null
 }
 
+function extractResultSection(text: string): string {
+  const marker = '### Result'
+  const start = text.indexOf(marker)
+  if (start < 0) return text.trim()
+  const newline = text.indexOf('\n', start + marker.length)
+  if (newline < 0 || text.slice(start + marker.length, newline).trim().length > 0) {
+    return text.trim()
+  }
+  const contentStart = newline + 1
+  const nextHeading = text.indexOf('\n###', contentStart)
+  const content = nextHeading < 0 ? text.slice(contentStart) : text.slice(contentStart, nextHeading)
+  return content.trim()
+}
+
 /** What FOCUSED_SUBMIT_SCRIPT returned. Playwright MCP prints it JSON-encoded under "### Result". */
 function focusedSubmit(result: PlaywrightToolResult | null): FocusedSubmit | null {
   if (!result || result.isError) return null
-  const section =
-    /### Result\s*\n([\s\S]*?)(?:\n###|$)/.exec(result.text)?.[1]?.trim() ?? result.text.trim()
+  const section = extractResultSection(result.text)
   try {
     let value: unknown = JSON.parse(section)
     if (typeof value === 'string') value = JSON.parse(value)

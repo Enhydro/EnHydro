@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRendererEntitlement } from '@renderer/bootstrap/useRendererEntitlement'
 import { SidePanel } from './SidePanel'
 import { AnimatePresence, motion } from 'motion/react'
@@ -105,6 +105,11 @@ export function SkillsPanel({
   const [skills, setSkills] = useState<{ name: string; description: string }[]>([])
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const hasDraft = Boolean(draft)
+  useEffect(() => {
+    if (hasDraft) nameInputRef.current?.focus()
+  }, [hasDraft])
 
   const refresh = (): void => {
     window.api
@@ -218,29 +223,41 @@ export function SkillsPanel({
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {draft ? (
           <div className="flex flex-col gap-3">
-            <label className="text-[10px] uppercase tracking-wide text-neutral-500">
+            <label
+              htmlFor="skill-name-input"
+              className="text-[10px] uppercase tracking-wide text-neutral-500"
+            >
               Name <span className="text-neutral-600">(invoke with /name)</span>
             </label>
             <input
-              autoFocus
+              id="skill-name-input"
+              ref={nameInputRef}
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder="proofread"
               className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
             />
-            <label className="text-[10px] uppercase tracking-wide text-neutral-500">
+            <label
+              htmlFor="skill-description-input"
+              className="text-[10px] uppercase tracking-wide text-neutral-500"
+            >
               Description
             </label>
             <input
+              id="skill-description-input"
               value={draft.description}
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               placeholder="What this skill does (shown in the / menu)"
               className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
             />
-            <label className="text-[10px] uppercase tracking-wide text-neutral-500">
+            <label
+              htmlFor="skill-instructions-input"
+              className="text-[10px] uppercase tracking-wide text-neutral-500"
+            >
               Instructions
             </label>
             <textarea
+              id="skill-instructions-input"
               value={draft.instructions}
               onChange={(e) => setDraft({ ...draft, instructions: e.target.value })}
               placeholder="The instructions the model follows when this skill is invoked…"
@@ -307,10 +324,14 @@ export function SkillsPanel({
 
                   {draft.triggerKind && (
                     <>
-                      <label className="mt-3 block text-[10px] uppercase tracking-wide text-neutral-500">
+                      <label
+                        htmlFor="skill-action-input"
+                        className="mt-3 block text-[10px] uppercase tracking-wide text-neutral-500"
+                      >
                         Action <span className="text-neutral-600">(what to do when it fires)</span>
                       </label>
                       <textarea
+                        id="skill-action-input"
                         value={draft.action}
                         onChange={(e) => setDraft({ ...draft, action: e.target.value })}
                         placeholder="Summarize the new invoice and draft a reply to send for approval…"

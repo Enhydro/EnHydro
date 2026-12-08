@@ -129,8 +129,8 @@ export function downloadMfluxModel(
       const m = /Fetching\s+\d+\s+files:\s+(\d+)%/.exec(s) || /\|\s*(\d+)\/(\d+)\s/.exec(s)
       if (m && onProgress) {
         const pct = m[2]
-          ? Math.round((parseInt(m[1]!, 10) / parseInt(m[2], 10)) * 100)
-          : parseInt(m[1]!, 10)
+          ? Math.round((Number.parseInt(m[1]!, 10) / Number.parseInt(m[2], 10)) * 100)
+          : Number.parseInt(m[1]!, 10)
         if (Number.isFinite(pct)) onProgress(pct)
       }
     }
@@ -212,12 +212,20 @@ function buildMfluxArgs(params: MfluxGenParams, outPath: string): string[] {
 }
 
 // tqdm progress lines look like " 50%|█████ | 2/4 [00:05<00:05,  1.20s/it]".
-const STEP_RE = /(\d+)\/(\d+)\s*\[[^\]]*?([\d.]+)s\/it/
+const STEP_RE = /(?<!\d)(\d+)\/(\d+)\s*\[([^\]]+)\]/g
+const SEC_PER_STEP_RE = /(?<!\d)(\d+(?:\.\d+)?)s\/it/
 
 function parseMfluxProgress(s: string): { step: number; total: number; secPerStep: number } | null {
-  const m = STEP_RE.exec(s)
-  if (m)
-    return { step: parseInt(m[1]!, 10), total: parseInt(m[2]!, 10), secPerStep: parseFloat(m[3]!) }
+  for (const m of s.matchAll(STEP_RE)) {
+    const rateMatch = SEC_PER_STEP_RE.exec(m[3]!)
+    if (rateMatch) {
+      return {
+        step: Number.parseInt(m[1]!, 10),
+        total: Number.parseInt(m[2]!, 10),
+        secPerStep: Number.parseFloat(rateMatch[1]!)
+      }
+    }
+  }
   return null
 }
 

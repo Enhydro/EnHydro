@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Paperclip, X } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { describeAttachment } from '@offgrid/sync'
@@ -131,10 +131,14 @@ function MessageEditorComponent({
   onSave: (messageId: string, text: string) => void
 }>): React.JSX.Element {
   const [text, setText] = useState(initialText)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    textareaRef.current?.focus()
+  }, [])
   return (
     <div className="flex flex-col gap-2">
       <textarea
-        autoFocus
+        ref={textareaRef}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {

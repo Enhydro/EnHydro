@@ -159,14 +159,14 @@ function noteWrite(key: string, meta: Meta, vector: Float32Array): void {
   if (index) {
     index.vectors.add(key, vector)
     index.meta.set(key, meta)
-  } else if (loading) pendingWrites.set(key, { meta, vector })
+  } else if (loading !== null) pendingWrites.set(key, { meta, vector })
 }
 
 function noteRemoval(key: string): void {
   if (index) {
     index.vectors.remove(key)
     index.meta.delete(key)
-  } else if (loading) pendingWrites.set(key, null)
+  } else if (loading !== null) pendingWrites.set(key, null)
 }
 
 /** Exact float vectors for a shortlist of keys. */

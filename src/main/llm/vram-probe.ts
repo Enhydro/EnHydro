@@ -77,7 +77,7 @@ export function cudaVramDevices(): CudaVramDevice[] {
  */
 export function cudaVramMB(): { freeMB: number; totalMB: number } | null {
   const cards = cudaVramDevices().map(({ freeMB, totalMB }) => ({ freeMB, totalMB }))
-  return cards.length ? cards.reduce((a, b) => (b.freeMB > a.freeMB ? b : a)) : null
+  return cards.length ? cards.reduce((a, b) => (b.freeMB > a.freeMB ? b : a), cards[0]!) : null
 }
 
 /** Free and total VRAM across every NVIDIA card, in MB. A model spread over several cards may

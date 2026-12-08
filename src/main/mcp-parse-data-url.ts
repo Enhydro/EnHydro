@@ -7,6 +7,21 @@ export interface ParsedDataUrl {
   ext: string
 }
 
+function extractMimeSubtype(meta: string): string | undefined {
+  let i = 0
+  while (i < meta.length) {
+    const slash = meta.indexOf('/', i)
+    if (slash === -1) return undefined
+    if (slash > 0 && /\w/.test(meta.charAt(slash - 1))) {
+      let end = slash + 1
+      while (end < meta.length && /\w/.test(meta.charAt(end))) end++
+      if (end > slash + 1) return meta.slice(slash + 1, end)
+    }
+    i = slash + 1
+  }
+  return undefined
+}
+
 /** Decode a `data:` URL into its bytes + a file extension. The extension is
  *  inferred from the mime subtype (`image/png` -> `png`); when it can't be, or
  *  the ref isn't a data URL, `fallbackExt` is used. base64 payloads are decoded
@@ -21,7 +36,7 @@ export function parseDataUrl(ref: string, fallbackExt: string): ParsedDataUrl {
     return { data: Buffer.alloc(0), ext: fallbackExt }
   }
   const meta = url.slice(5, comma)
-  const ext = /(\w+)\/(\w+)/.exec(meta)?.[2] || fallbackExt
+  const ext = extractMimeSubtype(meta) || fallbackExt
   const payload = url.slice(comma + 1)
   // base64 is a standalone `;`-delimited token per the data-URL grammar (e.g.
   // `image/png;base64`), NOT any occurrence of the substring — a param value like

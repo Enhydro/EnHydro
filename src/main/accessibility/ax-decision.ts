@@ -61,12 +61,14 @@ function isActionTarget(element: AxSnapshot['elements'][number]): boolean {
 }
 
 function currentIntent(context: string): string {
-  return (
-    /^Current milestone:\s*(.+)$/imu.exec(context)?.[1]?.trim() ??
-    context.split('\nCurrent observation items', 1)[0]!
-  )
-    .replace(/\s+/gu, ' ')
-    .trim()
+  for (const line of context.split(/\r?\n/u)) {
+    const match = /^Current milestone:(.+)$/iu.exec(line)
+    const value = match?.[1]?.trim()
+    if (value) {
+      return value.replace(/\s+/gu, ' ')
+    }
+  }
+  return context.split('\nCurrent observation items', 1)[0]!.replace(/\s+/gu, ' ').trim()
 }
 
 function positiveTextIntent(context: string): boolean {

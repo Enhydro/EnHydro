@@ -105,7 +105,7 @@ export class ShutdownRegistry {
   private shutdownPromise: Promise<ShutdownFailure[]> | null = null
 
   register(owner: ShutdownOwner): () => void {
-    if (this.shutdownPromise) {
+    if (this.shutdownPromise !== null) {
       void Promise.resolve(owner.shutdown()).catch(() => {})
       return () => {}
     }
@@ -114,14 +114,14 @@ export class ShutdownRegistry {
     }
     this.owners.set(owner.name, owner)
     return () => {
-      if (!this.shutdownPromise && this.owners.get(owner.name) === owner) {
+      if (this.shutdownPromise === null && this.owners.get(owner.name) === owner) {
         this.owners.delete(owner.name)
       }
     }
   }
 
   shutdown(): Promise<ShutdownFailure[]> {
-    if (this.shutdownPromise) return this.shutdownPromise
+    if (this.shutdownPromise !== null) return this.shutdownPromise
 
     // Reverse registration order mirrors construction order: Pro resources stop
     // before the Core runtimes and sockets they may still be using.

@@ -170,15 +170,21 @@ export function parseToolCallsFromText(text: string): ParsedCall[] {
   }
 
   // 2. Fenced ```json … ``` (or bare fenced) blocks.
-  const fence = /```(?:json)?\s*([\s\S]*?)```/gi
-  let m: RegExpExecArray | null
-  while ((m = fence.exec(text))) {
-    for (const obj of balancedObjects(m[1] ?? '')) {
+  let fenceStart = 0
+  while ((fenceStart = text.indexOf('```', fenceStart)) !== -1) {
+    let bodyStart = fenceStart + 3
+    if (text.slice(bodyStart, bodyStart + 4).toLowerCase() === 'json') {
+      bodyStart += 4
+    }
+    const fenceEnd = text.indexOf('```', bodyStart)
+    if (fenceEnd === -1) break
+    for (const obj of balancedObjects(text.slice(bodyStart, fenceEnd))) {
       const c = asCall(parseLenient(obj))
       if (c) {
         calls.push(c)
       }
     }
+    fenceStart = fenceEnd + 3
   }
   if (calls.length) {
     return calls

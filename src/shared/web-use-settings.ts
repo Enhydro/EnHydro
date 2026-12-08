@@ -54,6 +54,12 @@ export const DEFAULT_WEB_USE_SETTINGS: Readonly<WebUseSettings> = {
   }
 }
 
+function trimTrailingSlashes(value: string): string {
+  let end = value.length
+  while (end > 0 && value[end - 1] === '/') end--
+  return value.slice(0, end)
+}
+
 function normalizeAgentEndpoint(
   value: unknown,
   fallback: WebUseAgentEndpoint
@@ -63,7 +69,7 @@ function normalizeAgentEndpoint(
   >
   const baseUrl =
     typeof input.baseUrl === 'string' && /^https?:\/\//i.test(input.baseUrl.trim())
-      ? input.baseUrl.trim().replace(/\/+$/, '')
+      ? trimTrailingSlashes(input.baseUrl.trim())
       : fallback.baseUrl
   const model =
     typeof input.model === 'string' && input.model.trim() ? input.model.trim() : fallback.model

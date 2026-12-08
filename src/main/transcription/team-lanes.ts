@@ -50,7 +50,7 @@ async function pickLane(wanted: number): Promise<Lane> {
     lanes[0]!
   )
   if (idle.inFlight === 0 || lanes.length >= wanted) return idle
-  if (!adding && !mayStartMediaWorker(measuredAvailableMB(), laneMB())) return idle
+  if (adding === null && !mayStartMediaWorker(measuredAvailableMB(), laneMB())) return idle
   adding ??= addLane().finally(() => {
     adding = null
   })

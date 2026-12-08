@@ -175,9 +175,12 @@ function noteOpenedLink(args: Record<string, unknown>, context: ToolContext | un
 
 function needsCurrentLocation(args: Record<string, unknown>, context?: ToolContext): boolean {
   const text = [typeof args.goal === 'string' ? args.goal : '', context?.userQuery ?? ''].join('\n')
-  if (
-    /\blatitude\s*[:=]?\s*-?\d+(?:\.\d+)?[^\n]*\blongitude\s*[:=]?\s*-?\d+(?:\.\d+)?/i.test(text)
-  ) {
+  const hasExplicitCoords = text.split('\n').some((line) => {
+    const lat = /\blatitude\s*[:=]?\s*-?\d+(?:\.\d+)?/i.exec(line)
+    if (!lat) return false
+    return /\blongitude\s*[:=]?\s*-?\d+(?:\.\d+)?/i.test(line.slice(lat.index + lat[0].length))
+  })
+  if (hasExplicitCoords) {
     return false
   }
   return /\b(?:near me|my (?:current )?location|current location|device location)\b/i.test(text)

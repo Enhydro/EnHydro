@@ -76,19 +76,100 @@ export function artifactSpeechModelName(
   return modelDisplayName(activeModel, { catalog }) ?? 'Default'
 }
 
+type ImportMatch = { start: number; end: number; specifier: string }
+
+function scanImports(code: string): ImportMatch[] {
+  const matches: ImportMatch[] = []
+  let cursor = 0
+  while (cursor < code.length) {
+    const idx = code.indexOf('import', cursor)
+    if (idx === -1) break
+    const prev = idx > 0 ? code[idx - 1]! : ''
+    if (prev && /[\w$]/.test(prev)) {
+      cursor = idx + 6
+      continue
+    }
+    let pos = idx + 6
+    if (pos >= code.length || !/\s/.test(code[pos]!)) {
+      cursor = idx + 6
+      continue
+    }
+    while (pos < code.length && /\s/.test(code[pos]!)) pos += 1
+
+    const quote = code[pos]
+    if (quote === "'" || quote === '"') {
+      const endQuote = code.indexOf(quote, pos + 1)
+      if (endQuote !== -1) {
+        const end = code[endQuote + 1] === ';' ? endQuote + 2 : endQuote + 1
+        matches.push({ start: idx, end, specifier: code.slice(pos + 1, endQuote) })
+        cursor = end
+        continue
+      }
+      cursor = idx + 6
+      continue
+    }
+
+    // Scan clause characters (`[\w*{}\s,]`) up to `from <quote>...<quote>`
+    let clausePos = pos
+    let matchedFrom = false
+    while (clausePos < code.length) {
+      const ch = code[clausePos]!
+      if (ch === "'" || ch === '"') break
+      if (
+        code.startsWith('from', clausePos) &&
+        clausePos > pos &&
+        /\s/.test(code[clausePos - 1]!) &&
+        clausePos + 4 < code.length &&
+        /\s/.test(code[clausePos + 4]!)
+      ) {
+        let qPos = clausePos + 4
+        while (qPos < code.length && /\s/.test(code[qPos]!)) qPos += 1
+        const q = code[qPos]
+        if (q === "'" || q === '"') {
+          const endQuote = code.indexOf(q, qPos + 1)
+          if (endQuote !== -1) {
+            const end = code[endQuote + 1] === ';' ? endQuote + 2 : endQuote + 1
+            matches.push({ start: idx, end, specifier: code.slice(qPos + 1, endQuote) })
+            cursor = end
+            matchedFrom = true
+          }
+          break
+        }
+        clausePos += 4
+        continue
+      }
+      if (!/[\w*{}\s,]/.test(ch)) break
+      clausePos += 1
+    }
+    if (!matchedFrom) cursor = idx + 6
+  }
+  return matches
+}
+
 // npm packages a React artifact imports beyond react/react-dom (loaded from esm.sh).
 function extractPkgs(code: string): string[] {
   const out = new Set<string>()
-  const re = /import\s+(?:[\w*{}\n\s,]+from\s+)?['"]([^'"]+)['"]/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(code))) {
-    let p = m[1]!
+  for (const m of scanImports(code)) {
+    let p = m.specifier
     if (p.startsWith('.') || p.startsWith('/')) continue
     p = p.startsWith('@') ? p.split('/').slice(0, 2).join('/') : p.split('/')[0]!
     if (p === 'react' || p === 'react-dom') continue
     out.add(p)
   }
   return [...out]
+}
+
+function stripImports(code: string): string {
+  const matches = scanImports(code)
+  if (matches.length === 0) return code
+  let out = ''
+  let cursor = 0
+  for (const m of matches) {
+    out += code.slice(cursor, m.start)
+    cursor = m.end
+  }
+  out += code.slice(cursor)
+  return out
 }
 
 export function ArtifactCanvas({
@@ -246,9 +327,7 @@ export function ArtifactCanvas({
 
     // react (no extra packages) — fully offline: bundled React/Babel, strip
     // imports/exports, expose hooks as globals, auto-render the default export.
-    const stripped = code
-      // remove `import X from 'y'`, `import {a,b} from 'y'`, and `import 'y.css'`
-      .replace(/import\s+(?:[\w*{}\n\s,]+from\s+)?['"][^'"]+['"];?/g, '')
+    const stripped = stripImports(code)
       // `export default <expr>` -> assign to a sentinel we render
       .replace(/\bexport\s+default\s+/g, '__ogDefault = ')
       // `export const/function/class …` -> plain declaration
@@ -549,14 +628,16 @@ else { __ogShow('No React component found — define a component named App or a 
     >
       {/* Resize handle: drag the left edge to slide the canvas wider or narrower. The pill grows
           and glows under the pointer exactly as the library's resizable divider does. */}
-      <div
+      <button
+        type="button"
         onMouseDown={startResize}
         title="Drag to resize"
+        aria-label="Drag to resize"
         data-active={resizing || undefined}
-        className="group/handle absolute left-[-3px] top-0 z-20 flex h-full w-2.5 cursor-col-resize items-center justify-center"
+        className="group/handle absolute left-[-3px] top-0 z-20 flex h-full w-2.5 cursor-col-resize items-center justify-center border-0 bg-transparent p-0"
       >
         <span className="h-8 w-1 rounded-full bg-border opacity-0 transition-[opacity,height,background-color,box-shadow] duration-300 group-hover/handle:h-10 group-hover/handle:bg-primary/70 group-hover/handle:opacity-100 group-data-[active]/handle:h-12 group-data-[active]/handle:bg-primary group-data-[active]/handle:opacity-100 group-data-[active]/handle:shadow-[0_0_14px_rgb(var(--og-rgb-primary)/0.7)]" />
-      </div>
+      </button>
       {/* While dragging, this overlay sits OVER the iframe so it can't swallow the
           mousemove events — without it the drag stalls and jumps. */}
       {resizing && <div className="fixed inset-0 z-[60] cursor-col-resize select-none" />}
@@ -643,32 +724,108 @@ else { __ogShow('No React component found — define a component named App or a 
 }
 
 const JSX_SIGNAL =
-  /(<[A-Za-z][^>]*>|<\/[A-Za-z]|=>\s*\(?\s*<|React\.|useState|ReactDOM|export default function|className=)/
+  /(<[A-Za-z][^>]*>|<\/[A-Za-z]|=>\s*(?:\(\s*)?<|React\.|useState|ReactDOM|export default function|className=)/
+
+function matchArtifactFenceHeader(
+  content: string,
+  fenceStart: number,
+  langs: readonly string[]
+): { lang: string; bodyStart: number } | null {
+  const lower = content.slice(fenceStart + 3, fenceStart + 20).toLowerCase()
+  const lang = langs.find((candidate) => lower.startsWith(candidate))
+  if (!lang) return null
+  let pos = fenceStart + 3 + lang.length
+  let sawNewline = false
+  while (pos < content.length && /\s/.test(content[pos]!)) {
+    if (content[pos] === '\n') sawNewline = true
+    pos += 1
+  }
+  if (!sawNewline) return null
+  while (pos > 0 && content[pos - 1] !== '\n') pos -= 1
+  return { lang, bodyStart: pos }
+}
+
+function findClosedFencedBlocks(
+  content: string,
+  langs: readonly string[]
+): Array<{ lang: string; body: string }> {
+  const blocks: Array<{ lang: string; body: string }> = []
+  let cursor = 0
+  while (cursor < content.length) {
+    const start = content.indexOf('```', cursor)
+    if (start === -1) break
+    const header = matchArtifactFenceHeader(content, start, langs)
+    if (!header) {
+      cursor = start + 3
+      continue
+    }
+    const close = content.indexOf('```', header.bodyStart)
+    if (close === -1) {
+      cursor = start + 3
+      continue
+    }
+    blocks.push({ lang: header.lang, body: content.slice(header.bodyStart, close).trim() })
+    cursor = close + 3
+  }
+  return blocks
+}
+
+function findOpenFencedBlock(
+  content: string,
+  langs: readonly string[]
+): { lang: string; body: string } | null {
+  let cursor = 0
+  while (cursor < content.length) {
+    const start = content.indexOf('```', cursor)
+    if (start === -1) return null
+    const header = matchArtifactFenceHeader(content, start, langs)
+    if (header) {
+      return { lang: header.lang, body: content.slice(header.bodyStart).trim() }
+    }
+    cursor = start + 3
+  }
+  return null
+}
+
+function findBareHtmlDocument(content: string): string | null {
+  let lineStart = 0
+  while (lineStart <= content.length) {
+    let pos = lineStart
+    while (pos < content.length && /\s/.test(content[pos]!)) pos += 1
+    const restLower = content.slice(pos, pos + 15).toLowerCase()
+    const isHtmlDoc =
+      restLower.startsWith('<!doctype html') ||
+      (restLower.startsWith('<html') &&
+        (pos + 5 === content.length || /[\s>]/.test(content[pos + 5]!)))
+    if (isHtmlDoc) return content.slice(pos).trim()
+    const nextNewline = content.indexOf('\n', lineStart)
+    if (nextNewline === -1) break
+    lineStart = nextNewline + 1
+  }
+  return null
+}
 
 /** Extract a renderable artifact from assistant markdown, if any. */
 export function parseArtifact(content: string): Artifact | null {
   // React first: COMBINE all jsx/tsx/react blocks so multi-file responses
   // (App.js + Child.js) run together — imports are stripped, so every component
   // ends up in one shared scope and relative imports resolve.
-  const reactBlocks = [...content.matchAll(/```(?:jsx|tsx|react)\s*\n([\s\S]*?)```/gi)].map((b) =>
-    b[1]!.trim()
-  )
+  const reactBlocks = findClosedFencedBlocks(content, ['jsx', 'tsx', 'react']).map((b) => b.body)
   if (reactBlocks.length) return { kind: 'react', code: reactBlocks.join('\n\n') }
 
   // A single html/svg/mermaid artifact.
-  const m = content.match(/```(html|svg|mermaid)\s*\n([\s\S]*?)```/i)
+  const [m] = findClosedFencedBlocks(content, ['html', 'svg', 'mermaid'])
   if (m) {
-    const lang = m[1]!.toLowerCase()
     return {
-      kind: lang === 'svg' ? 'svg' : lang === 'mermaid' ? 'mermaid' : 'html',
-      code: m[2]!.trim()
+      kind: m.lang === 'svg' ? 'svg' : m.lang === 'mermaid' ? 'mermaid' : 'html',
+      code: m.body
     }
   }
 
   // Plain js/ts blocks that look like React — combine them too.
-  const jsBlocks = [
-    ...content.matchAll(/```(?:javascript|js|typescript|ts)\s*\n([\s\S]*?)```/gi)
-  ].map((b) => b[1]!.trim())
+  const jsBlocks = findClosedFencedBlocks(content, ['javascript', 'js', 'typescript', 'ts']).map(
+    (b) => b.body
+  )
   if (jsBlocks.length && jsBlocks.some((b) => JSX_SIGNAL.test(b))) {
     return { kind: 'react', code: jsBlocks.join('\n\n') }
   }
@@ -678,8 +835,8 @@ export function parseArtifact(content: string): Artifact | null {
   if (svg) return { kind: 'svg', code: svg[0] }
 
   // A fenced markdown/doc block becomes a rendered document artifact.
-  const md = content.match(/```(?:markdown|md)\s*\n([\s\S]*?)```/i)
-  if (md) return { kind: 'text', code: md[1]!.trim() }
+  const [md] = findClosedFencedBlocks(content, ['markdown', 'md'])
+  if (md) return { kind: 'text', code: md.body }
   return partialArtifact(content)
 }
 
@@ -690,16 +847,20 @@ export function parseArtifact(content: string): Artifact | null {
  * all counts too.
  */
 function partialArtifact(content: string): Artifact | null {
-  const open = content.match(/```(html|svg|mermaid|jsx|tsx|react)\s*\n([\s\S]*)$/i)
+  const open = findOpenFencedBlock(content, ['html', 'svg', 'mermaid', 'jsx', 'tsx', 'react'])
   if (open) {
-    const lang = open[1]!.toLowerCase()
     const kind: ArtifactKind =
-      lang === 'svg' ? 'svg' : lang === 'mermaid' ? 'mermaid' : lang === 'html' ? 'html' : 'react'
-    return { kind, code: open[2]!.trim(), partial: true }
+      open.lang === 'svg'
+        ? 'svg'
+        : open.lang === 'mermaid'
+          ? 'mermaid'
+          : open.lang === 'html'
+            ? 'html'
+            : 'react'
+    return { kind, code: open.body, partial: true }
   }
-  const bare = content.match(/(?:^|\n)\s*(<!doctype html[\s\S]*|<html[\s>][\s\S]*)$/i)
-  if (bare) {
-    const code = bare[1]!.trim()
+  const code = findBareHtmlDocument(content)
+  if (code) {
     return { kind: 'html', code, ...(/<\/html>\s*$/i.test(code) ? {} : { partial: true }) }
   }
   // A reply that is nothing but page markup (`<canvas></canvas><script>…</script>`) is a page too.

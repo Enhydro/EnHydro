@@ -63,7 +63,7 @@ export class LoopbackMediaServer {
 
   start(): Promise<void> {
     if (this.boundPort > 0) return Promise.resolve()
-    if (this.startPromise) return this.startPromise
+    if (this.startPromise !== null) return this.startPromise
     this.startPromise = this.listenOnFreePort()
     return this.startPromise
   }

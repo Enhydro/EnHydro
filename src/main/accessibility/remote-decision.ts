@@ -32,7 +32,10 @@ export function usesOpenRouterDecisions(remote: RemoteDecisionConnection): boole
 
 /** OpenRouter serves Decisions beside, not below, its OpenAI-compatible v1 API. */
 export function openRouterDecisionsEndpoint(endpoint: string): string {
-  const normalized = endpoint.trim().replace(/\/+$/, '')
+  let normalized = endpoint.trim()
+  while (normalized.endsWith('/')) {
+    normalized = normalized.slice(0, -1)
+  }
   if (!/\/v1$/i.test(normalized)) {
     throw new Error(
       'The OpenRouter Decisions endpoint cannot be derived from this server address. Use an address that ends in /v1.'

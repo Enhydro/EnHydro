@@ -16,13 +16,33 @@ export function decodeEntities(s: string): string {
     .replace(/&amp;/g, '&')
 }
 
+function stripAngleTagsOnce(text: string, replacement: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const open = text.indexOf('<', i)
+    if (open === -1) {
+      out += text.slice(i)
+      break
+    }
+    const close = text.indexOf('>', open + 1)
+    if (close === -1) {
+      out += text.slice(i)
+      break
+    }
+    out += text.slice(i, open) + replacement
+    i = close + 1
+  }
+  return out
+}
+
 /** Remove tags until none is left, so pieces of a tag cannot join into a new one. */
 function removeTags(s: string, replacement: string): string {
   let previous: string
   let text = s
   do {
     previous = text
-    text = text.replace(/<[^>]*>/g, replacement)
+    text = stripAngleTagsOnce(text, replacement)
   } while (text !== previous)
   return text
 }

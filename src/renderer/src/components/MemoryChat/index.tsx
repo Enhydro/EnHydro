@@ -313,6 +313,31 @@ import {
   textRecordingTooltip
 } from './utlis'
 
+function extractFencedBlock(content: string, tag: string): string | undefined {
+  const tagLower = tag.toLowerCase()
+  let cursor = 0
+  while (cursor < content.length) {
+    const start = content.indexOf('```', cursor)
+    if (start === -1) return undefined
+    const headerStart = start + 3
+    if (content.slice(headerStart, headerStart + tagLower.length).toLowerCase() === tagLower) {
+      let pos = headerStart + tagLower.length
+      let sawNewline = false
+      while (pos < content.length && /\s/.test(content[pos]!)) {
+        if (content[pos] === '\n') sawNewline = true
+        pos += 1
+      }
+      if (sawNewline) {
+        while (pos > 0 && content[pos - 1] !== '\n') pos -= 1
+        const close = content.indexOf('```', pos)
+        if (close !== -1) return content.slice(pos, close).trim()
+      }
+    }
+    cursor = start + 3
+  }
+  return undefined
+}
+
 /** OGAD's names for the queue's rows and actions. */
 /** Stands in when no canvas follows a message, so the stream hook is always called. */
 const NO_FOLLOWED_MESSAGE: ChatMessage = { id: '', role: 'assistant', content: '' }
@@ -834,7 +859,7 @@ export function MemoryChat({
   }, [])
   useEffect(() => {
     console.log('MemoryChat effect: hydrate composer preferences')
-    ;(async () => {
+    void (async () => {
       try {
         const s = await window.api.getSettings()
         const previous = persistedPreferenceValues.current
@@ -1849,7 +1874,7 @@ export function MemoryChat({
   useEffect(() => {
     console.log('MemoryChat effect: open chat target')
     if (!openTarget) return
-    ;(async () => {
+    void (async () => {
       try {
         setPresetSetup(null)
         setApprovalSetup(null)
@@ -2502,7 +2527,7 @@ export function MemoryChat({
         setShowImageOptions(false)
         setImgProgress(null)
         setImageGenConv(convId)
-        const seedNum = imgSeed.trim() === '' ? -1 : parseInt(imgSeed, 10)
+        const seedNum = imgSeed.trim() === '' ? -1 : Number.parseInt(imgSeed, 10)
         const styleObj = STYLE_PRESETS.find((s) => s.name === activeStyle)
         // In explicit image mode keep the exact prompt (+ any chosen style); on
         // auto-route strip the "draw/generate an image of" phrasing to the subject.
@@ -2910,7 +2935,7 @@ export function MemoryChat({
       }
       // Older local models can request an image with a fenced prompt instead
       // of calling generate_image. Keep that request on this same Chat path.
-      const fencedImagePrompt = answer.match(/```image\s*\n([\s\S]*?)```/i)?.[1]?.trim()
+      const fencedImagePrompt = extractFencedBlock(answer, 'image')
       let fencedImageRequest = false
       if (imageRequests.length === 0 && fencedImagePrompt) {
         imageRequests = [{ prompt: fencedImagePrompt }]

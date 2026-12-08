@@ -247,7 +247,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
         setLoading(false)
       }
     }
-    fetchData()
+    void fetchData()
   }, [sessionId])
 
   const handleExpand = (section: ExpandedSection): void => {

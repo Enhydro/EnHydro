@@ -48,6 +48,27 @@ export function triggerToFrontmatter(t: SkillTrigger): { trigger: string; trigge
   return { trigger: 'event', trigger_config: t.on }
 }
 
+function splitFrontmatter(md: string): { frontmatter: string; body: string } | null {
+  const src = md.startsWith('\uFEFF') ? md.slice(1) : md
+  if (!src.startsWith('---')) return null
+  const firstNewline = src.indexOf('\n', 3)
+  if (firstNewline === -1 || src.slice(3, firstNewline).trim() !== '') return null
+  let pos = firstNewline + 1
+  while (pos <= src.length) {
+    const nextNewline = src.indexOf('\n', pos)
+    const lineEnd = nextNewline === -1 ? src.length : nextNewline
+    const line = src.slice(pos, lineEnd)
+    if (line.startsWith('---') && line.slice(3).trim() === '') {
+      const frontmatter = src.slice(firstNewline + 1, pos === firstNewline + 1 ? pos : pos - 1)
+      const body = nextNewline === -1 ? '' : src.slice(nextNewline + 1)
+      return { frontmatter, body }
+    }
+    if (nextNewline === -1) break
+    pos = nextNewline + 1
+  }
+  return null
+}
+
 /** Parse `---\nname: ...\ndescription: ...\n---\n<body>` into its parts. Missing
  *  frontmatter → whole input is the body and fallbackName is the name. */
 export function parseSkill(md: string, fallbackName: string): Skill {
@@ -58,15 +79,18 @@ export function parseSkill(md: string, fallbackName: string): Skill {
   let triggerConfig = ''
   let action = ''
   let connectors = true
-  const fm = /^\uFEFF?---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/.exec(md)
+  const fm = splitFrontmatter(md)
   if (fm) {
-    // fm matched a 2-group pattern, so groups 1 and 2 are always present.
-    body = fm[2]!
-    for (const line of fm[1]!.split('\n')) {
-      const m = /^\s*([A-Za-z_]+)\s*:\s*(.+?)\s*$/.exec(line)
-      if (!m) continue
-      const key = m[1]!.toLowerCase()
-      const val = m[2]!.replace(/^["']|["']$/g, '')
+    body = fm.body
+    for (const line of fm.frontmatter.split('\n')) {
+      const colon = line.indexOf(':')
+      if (colon === -1) continue
+      const rawKey = line.slice(0, colon).trim()
+      if (!/^[A-Za-z_]+$/.test(rawKey)) continue
+      const rawVal = line.slice(colon + 1).trim()
+      if (!rawVal) continue
+      const key = rawKey.toLowerCase()
+      const val = rawVal.replace(/^["']|["']$/g, '')
       if (key === 'name') name = val
       else if (key === 'description') description = val
       else if (key === 'trigger') triggerKind = val.toLowerCase()
@@ -92,12 +116,13 @@ export function parseSkill(md: string, fallbackName: string): Skill {
 /** Filesystem-safe slug for a skill name: lowercase, non-alphanumeric → '-',
  *  trimmed of leading/trailing dashes, capped at 60 chars; empty → 'skill'. */
 export function slugify(name: string): string {
-  return (
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'skill'
-  )
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+  let start = 0
+  while (start < slug.length && slug[start] === '-') start++
+  let end = slug.length
+  while (end > start && slug[end - 1] === '-') end--
+  return slug.slice(start, end).slice(0, 60) || 'skill'
 }

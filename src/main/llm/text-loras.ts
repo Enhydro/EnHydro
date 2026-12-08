@@ -137,7 +137,11 @@ function parseHfRepoInput(input: string): { repo?: string; directUrl?: string } 
     }
     return { directUrl: trimmed }
   }
-  const cleanRepo = trimmed.replace(/^\/+|\/+$/g, '')
+  let start = 0
+  let end = trimmed.length
+  while (start < end && trimmed[start] === '/') start++
+  while (end > start && trimmed[end - 1] === '/') end--
+  const cleanRepo = trimmed.slice(start, end)
   if (/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(cleanRepo)) {
     return { repo: cleanRepo }
   }

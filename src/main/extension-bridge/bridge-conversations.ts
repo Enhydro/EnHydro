@@ -266,15 +266,60 @@ function withoutTags(text: string): string {
   let next = text
   do {
     previous = next
-    next = next.replace(/<[^>]*>/g, '')
+    let result = ''
+    let pos = 0
+    while (pos < next.length) {
+      const lt = next.indexOf('<', pos)
+      if (lt < 0) {
+        result += next.slice(pos)
+        break
+      }
+      const gt = next.indexOf('>', lt + 1)
+      if (gt < 0) {
+        result += next.slice(pos)
+        break
+      }
+      result += next.slice(pos, lt)
+      pos = gt + 1
+    }
+    next = result
   } while (next !== previous)
   return next
 }
 
+function stripMarkdownLinks(text: string): string {
+  let result = ''
+  let pos = 0
+  while (pos < text.length) {
+    const openBracket = text.indexOf('[', pos)
+    if (openBracket < 0) {
+      result += text.slice(pos)
+      break
+    }
+    const closeBracket = text.indexOf(']', openBracket + 1)
+    if (closeBracket < 0 || text[closeBracket + 1] !== '(') {
+      result += text.slice(pos, openBracket + 1)
+      pos = openBracket + 1
+      continue
+    }
+    const closeParen = text.indexOf(')', closeBracket + 2)
+    if (closeParen < 0) {
+      result += text.slice(pos, openBracket + 1)
+      pos = openBracket + 1
+      continue
+    }
+    const labelStart =
+      openBracket > pos && text[openBracket - 1] === '!' ? openBracket - 1 : openBracket
+    result += text.slice(pos, labelStart)
+    result += text.slice(openBracket + 1, closeBracket)
+    pos = closeParen + 1
+  }
+  return result
+}
+
 /** Remove stored formatting before selecting a small window around a matched term. */
 export function conversationSnippet(excerpt: string, query: string): string {
-  const plain = withoutTags(excerpt)
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const plain = stripMarkdownLinks(withoutTags(excerpt))
     .replace(/&(?:lt|gt|amp|quot|apos|#\d+|#x[\da-f]+);/gi, ' ')
     .replace(/[`*_~#><|[\]]/g, ' ')
     .replace(/\p{Cc}/gu, ' ')

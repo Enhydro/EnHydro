@@ -8,7 +8,7 @@ export function chromeUserAgent(fallback: string): string {
   // app name can hold spaces, so the whole span goes.
   return fallback
     .replace(/\(KHTML, like Gecko\).*?(Chrome\/)/, '(KHTML, like Gecko) $1')
-    .replace(/\s+Electron\/\S+/g, '')
-    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/ Electron\/\S+/g, '')
     .trim()
 }

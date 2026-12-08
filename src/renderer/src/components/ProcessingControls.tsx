@@ -79,6 +79,7 @@ function RuntimeResidencySection(): React.ReactElement {
             // One quiet row, as in the preview: the words are the switch's hit area too.
             <label
               key={row.modality}
+              htmlFor={`residency-${row.modality}`}
               data-disabled={row.locked || undefined}
               className="group flex cursor-pointer items-start justify-between gap-4 py-2.5 data-disabled:cursor-not-allowed"
             >
@@ -95,6 +96,7 @@ function RuntimeResidencySection(): React.ReactElement {
                   <TextMorph as="span">{residencyStatusText(row, resident)}</TextMorph>
                 </span>
                 <Switch
+                  id={`residency-${row.modality}`}
                   checked={resident}
                   onCheckedChange={() => toggle(row.modality, row.locked)}
                   disabled={row.locked}

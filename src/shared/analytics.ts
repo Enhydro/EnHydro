@@ -135,15 +135,24 @@ export type FlowReport =
  */
 export const UI_ACTION_ID = /^[a-z0-9][a-z0-9:_-]{0,63}$/
 
+function trimEdgeSeparators(value: string, trimStart: boolean): string {
+  const separators = '-:_'
+  let start = 0
+  if (trimStart) {
+    while (start < value.length && separators.includes(value[start]!)) start++
+  }
+  let end = value.length
+  while (end > start && separators.includes(value[end - 1]!)) end--
+  return value.slice(start, end)
+}
+
 /** `Close panel` → `close-panel`. Null when nothing usable is left. */
 export function normalizeUiActionId(raw: string): string | null {
-  const id = raw
+  const normalized = raw
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9:_-]+/g, '-')
-    .replace(/^[-:_]+|[-:_]+$/g, '')
-    .slice(0, 64)
-    .replace(/[-:_]+$/, '')
+  const id = trimEdgeSeparators(trimEdgeSeparators(normalized, true).slice(0, 64), false)
   return UI_ACTION_ID.test(id) ? id : null
 }
 

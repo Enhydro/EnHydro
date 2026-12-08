@@ -26,11 +26,22 @@ function section(text: string, label: string): string | undefined {
   return (ends.length ? body.slice(0, Math.min(...ends)) : body).trim()
 }
 
+function trimTrailing(text: string, chars: string, includeWhitespace = false): string {
+  let end = text.length
+  while (
+    end > 0 &&
+    (chars.includes(text[end - 1]!) || (includeWhitespace && /\s/.test(text[end - 1]!)))
+  ) {
+    end--
+  }
+  return text.slice(0, end)
+}
+
 function shortLink(url: string): string {
   try {
-    const parsed = new URL(url.replace(/[.,;:!?]+$/, ''))
+    const parsed = new URL(trimTrailing(url, '.,;:!?'))
     const host = parsed.hostname.replace(/^www\./, '')
-    const path = parsed.pathname.replace(/\/+$/, '')
+    const path = trimTrailing(parsed.pathname, '/')
     const firstSegment = path.split('/').filter(Boolean)[0]
     return firstSegment && path.split('/').filter(Boolean).length === 1
       ? `${host}/${firstSegment}`
@@ -42,14 +53,14 @@ function shortLink(url: string): string {
 
 function firstSentence(text: string): string {
   const match = /^(.+?[.!?])(?:\s|$)/.exec(text)
-  return (match?.[1] ?? text).replace(/[.!?]+$/, '').trim()
+  return trimTrailing(match?.[1] ?? text, '.!?').trim()
 }
 
 function bounded(text: string): string {
   if (text.length <= MAX_TITLE_LENGTH) return text
   const cut = text.slice(0, MAX_TITLE_LENGTH - 1)
   const space = cut.lastIndexOf(' ')
-  return `${(space > MAX_TITLE_LENGTH / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, '')}…`
+  return `${trimTrailing(space > MAX_TITLE_LENGTH / 2 ? cut.slice(0, space) : cut, ',;:.-', true)}…`
 }
 
 /** The request a person wrote, in full, without the labels written for the model. For a view that

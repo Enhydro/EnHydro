@@ -92,7 +92,7 @@ export async function persistObservedTurn(
   }
   const key = JSON.stringify([convId, streamId])
   const existing = turns.get(key)
-  if (existing) {
+  if (existing !== undefined) {
     d.streamConvRef.current.delete(streamId)
     const answer = await existing
     // A separate view can still have the temporary row. Retire it without

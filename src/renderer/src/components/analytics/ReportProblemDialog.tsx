@@ -76,7 +76,6 @@ export function ReportProblemDialog({
         ) : (
           <pre
             aria-label="Diagnostic log"
-            tabIndex={0}
             className="h-72 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 p-3 font-mono text-meta leading-relaxed text-foreground/70"
           >
             {log.text || 'The log is empty.'}

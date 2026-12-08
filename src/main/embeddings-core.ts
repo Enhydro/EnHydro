@@ -89,7 +89,7 @@ function loadPipeline(
   readDirectories: string[]
 ): Promise<FeatureExtractionPipeline> {
   const loaded = pipes.get(model)
-  if (loaded) return loaded
+  if (loaded !== undefined) return loaded
   const fp32 = resolveTransformersPackage(model, 'model.onnx', readDirectories)
   const cached = fp32 ?? resolveTransformersPackage(model, 'model_quantized.onnx', readDirectories)
   // Local-only reads must not require writable storage. Guard only an explicit

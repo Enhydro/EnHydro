@@ -154,7 +154,9 @@ export function useGuidanceTaskForJourney(
 export function useTaskSessionsForReferences(
   references: readonly string[]
 ): readonly TaskSession[] {
-  const referenceKey = [...new Set(references.filter(Boolean))].sort().join('\u0000')
+  const referenceKey = [...new Set(references.filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b))
+    .join('\u0000')
   const cache = useRef<{
     referenceKey: string
     tasks: readonly TaskSession[]

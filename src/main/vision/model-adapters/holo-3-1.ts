@@ -16,13 +16,13 @@ function jsonValue(value: string): unknown {
 
 /** Parse Holo 3.1's official Qwen XML function-call form when the server does not project it. */
 export function parseHoloToolCall(content: string): VisionPolicyToolCall | null {
-  const calls = [...content.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi)]
+  const calls = [...content.matchAll(/<tool_call>([\s\S]*?)<\/tool_call>/gi)]
   if (calls.length !== 1) return null
-  const body = calls[0]?.[1] ?? ''
-  const fn = body.match(/^\s*<function=([^>\s]+)>\s*([\s\S]*?)\s*<\/function>\s*$/i)
+  const body = (calls[0]?.[1] ?? '').trim()
+  const fn = body.match(/^<function=([^>\s]+)>([\s\S]*?)<\/function>$/i)
   if (!fn?.[1] || fn[2] === undefined) return null
   const args: Record<string, unknown> = {}
-  const parameterPattern = /<parameter=([^>\s]+)>\s*([\s\S]*?)\s*<\/parameter>/gi
+  const parameterPattern = /<parameter=([^>\s]+)>([\s\S]*?)<\/parameter>/gi
   const parameters = [...fn[2].matchAll(parameterPattern)]
   const residue = fn[2].replace(parameterPattern, '').trim()
   if (residue || parameters.some((parameter) => !parameter[1] || parameter[2] === undefined)) {

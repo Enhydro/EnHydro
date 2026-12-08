@@ -136,11 +136,24 @@ async function runWithDecisionModel<T>(task: () => Promise<T>, modelId: string):
   }
 }
 
+function stripMarkdownCodeFence(text: string): string {
+  let result = text.trim()
+  if (result.startsWith('```')) {
+    const afterTicks = result.slice(3)
+    const withoutLang = afterTicks.toLowerCase().startsWith('json')
+      ? afterTicks.slice(4)
+      : afterTicks
+    result = withoutLang.trimStart()
+  }
+  if (result.endsWith('```')) {
+    result = result.slice(0, -3).trimEnd()
+  }
+  return result
+}
+
 export function parseRemoteDecision(raw: string, optionCount: number): OptionDecision {
-  const normalized = raw
-    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
-    .replace(/^```(?:json)?\s*|\s*```$/gi, '')
-    .trim()
+  const withoutThinking = raw.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+  const normalized = stripMarkdownCodeFence(withoutThinking).trim()
   const value = JSON.parse(normalized) as { choice?: unknown; probabilities?: unknown }
   const choice =
     typeof value.choice === 'number'

@@ -22,17 +22,37 @@ export function artifactTitle(kind: ArtifactKindContract, code: string): string 
   if (kind === 'mermaid') {
     // Its own title (front matter "title: ..." or a "title ..." line). The first line is the
     // diagram's type ("graph TD", "sequenceDiagram"): syntax, not a name.
-    const title = /^\s*title:\s*(.+)$/m.exec(code)?.[1] ?? /^\s*title\s+(.+)$/m.exec(code)?.[1]
-    return (
-      title
-        ?.trim()
-        .replace(/^["']|["']$/g, '')
-        .slice(0, 60) || FALLBACK.mermaid
-    )
+    const lines = code.split(/\r?\n/)
+    let title: string | undefined
+    for (const line of lines) {
+      const trimmed = line.trimStart()
+      if (trimmed.startsWith('title:')) {
+        const rest = trimmed.slice(6).trim()
+        if (rest) {
+          title = rest
+          break
+        }
+      }
+    }
+    if (title === undefined) {
+      for (const line of lines) {
+        const trimmed = line.trimStart()
+        if (trimmed.startsWith('title') && trimmed.length > 5 && /\s/.test(trimmed[5]!)) {
+          const rest = trimmed.slice(5).trim()
+          if (rest) {
+            title = rest
+            break
+          }
+        }
+      }
+    }
+    return title?.replace(/^["']|["']$/g, '').slice(0, 60) || FALLBACK.mermaid
   }
   if (kind === 'text') {
-    const heading = /^\s{0,3}#{1,3}\s+(.+)$/m.exec(code)?.[1]?.trim()
-    if (heading) return heading.slice(0, 80)
+    for (const line of code.split(/\r?\n/)) {
+      const heading = /^[ \t]{0,3}#{1,3}[ \t]+(.+)$/.exec(line)?.[1]?.trim()
+      if (heading) return heading.slice(0, 80)
+    }
   }
   if (kind === 'react') {
     const fn = /function\s+([A-Za-z0-9_]+)/.exec(code)?.[1]

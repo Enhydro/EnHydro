@@ -108,13 +108,13 @@ export class ExtensionTabContents implements RelayContents {
         this.attachment ??= this.link.request('cdp.attach', { tabId: this.tabId })
       },
       detach: () => {
-        if (!this.attachment) return
+        if (this.attachment === null) return
         this.attachment = null
         void this.link.request('cdp.detach', { tabId: this.tabId }).catch(() => undefined)
         this.fireDetach()
       },
       sendCommand: async (method: string, params?: unknown, sessionId?: string) => {
-        if (!this.attachment) throw new Error('The browser tab debugger is not attached.')
+        if (this.attachment === null) throw new Error('The browser tab debugger is not attached.')
         await this.attachment
         return this.link.request('cdp.send', {
           tabId: this.tabId,
@@ -193,11 +193,15 @@ export class ExtensionTabContents implements RelayContents {
  * the goal's first sentence, without a leading "Use Web Use:", cut at a word near 32 characters.
  */
 export function taskTabLabel(goal: string): string {
-  const sentence = goal
+  const firstSentence = goal
     .replace(/^\s*(?:please\s+)?(?:use\s+)?(?:web|computer)\s+use\s*[:,-]?\s*/i, '')
     .split(/(?<=[.!?])\s/)[0]!
-    .replace(/[.!?]+$/, '')
     .trim()
+  let end = firstSentence.length
+  while (end > 0 && (firstSentence[end - 1] === '.' || firstSentence[end - 1] === '!' || firstSentence[end - 1] === '?')) {
+    end -= 1
+  }
+  const sentence = (end === firstSentence.length ? firstSentence : firstSentence.slice(0, end)).trim()
   const label = sentence.charAt(0).toUpperCase() + sentence.slice(1)
   if (label.length <= 32) return label
   const cut = label.slice(0, 32)

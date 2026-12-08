@@ -29,7 +29,7 @@ export function registerResumeHealthTarget(target: ResumeHealthTarget): () => vo
 
 /** Requests arriving during the wake debounce wait for the engines to be checked. */
 export async function waitForEngineResumeHealth(): Promise<void> {
-  while (pending) await pending
+  while (pending !== null) await pending
 }
 
 export function installEngineResumeHealth(

@@ -147,7 +147,7 @@ export function createDiagnosticWriter(options: DiagnosticWriterOptions): Diagno
   }
 
   const schedule = (): void => {
-    if (active || pending.length === 0) return
+    if (active !== null || pending.length === 0) return
     active = drain()
       .finally(releaseHandle)
       .finally(() => {
@@ -158,9 +158,9 @@ export function createDiagnosticWriter(options: DiagnosticWriterOptions): Diagno
 
   const settle = async (timeoutMs: number): Promise<void> => {
     const deadline = Date.now() + timeoutMs
-    while ((active || pending.length > 0) && Date.now() < deadline) {
+    while ((active !== null || pending.length > 0) && Date.now() < deadline) {
       schedule()
-      if (!active) break
+      if (active === null) break
       // The write itself is bounded too: a stalled disk must not hold quit past the deadline.
       let expire: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
@@ -171,7 +171,7 @@ export function createDiagnosticWriter(options: DiagnosticWriterOptions): Diagno
       ])
       clearTimeout(expire)
     }
-    if (active || pending.length > 0) {
+    if (active !== null || pending.length > 0) {
       options.reportFailure(
         `flush timed out after ${timeoutMs}ms with ${pending.length} record(s) unwritten`
       )

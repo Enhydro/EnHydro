@@ -1393,50 +1393,53 @@ export class LLMService {
       this.setLiveThinking({ budget: budgets.reasoningBudget })
     // Quantized KV cache requires FlashAttention — auto-enable it so the pair is valid.
     if (this.kvCacheType !== 'f16' && !this.flashAttn) this.flashAttn = true
-    const restorePrior = (
-      snapshot: { settings: LlmSettings; explicit: Set<PresetField>; lorasEpoch?: number } = {
+    const restorePrior = (snapshot?: {
+      settings: LlmSettings
+      explicit: Set<PresetField>
+      lorasEpoch?: number
+    }): void => {
+      const resolvedSnapshot = snapshot ?? {
         settings: priorSettings,
         explicit: priorExplicit,
         lorasEpoch: this.textLorasSaveEpoch
       }
-    ): void => {
-      const priorSettings = snapshot.settings
-      const priorExplicit = snapshot.explicit
-      this.performanceMode = priorSettings.performanceMode ?? this.performanceMode
-      this.temperature = priorSettings.temperature ?? this.temperature
-      this.ctxSize = priorSettings.ctxSize ?? this.ctxSize
-      this.topP = priorSettings.topP
-      this.topK = priorSettings.topK
-      this.minP = priorSettings.minP
-      this.repeatPenalty = priorSettings.repeatPenalty
-      this.maxTokens = priorSettings.maxTokens ?? this.maxTokens
-      this.maxToolCalls = priorSettings.maxToolCalls ?? this.maxToolCalls
-      if (priorSettings.reasoningBudget !== undefined)
-        this.setLiveThinking({ budget: priorSettings.reasoningBudget })
-      if (priorSettings.thinking !== undefined)
-        this.setLiveThinking({ thinking: priorSettings.thinking })
-      this.systemPrompt = priorSettings.systemPrompt ?? this.systemPrompt
-      this.kvCacheType = priorSettings.kvCacheType ?? this.kvCacheType
-      this.flashAttn = priorSettings.flashAttn ?? this.flashAttn
-      this.gpuLayers = priorSettings.gpuLayers ?? this.gpuLayers
-      this.gpuPlacement = priorSettings.gpuPlacement ?? this.gpuPlacement
-      this.gpuDevices = priorSettings.gpuDevices ?? this.gpuDevices
-      this.threads = priorSettings.threads
-      this.batchSize = priorSettings.batchSize
-      this.speculativeDecoding = priorSettings.speculativeDecoding ?? this.speculativeDecoding
-      this.speculativeDraftMax = priorSettings.speculativeDraftMax ?? 0
-      this.draftModel = priorSettings.draftModel ?? this.draftModel
+      const snapSettings = resolvedSnapshot.settings
+      const snapExplicit = resolvedSnapshot.explicit
+      this.performanceMode = snapSettings.performanceMode ?? this.performanceMode
+      this.temperature = snapSettings.temperature ?? this.temperature
+      this.ctxSize = snapSettings.ctxSize ?? this.ctxSize
+      this.topP = snapSettings.topP
+      this.topK = snapSettings.topK
+      this.minP = snapSettings.minP
+      this.repeatPenalty = snapSettings.repeatPenalty
+      this.maxTokens = snapSettings.maxTokens ?? this.maxTokens
+      this.maxToolCalls = snapSettings.maxToolCalls ?? this.maxToolCalls
+      if (snapSettings.reasoningBudget !== undefined)
+        this.setLiveThinking({ budget: snapSettings.reasoningBudget })
+      if (snapSettings.thinking !== undefined)
+        this.setLiveThinking({ thinking: snapSettings.thinking })
+      this.systemPrompt = snapSettings.systemPrompt ?? this.systemPrompt
+      this.kvCacheType = snapSettings.kvCacheType ?? this.kvCacheType
+      this.flashAttn = snapSettings.flashAttn ?? this.flashAttn
+      this.gpuLayers = snapSettings.gpuLayers ?? this.gpuLayers
+      this.gpuPlacement = snapSettings.gpuPlacement ?? this.gpuPlacement
+      this.gpuDevices = snapSettings.gpuDevices ?? this.gpuDevices
+      this.threads = snapSettings.threads
+      this.batchSize = snapSettings.batchSize
+      this.speculativeDecoding = snapSettings.speculativeDecoding ?? this.speculativeDecoding
+      this.speculativeDraftMax = snapSettings.speculativeDraftMax ?? 0
+      this.draftModel = snapSettings.draftModel ?? this.draftModel
       if (
-        snapshot.lorasEpoch === undefined ||
-        snapshot.lorasEpoch === this.textLorasSaveEpoch ||
+        resolvedSnapshot.lorasEpoch === undefined ||
+        resolvedSnapshot.lorasEpoch === this.textLorasSaveEpoch ||
         (patchLorasEpoch !== undefined && this.textLorasSaveEpoch === patchLorasEpoch)
       ) {
-        this.textLoras = priorSettings.textLoras ?? this.textLoras
+        this.textLoras = snapSettings.textLoras ?? this.textLoras
       }
-      this.gatewayModeSetting = priorSettings.gatewayMode ?? this.gatewayModeSetting
-      this.gatewayClientsSetting = priorSettings.gatewayClients ?? null
+      this.gatewayModeSetting = snapSettings.gatewayMode ?? this.gatewayModeSetting
+      this.gatewayClientsSetting = snapSettings.gatewayClients ?? null
       this.userExplicit.clear()
-      priorExplicit.forEach((field) => this.userExplicit.add(field))
+      snapExplicit.forEach((field) => this.userExplicit.add(field))
     }
     try {
       this.persist()
@@ -2192,7 +2195,7 @@ export class LLMService {
    *  three chat methods don't each re-implement it. */
   private async ensureReady(): Promise<void> {
     await waitForEngineResumeHealth()
-    if (this.recoveryPromise) await this.recoveryPromise
+    if (this.recoveryPromise !== null) await this.recoveryPromise
     if (this.hasDeviceFault()) {
       throw new ModelServerError('device_fault', 'The GPU stopped responding while answering.')
     }
@@ -3183,7 +3186,10 @@ export class LLMService {
 
   shouldBeRunning(): boolean {
     return (
-      !this.paused && !this.intentionalStop && this.lastWorkingLaunch !== null && !this.initPromise
+      !this.paused &&
+      !this.intentionalStop &&
+      this.lastWorkingLaunch !== null &&
+      this.initPromise === null
     )
   }
 
@@ -3211,7 +3217,7 @@ export class LLMService {
 
   /** Fault recovery shares the crash budget and never writes the user's settings. */
   async restartSameModel(): Promise<void> {
-    if (this.recoveryPromise) return this.recoveryPromise
+    if (this.recoveryPromise !== null) return this.recoveryPromise
     const now = Date.now()
     this.restartTimes = this.restartTimes.filter((time) => now - time < 120_000)
     if (this.restartTimes.length >= 3) {

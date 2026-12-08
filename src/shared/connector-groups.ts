@@ -49,6 +49,14 @@ function commonLabel(names: readonly string[]): string {
   return best || names[0] || 'Other'
 }
 
+function stripTrailingParens(name: string): string {
+  const trimmed = name.trimEnd()
+  if (!trimmed.endsWith(')')) return name
+  const open = trimmed.lastIndexOf('(')
+  if (open < 0) return name
+  return trimmed.slice(0, open).trim()
+}
+
 /** Connectors by service, in the order each service first appears. */
 export function groupConnectors<T extends GroupableConnector>(
   connectors: readonly T[]
@@ -64,7 +72,7 @@ export function groupConnectors<T extends GroupableConnector>(
     // One connector keeps its own name (without the account in brackets); several share a word.
     label:
       members.length === 1
-        ? members[0]!.name.replace(/\s*\([^)]*\)\s*$/, '').trim() || members[0]!.name
+        ? stripTrailingParens(members[0]!.name) || members[0]!.name
         : commonLabel(members.map((c) => c.name)),
     connectors: members
   }))

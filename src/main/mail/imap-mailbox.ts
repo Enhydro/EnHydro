@@ -30,7 +30,9 @@ function isLoopback(host: string): boolean {
 export function parseImapServer(server: string): { host: string; port: number; secure: boolean } {
   const trimmed = server.trim()
   const scheme = /^(imaps?):\/\//i.exec(trimmed)?.[1]?.toLowerCase()
-  const rest = trimmed.replace(/^imaps?:\/\//i, '').replace(/\/.*$/, '')
+  const withoutScheme = trimmed.replace(/^imaps?:\/\//i, '')
+  const slashIndex = withoutScheme.indexOf('/')
+  const rest = slashIndex === -1 ? withoutScheme : withoutScheme.slice(0, slashIndex)
   const [, host = '', portText] = /^\[?([^\]]+?)\]?(?::(\d+))?$/.exec(rest) ?? []
   const port = portText ? Number(portText) : scheme === 'imap' ? 143 : 993
   const secure = scheme === 'imaps' || (scheme !== 'imap' && port === 993)

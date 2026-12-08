@@ -102,7 +102,7 @@ function ProjectArtifacts({ projectId }: { projectId: string }): React.ReactElem
   const [open, setOpen] = useState<Artifact | null>(null)
   useEffect(() => {
     const run = { live: true }
-    ;(async () => {
+    void (async () => {
       try {
         const [saved, inChats] = await Promise.all([
           api.listArtifacts?.({ projectId }) as Promise<ProjectArtifact[] | undefined>,
@@ -226,6 +226,10 @@ export function ProjectsScreen({
   const [projects, setProjects] = useState<Project[]>([])
   const [localActiveId, setLocalActiveId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const newProjectInputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (creating) newProjectInputRef.current?.focus()
+  }, [creating])
   const [newName, setNewName] = useState('')
   const [projectQuery, setProjectQuery] = useState('')
   const shownProjects = projectQuery.trim()
@@ -365,11 +369,11 @@ export function ProjectsScreen({
           <div className="flex-1 overflow-y-auto">
             {creating && (
               <input
-                autoFocus
+                ref={newProjectInputRef}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') submitNewProject()
+                  if (e.key === 'Enter') void submitNewProject()
                   if (e.key === 'Escape') {
                     setCreating(false)
                     setNewName('')

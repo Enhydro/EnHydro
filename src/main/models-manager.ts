@@ -1065,7 +1065,7 @@ export async function getModelFiles(
   const { getModelFiles: listFiles } = await import('@offgrid/models')
   const repo = modelId === 'bartowski/tencent_UI-Mate-9B-GGUF+MTP' ? modelId.slice(0, -4) : modelId
   return (await listFiles(repo)).filter(
-    (file) => !/^(?:mtp[-_.])|[-_.]mtp[-_.]only[-_.]/i.test(file.fileName)
+    (file) => !/(?:^mtp[-_.])|(?:[-_.]mtp[-_.]only[-_.])/i.test(file.fileName)
   )
 }
 

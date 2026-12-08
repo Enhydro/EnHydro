@@ -127,13 +127,40 @@ export async function recordSearch(
   return recordService().search(question, search)
 }
 
+function stripMarkdownLinks(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const open = text.indexOf('[', i)
+    if (open === -1) {
+      out += text.slice(i)
+      break
+    }
+    const close = text.indexOf(']', open + 1)
+    if (close !== -1 && text[close + 1] === '(') {
+      const closeParen = text.indexOf(')', close + 2)
+      if (closeParen !== -1) {
+        const prefixEnd = open > i && text[open - 1] === '!' ? open - 1 : open
+        out += text.slice(i, prefixEnd) + text.slice(open + 1, close)
+        i = closeParen + 1
+        continue
+      }
+    }
+    out += text.slice(i, open + 1)
+    i = open + 1
+  }
+  return out
+}
+
 /** A snippet reads as prose: chat and notes are stored as markdown, and a result list that
  *  shows `**bold**`, fences or `<html>` tags reads as source code. Capped at 280 chars. */
 export function plainSnippet(text: string): string {
-  return (text || '')
-    .replace(/```[\w-]*\n?/g, ' ')
-    .replace(/<\/?[a-z!][^<>\n]{0,200}>/gi, ' ')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const withoutLinks = stripMarkdownLinks(
+    (text || '')
+      .replace(/```[\w-]*\n?/g, ' ')
+      .replace(/<\/?[a-z!][^<>\n]{0,200}>/gi, ' ')
+  )
+  return withoutLinks
     .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
     .replace(/(?<!\w)(\*\*|__|\*|_|~~|`)(?=\S)(.*?\S)\1(?!\w)/g, '$2')
     .replace(/\s+/g, ' ')

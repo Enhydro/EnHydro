@@ -40,6 +40,15 @@ ${userPrompt.slice(0, 2000)}
 }
 
 const MAX_ENHANCED_CHARS = 600
+const QUOTE_CHARS = new Set(['"', "'", '“', '”', '‘', '’'])
+
+function stripSurroundingQuotes(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && QUOTE_CHARS.has(text[start]!)) start++
+  while (end > start && QUOTE_CHARS.has(text[end - 1]!)) end--
+  return text.slice(start, end)
+}
 
 /** Clean the model's reply into a usable prompt, or fall back to the original when
  *  the reply is empty/unusable. Strips reasoning tags, surrounding quotes, and a
@@ -58,9 +67,7 @@ export function cleanEnhancedPrompt(raw: string, fallback: string): string {
   if (lines.length > 1) {
     s = lines[lines.length - 1]!
   }
-  s = s
-    .replace(/^(?:image\s+)?prompt\s*[-:]\s*/i, '') // strip a "Prompt:" label
-    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '') // strip surrounding quotes
+  s = stripSurroundingQuotes(s.replace(/^(?:image\s+)?prompt\s*[-:]\s*/i, '')) // strip a "Prompt:" label & surrounding quotes
     .replace(/\s+/g, ' ')
     .trim()
   if (!s || s.length > MAX_ENHANCED_CHARS) {

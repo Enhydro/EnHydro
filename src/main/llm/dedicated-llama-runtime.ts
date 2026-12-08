@@ -84,8 +84,8 @@ export class DedicatedLlamaRuntime {
   }
 
   async start(): Promise<void> {
-    if (this.stopping) await this.stopping
-    if (this.pending) return this.pending
+    if (this.stopping !== null) await this.stopping
+    if (this.pending !== null) return this.pending
     if (this.isRunning) return
     this.wanted = true
     const generation = this.generation
@@ -308,7 +308,7 @@ export class DedicatedLlamaRuntime {
   async stop(): Promise<void> {
     this.wanted = false
     this.generation += 1
-    if (this.stopping) return this.stopping
+    if (this.stopping !== null) return this.stopping
     this.record?.stop()
     this.stopping = (async () => {
       await this.closeProcess()

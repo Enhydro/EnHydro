@@ -86,7 +86,7 @@ const indexing = new Map<number, Promise<string | null>>()
 /** Index a file that joined the knowledge base before files had document ids. */
 function indexExisting(document: RagDocument): Promise<string | null> {
   const known = indexing.get(document.id)
-  if (known) return known
+  if (known !== undefined) return known
   const job = (async () => {
     try {
       if (!fs.existsSync(document.path)) return null

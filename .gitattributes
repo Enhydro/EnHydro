@@ -1,5 +1,7 @@
 resources/bin/* filter=lfs diff=lfs merge=lfs -text
 resources/bin/** filter=lfs diff=lfs merge=lfs -text
+resources/bin/*.py !filter !diff !merge text eol=lf
+resources/bin/**/*.py !filter !diff !merge text eol=lf
 resources/models/*.gguf filter=lfs diff=lfs merge=lfs -text
 # A CRLF checkout breaks the shebang line of scripts that tests import.
 *.mjs text eol=lf

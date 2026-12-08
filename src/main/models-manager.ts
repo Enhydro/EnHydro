@@ -45,6 +45,12 @@ import {
   type DownloadedModel
 } from './downloaded-models'
 import {
+  EXTENSA_CATALOG_ENTRIES,
+  isExtensaCompanionId,
+  isExtensaModelId
+} from './models/extensa-catalog'
+import { evaluateExtensaSupport } from './llm/extensa-runtime'
+import {
   MTP_COMPANIONS,
   selectedGgufParts,
   mergeCatalog,
@@ -615,7 +621,8 @@ const DESKTOP_CATALOG = [
   BONSAI_2_9B,
   DECIDER_2B,
   DECIDER_2B_VISION,
-  ...KEV_MODELS
+  ...KEV_MODELS,
+  ...EXTENSA_CATALOG_ENTRIES
 ]
 const DESKTOP_CATALOG_IDS = new Set(DESKTOP_CATALOG.map((model) => model.id))
 
@@ -837,10 +844,16 @@ export async function getCatalog(): Promise<{
   const { kevRuntimeInstalled, parakeetRuntimeInstalled } = await import('./runtime-availability')
   const kev = kevRuntimeInstalled()
   const parakeet = parakeetRuntimeInstalled()
+  // Extensa models need Windows/Linux x64 with an NVIDIA driver; the runtime pack itself is
+  // fetched separately, so a missing pack does not hide the card.
+  const extensa = evaluateExtensaSupport()
+  const extensaUnsupported = !extensa.supportedPlatform || !extensa.hasNvidiaDriver
   const offered = models.filter((entry) => {
     const model = entry as { id?: string; engine?: string; files?: { name: string }[] }
     const runtimeMissing =
-      (!kev && isKevModel(model.id)) || (!parakeet && model.engine === 'parakeet')
+      (!kev && isKevModel(model.id)) ||
+      (!parakeet && model.engine === 'parakeet') ||
+      (extensaUnsupported && isExtensaModelId(model.id))
     if (!runtimeMissing) return true
     const files = model.files ?? []
     return files.length > 0 && files.every((file) => present(file.name))
@@ -1887,6 +1900,10 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
     } catch (e) {
       console.warn('[models] mflux delete', e)
     }
+  } else if (isExtensaModelId(modelId)) {
+    // The model is one verified directory (with its .extensa-verified.json marker): remove it whole.
+    fs.rmSync(path.join(dir, modelId), { recursive: true, force: true })
+    freed = entry.files.length
   } else {
     for (const f of entry.files) {
       if (retainedVideoFiles.has(f.name)) continue
@@ -2022,7 +2039,13 @@ async function resolveLlamaModelFiles(
   if (!acceptsKind(entry.kind)) {
     return { error: `${entry.kind} models are not loadable as ${expectedKind}` }
   }
-  const primary = primaryFileName(entry as unknown as CatalogEntry)
+  if (isExtensaCompanionId(modelId)) {
+    return { error: 'This is a drafter for the Qwen4 35B-A3B model, not a chat model.' }
+  }
+  // An Extensa model loads from its directory (<models dir>/<id>), not from one weights file.
+  const primary = isExtensaModelId(modelId)
+    ? modelId
+    : primaryFileName(entry as unknown as CatalogEntry)
   if (!primary) return { error: 'model has no primary file' }
   const mmproj = entry.files.find((f) => f.role === 'mmproj')?.name ?? null
   return { files: { id: modelId, primary, mmproj } }

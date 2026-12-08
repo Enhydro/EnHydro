@@ -1798,6 +1798,14 @@ export class LLMService {
       throw new Error('No chat model yet.')
     }
 
+    // Extensa safetensors-dir models (a verified directory containing `.extensa-verified.json`, not a
+    // GGUF file, so this must precede GGUF validation)
+    if (fs.existsSync(path.join(this.modelPath, '.extensa-verified.json'))) {
+      await this.launchExtensaServer(generation)
+      return
+    }
+    this.extensaApiKey = undefined
+
     // Integrity check: a corrupt/truncated weights file would crash llama-server
     // on load. Fail with a clear message so the UI can prompt a re-download.
     if (!this.validateGguf(this.modelPath)) {
@@ -1823,13 +1831,6 @@ export class LLMService {
       console.warn(`[LLMService] mmproj failed validation; loading text-only: ${this.mmProjPath}`)
       this.mmProjPath = ''
     }
-
-    // Extensa safetensors-dir models (verified directory containing `.extensa-verified.json`)
-    if (fs.existsSync(path.join(this.modelPath, '.extensa-verified.json'))) {
-      await this.launchExtensaServer(generation)
-      return
-    }
-    this.extensaApiKey = undefined
 
     // Bonsai 2 and 2.5's packed ternary weights require PrismML's llama.cpp fork. Never
     // fall through to the stock server: it may accept a Q2_0 pack but produce

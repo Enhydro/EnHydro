@@ -346,7 +346,11 @@ export function ModelPicker({ onClose }: { onClose: () => void }): React.ReactEl
               />
             )
           const list = models.filter(
-            (m) => kinds.includes(m.kind) && installed.includes(m.id) && !isStagedDecisionModel(m)
+            (m) =>
+              kinds.includes(m.kind) &&
+              installed.includes(m.id) &&
+              !isStagedDecisionModel(m) &&
+              !m.tags?.includes('Companion')
           )
           const duplicateNames = new Set(
             list

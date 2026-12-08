@@ -1,3 +1,4 @@
+import type { ModelEntry } from '@offgrid/models'
 import type { SafetensorsDirManifest, SafetensorsFileEntry } from './safetensors-dir'
 
 const QWEN4_REV = 'b5e5f103d0413640b83981af5b9cb932fd0e6d53'
@@ -68,3 +69,60 @@ export const EXTENSA_MODEL_MANIFESTS: Record<string, SafetensorsDirManifest> = {
 export function getExtensaModelManifest(modelId: string): SafetensorsDirManifest | undefined {
   return EXTENSA_MODEL_MANIFESTS[modelId]
 }
+
+export const QWEN4_35B_NVFP4_ID = QWEN4_35B_NVFP4_MANIFEST.modelId
+export const QWEN4_35B_DFLASH2_ID = QWEN4_35B_DFLASH2_MANIFEST.modelId
+
+/** Whether the id names an Extensa directory model (installed as <modelsDir>/<id>/). */
+export function isExtensaModelId(modelId: string | null | undefined): boolean {
+  return Boolean(modelId) && Object.hasOwn(EXTENSA_MODEL_MANIFESTS, modelId as string)
+}
+
+/** The drafter ships only to speed up the main model; it is never loaded as a chat model. */
+export function isExtensaCompanionId(modelId: string | null | undefined): boolean {
+  return modelId === QWEN4_35B_DFLASH2_ID
+}
+
+const EXTENSA_RUNTIME_NOTE =
+  'Needs a Windows or Linux PC with an NVIDIA GPU and the Extensa CUDA runtime pack.'
+
+/** Catalog files come straight from the pinned manifest, so size, checksum and URL cannot drift. */
+function extensaFiles(manifest: SafetensorsDirManifest): ModelEntry['files'] {
+  return manifest.files.map((file) => ({
+    name: `${manifest.modelId}/${file.relativePath}`,
+    url: file.url,
+    sizeBytes: file.bytes,
+    sha256: file.sha256,
+    role: 'aux' as const
+  }))
+}
+
+export const EXTENSA_CATALOG_ENTRIES: readonly ModelEntry[] = [
+  {
+    id: QWEN4_35B_NVFP4_ID,
+    name: 'Qwen4 35B-A3B (NVFP4)',
+    kind: 'text',
+    org: 'RadixArk',
+    description: `Mixture-of-experts model (35B total, 3B active per token) in NVFP4, served by the Extensa CUDA runtime. ${EXTENSA_RUNTIME_NOTE}`,
+    params: 35,
+    activeParams: 3,
+    minRamGb: 32,
+    quant: 'NVFP4',
+    tags: ['Extensa', 'NVIDIA', 'MoE'],
+    availabilityNote: EXTENSA_RUNTIME_NOTE,
+    isNew: true,
+    files: extensaFiles(QWEN4_35B_NVFP4_MANIFEST)
+  },
+  {
+    id: QWEN4_35B_DFLASH2_ID,
+    name: 'Qwen4 35B-A3B DFlash2 drafter',
+    kind: 'text',
+    org: 'RadixArk',
+    description: `Speculative-decoding drafter for Qwen4 35B-A3B (NVFP4). A companion, not a chat model: it is attached automatically when installed beside the main model. ${EXTENSA_RUNTIME_NOTE}`,
+    minRamGb: 32,
+    tags: ['Extensa', 'NVIDIA', 'Drafter', 'Companion'],
+    availabilityNote: EXTENSA_RUNTIME_NOTE,
+    isNew: true,
+    files: extensaFiles(QWEN4_35B_DFLASH2_MANIFEST)
+  }
+]

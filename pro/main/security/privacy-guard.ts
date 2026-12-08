@@ -48,7 +48,7 @@ function redactSecretAssignments(input: string): { output: string; count: number
     }
     const valStart = keyPattern.lastIndex
     const rest = input.slice(valStart)
-    const valMatch = /^(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s'"\r\n]{4,}))/.exec(rest)
+    const valMatch = /^(?:"((?:\\[^\r\n]|[^"\\\r\n])+)"|'((?:\\[^\r\n]|[^'\\\r\n])+)'|([^\s'"\r\n]{4,}))/.exec(rest)
     if (!valMatch) continue
 
     const q = valMatch[1] !== undefined ? '"' : valMatch[2] !== undefined ? "'" : ''

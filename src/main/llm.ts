@@ -1845,22 +1845,32 @@ export class LLMService {
       const beforeRetry = this.getSettings()
       const clearedLoras: TextLoraConfig[] = []
       this.textLoras = clearedLoras
-      if (await this.launchWithFallback(serverPaths, generation)) {
-        if (this.textLoras === clearedLoras) {
+      let retrySucceeded = false
+      try {
+        retrySucceeded = await this.launchWithFallback(serverPaths, generation)
+        if (retrySucceeded) {
+          if (this.textLoras === clearedLoras) {
+            try {
+              this.persist()
+            } catch (error) {
+              console.error('[LLMService] could not save cleared text LoRAs:', error)
+            }
+            emitChangedLlmSettings(
+              beforeRetry as Record<string, unknown>,
+              this.getSettings() as Record<string, unknown>
+            )
+          }
+          return
+        }
+      } finally {
+        if (!retrySucceeded && this.textLoras === clearedLoras) {
+          this.textLoras = prevLoras
           try {
             this.persist()
           } catch (error) {
-            console.error('[LLMService] could not save cleared text LoRAs:', error)
+            console.error('[LLMService] could not restore text LoRAs after failed retry:', error)
           }
-          emitChangedLlmSettings(
-            beforeRetry as Record<string, unknown>,
-            this.getSettings() as Record<string, unknown>
-          )
         }
-        return
-      }
-      if (this.textLoras === clearedLoras) {
-        this.textLoras = prevLoras
       }
       if (generation !== this.launchGeneration) return
     }

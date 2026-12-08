@@ -185,14 +185,34 @@ export function htmlToMarkdown(html: string): string {
     line = `${line.slice(0, entry.at)}${lead}${marks}${inner.trim()}${closing}${trail}`
   }
 
-  const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)([^>]*)>|([^<]+)|</g
-  for (const m of html.matchAll(re)) {
-    if (m[4] !== undefined) text(m[4])
-    else if (m[2]) {
-      const name = m[2].toLowerCase()
-      if (m[1]) close(name)
-      else open({ name, attrs: m[3] ?? '' })
-    } else if (m[0] === '<') text('<')
+  let i = 0
+  while (i < html.length) {
+    const lt = html.indexOf('<', i)
+    if (lt === -1) {
+      text(html.slice(i))
+      break
+    }
+    if (lt > i) text(html.slice(i, lt))
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4)
+      if (end !== -1) {
+        i = end + 3
+        continue
+      }
+    }
+    const gt = html.indexOf('>', lt + 1)
+    if (gt !== -1) {
+      const m = /^<(\/?)([a-zA-Z][\w-]*)([\s\S]*)$/.exec(html.slice(lt, gt))
+      if (m) {
+        const name = m[2]!.toLowerCase()
+        if (m[1]) close(name)
+        else open({ name, attrs: m[3] ?? '' })
+        i = gt + 1
+        continue
+      }
+    }
+    text('<')
+    i = lt + 1
   }
   flushLine()
   // Emphasis that ends where the next begins ("**a****b**") reads as one run.
@@ -250,7 +270,9 @@ function inlineHtml(md: string): string {
     if (bare && !/[\w/]$/.test(plain)) {
       flush()
       // A sentence's closing punctuation is not part of the address.
-      const url = bare[0].replace(/[.,;:!?)]+$/, '')
+      let end = bare[0].length
+      while (end > 0 && '.,;:!?)'.includes(bare[0][end - 1]!)) end--
+      const url = bare[0].slice(0, end)
       out.push(`<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`)
       k += url.length
       continue
@@ -269,7 +291,7 @@ function emphasis(t: string): string {
     .replace(/(?<![\w*])([*_])(?=\S)(.+?\S)\1(?![\w*])/g, '<em>$2</em>')
 }
 
-const ITEM_RE = /^(\s*)([-*+•◦▪‣]|\d+[.)])[ \t]+(.*)$/
+const ITEM_MARKER_RE = /^([-*+•◦▪‣]|\d+[.)])[ \t]+/
 
 /**
  * Markdown to HTML for putting a result back into a formatted field: paragraphs (single line
@@ -288,11 +310,12 @@ export function markdownToHtml(md: string): string {
     while (stack.length > to) html.push(`</li></${stack.pop()!.tag}>`)
   }
   for (const line of md.split('\n')) {
-    const item = ITEM_RE.exec(line)
+    const trimmed = line.trimStart()
+    const item = ITEM_MARKER_RE.exec(trimmed)
     if (item) {
       flushPara()
-      const indent = (item[1] as string).length
-      const tag = /\d/.test(item[2] as string) ? 'ol' : 'ul'
+      const indent = line.length - trimmed.length
+      const tag = /\d/.test(item[1] as string) ? 'ol' : 'ul'
       while (stack.length && indent < stack[stack.length - 1]!.indent) html.push(`</li></${stack.pop()!.tag}>`)
       const top = stack[stack.length - 1]
       if (!top || indent > top.indent) {
@@ -302,7 +325,7 @@ export function markdownToHtml(md: string): string {
         html.push(`</li></${stack.pop()!.tag}><${tag}>`)
         stack.push({ tag, indent })
       } else html.push('</li>')
-      html.push(`<li>${inlineHtml(item[3] as string)}`)
+      html.push(`<li>${inlineHtml(trimmed.slice(item[0].length))}`)
       continue
     }
     if (!line.trim()) {
@@ -315,10 +338,10 @@ export function markdownToHtml(md: string): string {
       continue
     }
     closeLists()
-    const h = /^(#{1,6})\s+(.*)$/.exec(line)
+    const h = /^(#{1,6})\s+/.exec(line)
     if (h) {
       flushPara()
-      html.push(`<h${h[1]!.length}>${inlineHtml(h[2] as string)}</h${h[1]!.length}>`)
+      html.push(`<h${h[1]!.length}>${inlineHtml(line.slice(h[0].length))}</h${h[1]!.length}>`)
       continue
     }
     if (/^>\s?/.test(line)) {

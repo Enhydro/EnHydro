@@ -80,6 +80,16 @@ function splitFrontmatter(text) {
 function joinFrontmatter(frontmatter, body) {
   return frontmatter + body;
 }
+function stripInlineComment(v) {
+  for (let i = 1; i < v.length; i++) {
+    if (v[i] === "#" && /\s/.test(v[i - 1]) && v.indexOf("\n", i) === -1) {
+      let start = i - 1;
+      while (start > 0 && /\s/.test(v[start - 1])) start--;
+      return v.slice(0, start);
+    }
+  }
+  return v;
+}
 function scalar(raw) {
   const v = raw.trim();
   if (v === "" || v === "~" || v === "null") return null;
@@ -90,7 +100,7 @@ function scalar(raw) {
     const inner = v.slice(1, -1);
     return v[0] === '"' ? inner.replace(/\\"/g, '"').replace(/\\n/g, "\n") : inner.replace(/''/g, "'");
   }
-  return v.replace(/\s+#.*$/, "");
+  return stripInlineComment(v);
 }
 function inlineList(raw) {
   const inner = raw.trim().slice(1, -1);
@@ -125,22 +135,27 @@ function parseFrontmatter(yaml) {
   let key = null;
   for (const line of lines) {
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
-    const item = /^\s*-\s+(.*)$/.exec(line);
-    if (item && key) {
+    const trimmed = line.trimStart();
+    if (key && trimmed.length > 1 && trimmed[0] === "-" && /\s/.test(trimmed[1])) {
       const cur = out[key];
       const list = Array.isArray(cur) ? cur : [];
-      list.push(scalar(item[1] ?? ""));
+      list.push(scalar(trimmed.slice(2)));
       out[key] = list;
       continue;
     }
-    const kv = /^([^\s:#][^:]*?)\s*:(?:\s+(.*)|\s*)$/.exec(line);
-    if (kv && !/^\s/.test(line)) {
-      key = (kv[1] ?? "").trim();
-      const raw = kv[2] ?? "";
-      if (raw.trim().startsWith("[") && raw.trim().endsWith("]")) out[key] = inlineList(raw);
-      else if (raw.trim() === "" || raw.trim() === "|" || raw.trim() === ">") out[key] = raw.trim() ? "" : null;
-      else out[key] = scalar(raw);
-      continue;
+    if (line.length > 0 && !/\s/.test(line[0]) && line[0] !== ":" && line[0] !== "#") {
+      const colonIdx = line.indexOf(":");
+      if (colonIdx > 0) {
+        const afterColon = line.slice(colonIdx + 1);
+        if (afterColon.length === 0 || /\s/.test(afterColon[0])) {
+          key = line.slice(0, colonIdx).trim();
+          const raw = afterColon.trim();
+          if (raw.startsWith("[") && raw.endsWith("]")) out[key] = inlineList(raw);
+          else if (raw === "" || raw === "|" || raw === ">") out[key] = raw ? "" : null;
+          else out[key] = scalar(raw);
+          continue;
+        }
+      }
     }
     if (key && typeof out[key] === "string") out[key] = `${out[key]}${out[key] ? "\n" : ""}${line.trim()}`;
   }
@@ -223,11 +238,102 @@ function codeRanges(text, from = 0) {
 var inside = (ranges, i) => ranges.some(([s, e]) => i >= s && i < e);
 var WIKI_INNER = String.raw`(?:[^[\]\n]|\[[^[\]\n]*\])`;
 var WIKI_RE = new RegExp(String.raw`(!?)\[\[(${WIKI_INNER}*?)\]\]`, "g");
-var MD_LINK_RE = /(!?)\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\([ \t]*(<[^>\n]*>|[^)\s]+)(?:[ \t]+"[^"\n]*")?[ \t]*\)/g;
 var TAG_RE = /(?<![\p{L}\p{N}_/&#\])`])#([\p{L}\p{N}_\-/]+)/gu;
-var HEADING_RE = /^ {0,3}(#{1,6})[ \t]+([^\r\n]*)$/gm;
+var HEADING_RE = /^ {0,3}(#{1,6})[ \t]+([^\r\n \t][^\r\n]*)?$/gm;
 var BLOCK_ID_RE = /(?:^|[ \t])\^([a-zA-Z0-9-]+)[ \t]*$/gm;
 var EXTERNAL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
+function findMarkdownLinks(text) {
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    const lineEndRaw = text.indexOf("\n", i);
+    const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+    const closeParenCheck = text.indexOf(")", i);
+    if (closeParenCheck === -1 || closeParenCheck >= lineEnd) {
+      i = lineEnd + 1;
+      continue;
+    }
+    const open = text.indexOf("[", i);
+    if (open === -1 || open >= lineEnd) {
+      i = lineEnd + 1;
+      continue;
+    }
+    const start = open > 0 && text[open - 1] === "!" ? open - 1 : open;
+    const bang = start < open ? "!" : "";
+    let j = open + 1;
+    let matchedClose = -1;
+    while (j < lineEnd) {
+      const ch = text[j];
+      if (ch === "]") {
+        matchedClose = j;
+        break;
+      }
+      if (ch === "[") {
+        const innerClose = text.indexOf("]", j + 1);
+        const nextOpen = text.indexOf("[", j + 1);
+        if (innerClose === -1 || innerClose >= lineEnd || nextOpen !== -1 && nextOpen < innerClose) {
+          break;
+        }
+        j = innerClose + 1;
+        continue;
+      }
+      j += 1;
+    }
+    if (matchedClose === -1 || text[matchedClose + 1] !== "(") {
+      i = open + 1;
+      continue;
+    }
+    const alias = text.slice(open + 1, matchedClose);
+    let p = matchedClose + 2;
+    while (p < lineEnd && (text[p] === " " || text[p] === "	")) p += 1;
+    const rawStartOffset = p - start;
+    let rawTarget = "";
+    if (text[p] === "<") {
+      const gt = text.indexOf(">", p + 1);
+      if (gt === -1 || gt >= lineEnd) {
+        i = open + 1;
+        continue;
+      }
+      rawTarget = text.slice(p, gt + 1);
+      p = gt + 1;
+    } else {
+      const tStart = p;
+      while (p < lineEnd && text[p] !== ")" && !/\s/.test(text[p])) p += 1;
+      if (p === tStart) {
+        i = open + 1;
+        continue;
+      }
+      rawTarget = text.slice(tStart, p);
+    }
+    let afterWs = p;
+    while (afterWs < lineEnd && (text[afterWs] === " " || text[afterWs] === "	")) afterWs += 1;
+    if (afterWs > p && text[afterWs] === '"') {
+      const endQuote = text.indexOf('"', afterWs + 1);
+      if (endQuote === -1 || endQuote >= lineEnd) {
+        i = open + 1;
+        continue;
+      }
+      p = endQuote + 1;
+      while (p < lineEnd && (text[p] === " " || text[p] === "	")) p += 1;
+    } else {
+      p = afterWs;
+    }
+    if (text[p] !== ")") {
+      i = open + 1;
+      continue;
+    }
+    out.push({
+      index: start,
+      fullLength: p + 1 - start,
+      bang,
+      alias,
+      rawTarget,
+      rawStartOffset
+    });
+    i = p + 1;
+  }
+  return out;
+}
 function parseWikiInner(inner, innerStart) {
   let pipe = -1;
   for (let i = 0; i < inner.length; i++) {
@@ -280,17 +386,15 @@ function parseNote(text) {
     links.push({ kind: "wikilink", embed, ...parsed, span: [start, start + m[0].length], inFrontmatter: inFm(start) });
     linkSpans.push([start, start + m[0].length]);
   }
-  for (const m of text.matchAll(MD_LINK_RE)) {
-    const start = m.index ?? 0;
+  for (const m of findMarkdownLinks(text)) {
+    const start = m.index;
     if (start < fm.bodyStart || inside(code, start) || inside(linkSpans, start)) continue;
-    let raw = m[3] ?? "";
+    let raw = m.rawTarget;
     const angle = raw.startsWith("<");
     if (angle) raw = raw.slice(1, -1);
     if (EXTERNAL_RE.test(raw) && !raw.startsWith("#")) continue;
-    const embed = m[1] === "!";
-    const off = (m[1] ?? "").length + 1 + (m[2] ?? "").length + 2;
-    const after = m[0].slice(off);
-    const rawStart = start + off + (after.length - after.trimStart().length) + (angle ? 1 : 0);
+    const embed = m.bang === "!";
+    const rawStart = start + m.rawStartOffset + (angle ? 1 : 0);
     const hash = raw.indexOf("#");
     const pathPart = hash >= 0 ? raw.slice(0, hash) : raw;
     const frag = hash >= 0 ? safeDecode(raw.slice(hash + 1)) : void 0;
@@ -299,8 +403,8 @@ function parseNote(text) {
       embed,
       target: safeDecode(pathPart),
       targetSpan: [rawStart, rawStart + pathPart.length],
-      span: [start, start + m[0].length],
-      alias: m[2],
+      span: [start, start + m.fullLength],
+      alias: m.alias,
       encoding: angle ? "angle" : /%[0-9a-f]{2}/i.test(pathPart) ? "percent" : "plain",
       inFrontmatter: false
     };
@@ -326,8 +430,11 @@ function parseNote(text) {
     const start = m.index ?? 0;
     if (start < fm.bodyStart || inside(code, start)) continue;
     let hText = (m[2] ?? "").trimEnd();
-    const trail = /[ \t]+#+$/.exec(hText);
-    if (trail) hText = hText.slice(0, trail.index).trimEnd();
+    let trailEnd = hText.length;
+    while (trailEnd > 0 && hText[trailEnd - 1] === "#") trailEnd -= 1;
+    if (trailEnd < hText.length && trailEnd > 0 && (hText[trailEnd - 1] === " " || hText[trailEnd - 1] === "	")) {
+      hText = hText.slice(0, trailEnd).trimEnd();
+    }
     headings.push({ level: (m[1] ?? "").length, text: hText.trimStart(), span: [start, start + m[0].length] });
   }
   const blockIds = [];
@@ -383,8 +490,83 @@ var FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/;
 var unescape = (s) => s.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 var MARKS = /(?<!\\)(\*\*|__|~~|`|==|\*)/g;
 function titleOf(text) {
-  const line = text.match(/^#\s+(.+)$/m)?.[1] ?? text.split(/\r?\n/).find((l) => l.trim()) ?? "";
+  const lines = text.split(/\r?\n/);
+  let heading;
+  for (const l of lines) {
+    if (l.startsWith("#") && l.length > 1 && /\s/.test(l[1])) {
+      const rest = l.slice(2).trimStart();
+      if (rest.length > 0) {
+        heading = rest;
+        break;
+      }
+    }
+  }
+  const line = heading ?? lines.find((l) => l.trim()) ?? "";
   return unescape(line.replace(/^[#>*\-\s]+/, "").replace(MARKS, "")).replace(/[/:*?"<>|\\]/g, "-").trim().slice(0, 60) || "Untitled";
+}
+function stripWikilinks(s) {
+  let out = "";
+  let pos = 0;
+  while (pos < s.length) {
+    const open = s.indexOf("[[", pos);
+    if (open === -1) {
+      out += s.slice(pos);
+      break;
+    }
+    const close = s.indexOf("]]", open + 2);
+    if (close === -1) {
+      out += s.slice(pos);
+      break;
+    }
+    const inner = s.slice(open + 2, close);
+    let i = 0;
+    let valid = true;
+    while (i < inner.length) {
+      const ch = inner[i];
+      if (ch === "#" || ch === "|") break;
+      if (ch === "[") {
+        i++;
+        while (i < inner.length && inner[i] !== "]" && inner[i] !== "[" && inner[i] !== "|" && inner[i] !== "#") i++;
+        if (i >= inner.length || inner[i] !== "]") {
+          valid = false;
+          break;
+        }
+        i++;
+      } else if (ch === "]") {
+        valid = false;
+        break;
+      } else {
+        i++;
+      }
+    }
+    const name = valid ? inner.slice(0, i) : "";
+    if (valid && i < inner.length && inner[i] === "#") {
+      i++;
+      while (i < inner.length && inner[i] !== "|") {
+        if (inner[i] === "]") {
+          valid = false;
+          break;
+        }
+        i++;
+      }
+    }
+    let alias;
+    if (valid && i < inner.length && inner[i] === "|") {
+      alias = inner.slice(i + 1);
+      if (alias.includes("]")) valid = false;
+    }
+    if (!valid) {
+      const nextOpen = s.indexOf("[[", open + 2);
+      const advanceTo = nextOpen !== -1 && nextOpen < close ? nextOpen : close + 2;
+      out += s.slice(pos, advanceTo);
+      pos = advanceTo;
+      continue;
+    }
+    const matchStart = open > pos && s[open - 1] === "!" ? open - 1 : open;
+    out += s.slice(pos, matchStart) + (alias || name);
+    pos = close + 2;
+  }
+  return out;
 }
 function excerptOf(text, title, max = 140) {
   const lines = text.replace(FRONTMATTER, "").split(/\r?\n/);
@@ -399,10 +581,8 @@ function excerptOf(text, title, max = 140) {
       continue;
     }
     const line = unescape(
-      raw.replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, "").replace(/\\$/, "").replace(
-        // A name may hold a [bracketed] part: [[[draft] Launch]].
-        /!?\[\[((?:[^[\]|#\n]|\[[^[\]|#\n]*\])*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g,
-        (_m, name, alias) => alias || name
+      stripWikilinks(
+        raw.replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, "").replace(/\\$/, "")
       ).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(MARKS, "").replace(/^\[TOC\]$/i, "").replace(/^(-{3,}|\*{3,}|_{3,})$/, "")
     ).trim();
     if (!line || fence) continue;
@@ -1157,7 +1337,12 @@ function applyBlockEdits(map, edits) {
       gap = b.gap;
       from = e.keep;
     } else {
-      content = e.text.replace(/(?:\r?\n)+$/, "");
+      let end = e.text.length;
+      while (end > 0 && e.text[end - 1] === "\n") {
+        end--;
+        if (end > 0 && e.text[end - 1] === "\r") end--;
+      }
+      content = end === e.text.length ? e.text : e.text.slice(0, end);
       if (eol === "\r\n") content = content.replace(/\r?\n/g, "\r\n");
       const r = e.replaces !== void 0 ? map.blocks[e.replaces] : void 0;
       gap = r ? r.gap : DEFAULT_GAP.replace(/\n/g, eol);

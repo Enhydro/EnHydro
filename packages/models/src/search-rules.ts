@@ -54,7 +54,7 @@ export function namesDraftOnly(repoId: string): boolean {
 
 /** Total and active parameters from a mixture-of-experts name: "35B-A3B" → { 35, 3 }. */
 export function parseMoeParams(name: string): { params: number; activeParams: number } | null {
-  const match = /(\d+(?:\.\d+)?)B[-_ ]?A(\d+(?:\.\d+)?)B/i.exec(name)
+  const match = /(?:^|\D)(\d+(?:\.\d+)?)B[-_ ]?A(\d+(?:\.\d+)?)B/i.exec(name)
   if (!match) return null
   const params = Number.parseFloat(match[1])
   const activeParams = Number.parseFloat(match[2])

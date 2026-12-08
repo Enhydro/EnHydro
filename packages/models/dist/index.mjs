@@ -3395,8 +3395,29 @@ What should they ask next?`
     }
   ];
 }
+function stripThinkTags(raw) {
+  const openTag = "<think>";
+  const closeTag = "</think>";
+  const lower = raw.toLowerCase();
+  let result = "";
+  let cursor = 0;
+  while (cursor < raw.length) {
+    const open = lower.indexOf(openTag, cursor);
+    if (open === -1) {
+      result += raw.slice(cursor);
+      break;
+    }
+    result += raw.slice(cursor, open);
+    const close = lower.indexOf(closeTag, open + openTag.length);
+    if (close === -1) {
+      break;
+    }
+    cursor = close + closeTag.length;
+  }
+  return result.replace(/<\/think>/gi, "");
+}
 function cleanSuggestion(raw) {
-  const line = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<think>[\s\S]*$/i, "").replace(/<\/think>/gi, "").split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+  const line = stripThinkTags(raw).split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
   const text = line.replace(/^(next( step)?|suggestion|try)\s*[:-]\s*/i, "").replace(/^["'`*\-\s]+|["'`*\s]+$/g, "").replace(/[.!]+$/, "").trim();
   if (text.length < 3 || text.length > MAX_SUGGESTION_CHARS || /^none\b/i.test(text)) {
     return null;
@@ -3844,8 +3865,14 @@ function isConversationSummaryTurn(turn) {
   return turn.content.startsWith(CONVERSATION_SUMMARY_PREFIX);
 }
 function summaryBody(turn) {
-  const match = /<conversation-summary>\n?([\s\S]*?)\n?<\/conversation-summary>/.exec(turn.content);
-  return (match?.[1] ?? turn.content).trim();
+  const startTag = "<conversation-summary>";
+  const endTag = "</conversation-summary>";
+  const start = turn.content.indexOf(startTag);
+  if (start === -1) return turn.content.trim();
+  const bodyStart = start + startTag.length;
+  const end = turn.content.indexOf(endTag, bodyStart);
+  if (end === -1) return turn.content.trim();
+  return turn.content.slice(bodyStart, end).trim();
 }
 function fairShares(lengths, budget) {
   const shares = lengths.map(() => 0);
@@ -3913,9 +3940,30 @@ ${transcript}
 </conversation>` }
   ];
 }
+function stripClosedThinkBlocks(text) {
+  const openTag = "<think>";
+  const closeTag = "</think>";
+  let result = "";
+  let cursor = 0;
+  while (cursor < text.length) {
+    const open = text.indexOf(openTag, cursor);
+    if (open === -1) {
+      result += text.slice(cursor);
+      break;
+    }
+    const close = text.indexOf(closeTag, open + openTag.length);
+    if (close === -1) {
+      result += text.slice(cursor);
+      break;
+    }
+    result += text.slice(cursor, open);
+    cursor = close + closeTag.length;
+  }
+  return result;
+}
 function normalizeConversationSummary(reply, budget) {
   if (budget) validateTokenBudget(budget.maxTokens);
-  const text = reply.replace(/<think>[\s\S]*?<\/think>/g, "").trim().replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/, "$1").trim();
+  const text = stripClosedThinkBlocks(reply).trim().replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/, "$1").trim();
   if (text.length < MIN_SUMMARY_CHARS) return null;
   if (budget) {
     const bounded = trimToTokenBudget(text, Math.floor(budget.maxTokens));
@@ -4338,7 +4386,7 @@ function namesDraftOnly(repoId) {
   return /(?:^|[-_/])(?:dflash|dspark)(?:[-_]|$)/i.test(repoId);
 }
 function parseMoeParams(name) {
-  const match = /(\d+(?:\.\d+)?)B[-_ ]?A(\d+(?:\.\d+)?)B/i.exec(name);
+  const match = /(?:^|\D)(\d+(?:\.\d+)?)B[-_ ]?A(\d+(?:\.\d+)?)B/i.exec(name);
   if (!match) return null;
   const params = Number.parseFloat(match[1]);
   const activeParams = Number.parseFloat(match[2]);
@@ -4387,12 +4435,24 @@ var GGUF_KINDS = /* @__PURE__ */ new Set([
   "image"
 ]);
 var HF_API = "https://huggingface.co/api";
+function sanitizeRepoId(repoId) {
+  const trimmed = repoId.trim();
+  const parts = trimmed.split("/");
+  if (parts.length < 1 || parts.length > 2 || parts.some((part) => !part || part === "." || part === ".." || !/^[a-zA-Z0-9._-]+$/.test(part))) {
+    throw new Error(`Invalid Hugging Face repository id: ${repoId}`);
+  }
+  return parts.map((part) => encodeURIComponent(part)).join("/");
+}
 var defaultFetch = (url, init) => {
   const parsed = new URL(url);
-  if (parsed.protocol !== "https:" || parsed.hostname !== "huggingface.co" && !parsed.hostname.endsWith(".huggingface.co")) {
+  if (parsed.protocol !== "https:" || parsed.hostname !== "huggingface.co") {
     throw new Error(`Disallowed Hugging Face URL: ${parsed.origin}`);
   }
-  return fetch(parsed.toString(), init);
+  if (!parsed.pathname.startsWith("/api/") || parsed.pathname.includes("..")) {
+    throw new Error(`Disallowed Hugging Face API path: ${parsed.pathname}`);
+  }
+  const safeTarget = new URL(`${parsed.pathname}${parsed.search}`, "https://huggingface.co");
+  return fetch(safeTarget.href, init);
 };
 var isMmproj = (name) => /mmproj|clip/i.test(name);
 var baseName = (p) => p.split("/").pop() ?? p;
@@ -4561,7 +4621,8 @@ function groupUploads(results) {
 }
 async function getModelFiles(repoId, opts = {}) {
   const fetchImpl = opts.fetchImpl ?? defaultFetch;
-  const res = await fetchImpl(`${HF_API}/models/${repoId}?blobs=true`, {
+  const safeRepoId = sanitizeRepoId(repoId);
+  const res = await fetchImpl(`${HF_API}/models/${safeRepoId}?blobs=true`, {
     headers: { Accept: "application/json" }
   });
   if (!res.ok) return [];
@@ -4619,7 +4680,8 @@ async function getModelFiles(repoId, opts = {}) {
 }
 async function resolveHuggingFaceModel(repoId, opts = {}) {
   const fetchImpl = opts.fetchImpl ?? defaultFetch;
-  const res = await fetchImpl(`${HF_API}/models/${repoId}?blobs=true`, {
+  const safeRepoId = sanitizeRepoId(repoId);
+  const res = await fetchImpl(`${HF_API}/models/${safeRepoId}?blobs=true`, {
     headers: { Accept: "application/json" }
   });
   if (!res.ok) return null;
@@ -5016,8 +5078,55 @@ var ENGINE_NAMES = {
 };
 var MODEL_FILE_EXTENSION = /\.(?:gguf|bin|onnx|safetensors|ckpt|pt|pth|mlpackage|mlmodelc|json|txt)$/i;
 var SPLIT_SUFFIX = /-\d{5}-of-\d{5}$/i;
-var QUANT_SUFFIX = /[-_.](?:(?:i?q\d(?:_[a-z0-9]+)*)|f16|f32|bf16|fp16|fp32|fp8|fp4|nvfp4|mxfp4|int8|int4|q4f16|ud[-_]q\d(?:_[a-z0-9]+)*)$/i;
 var FORMAT_SUFFIX = /[-_.](?:gguf|ggml|onnx|mlx|awq|gptq|exl2)$/i;
+var FIXED_QUANT_TOKENS = /* @__PURE__ */ new Set([
+  "f16",
+  "f32",
+  "bf16",
+  "fp16",
+  "fp32",
+  "fp8",
+  "fp4",
+  "nvfp4",
+  "mxfp4",
+  "int8",
+  "int4",
+  "q4f16"
+]);
+function isAsciiAlnum(code) {
+  return code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122;
+}
+function isQuantPrefixSep(ch) {
+  return ch === "-" || ch === "_" || ch === ".";
+}
+function stripQuantSuffix(value) {
+  let cutAt = null;
+  let segEnd = value.length;
+  let i = value.length - 1;
+  if (i < 0 || !isAsciiAlnum(value.charCodeAt(i))) return value;
+  while (i >= 0) {
+    while (i >= 0 && isAsciiAlnum(value.charCodeAt(i))) i--;
+    const segStart = i + 1;
+    if (segStart === segEnd) break;
+    const seg = value.slice(segStart, segEnd).toLowerCase();
+    if (i < 0) break;
+    const sep = value[i];
+    if (!isQuantPrefixSep(sep)) break;
+    if (segEnd === value.length && FIXED_QUANT_TOKENS.has(seg)) {
+      cutAt = i;
+    }
+    if (/^i?q\d$/.test(seg)) {
+      cutAt = i;
+      if (i >= 4 && (sep === "-" || sep === "_") && value.slice(i - 2, i).toLowerCase() === "ud" && isQuantPrefixSep(value[i - 3])) {
+        cutAt = i - 3;
+      }
+    }
+    if (sep !== "_") break;
+    segEnd = i;
+    i--;
+  }
+  return cutAt === null ? value : value.slice(0, cutAt);
+}
 function basename(value) {
   return value.split(/[\\/]/).filter(Boolean).pop() ?? value;
 }
@@ -5034,7 +5143,9 @@ function cleanModelName(raw) {
   let previous = "";
   while (previous !== value) {
     previous = value;
-    value = value.replace(MODEL_FILE_EXTENSION, "").replace(SPLIT_SUFFIX, "").replace(FORMAT_SUFFIX, "").replace(QUANT_SUFFIX, "");
+    value = stripQuantSuffix(
+      value.replace(MODEL_FILE_EXTENSION, "").replace(SPLIT_SUFFIX, "").replace(FORMAT_SUFFIX, "")
+    );
   }
   value = value.replace(/^ggml-/i, "");
   value = value.replace(/[:_-]+/g, " ").replace(/\s+/g, " ").trim();
@@ -10296,9 +10407,28 @@ var GUIDE_KB_OPTIONS = {
   // The product's name says nothing about the task, and its "off" is not "turn off".
   tokenize: (text) => text.replace(/\boff[- ]?grid(?: ai)?\b/gi, " ").split(/[^A-Za-z0-9'’]+/)
 };
+function stripParentheticals(text) {
+  let result = "";
+  let cursor = 0;
+  while (cursor < text.length) {
+    const open = text.indexOf("(", cursor);
+    if (open === -1) {
+      result += text.slice(cursor);
+      break;
+    }
+    const close = text.indexOf(")", open + 1);
+    if (close === -1) {
+      result += text.slice(cursor);
+      break;
+    }
+    result += text.slice(cursor, open) + " ";
+    cursor = close + 1;
+  }
+  return result;
+}
 function guideFlowLabels(flow) {
   if (flow.check) return flow.check;
-  return (flow.steps ?? []).flatMap((step) => step.split(" / ")).flatMap((alt) => alt.replace(/\([^)]*\)/g, " ").split(/<[^>]*>|…/)).map((s) => s.trim()).filter((s) => s.length >= 3);
+  return (flow.steps ?? []).flatMap((step) => step.split(" / ")).flatMap((alt) => stripParentheticals(alt).split(/<[^>]*>|…/)).map((s) => s.trim()).filter((s) => s.length >= 3);
 }
 
 // src/guide-kb-vectors.generated.ts
@@ -11155,7 +11285,8 @@ function guideProSummary(surface, topics) {
     if (t.pro) add(t.where, `- ${t.label}: ${t.tagline} [[show:${t.id}]]`);
     else
       for (const h of t.highlights)
-        if (/\(Pro\)$/.test(h)) add(t.where, `- ${h.replace(/\s*\(Pro\)$/, "")} [[show:${t.id}]]`);
+        if (h.endsWith("(Pro)"))
+          add(t.where, `- ${h.slice(0, -"(Pro)".length).trimEnd()} [[show:${t.id}]]`);
   }
   const free = topics.filter(
     (t) => !t.pro && t.where === (surface === "desktop" ? "computer" : "phone")
@@ -11282,6 +11413,34 @@ function guideAnswerReveal(blocks, shown) {
   }
   return out;
 }
+function stripNextMarkers(text) {
+  const prefix = "[[next:";
+  const lower = text.toLowerCase();
+  let result = "";
+  let cursor = 0;
+  let searchFrom = 0;
+  while (searchFrom < text.length) {
+    const open = lower.indexOf(prefix, searchFrom);
+    if (open === -1) break;
+    let i = open + prefix.length;
+    while (i < text.length && /[a-z0-9-]/i.test(text[i])) i++;
+    if (i === open + prefix.length || text[i] !== "|") {
+      searchFrom = open + prefix.length;
+      continue;
+    }
+    const labelStart = i + 1;
+    const closeBracket = text.indexOf("]", labelStart);
+    if (closeBracket === -1) break;
+    if (closeBracket === labelStart || text[closeBracket + 1] !== "]") {
+      searchFrom = closeBracket + 1;
+      continue;
+    }
+    result += text.slice(cursor, open);
+    cursor = closeBracket + 2;
+    searchFrom = cursor;
+  }
+  return result + text.slice(cursor);
+}
 function guideTurnsToSend(history, max = 7) {
   const sent = history.filter(
     (t, i) => t.role !== "user" || i === history.length - 1 || history[i + 1]?.role === "assistant"
@@ -11290,7 +11449,7 @@ function guideTurnsToSend(history, max = 7) {
     const content = t.content;
     return typeof content === "string" && /\[\[(next|flow):/.test(content) ? {
       ...t,
-      content: content.replace(NEXT, "").replace(FLOW, "").replace(/\n{3,}/g, "\n\n").trim()
+      content: stripNextMarkers(content).replace(FLOW, "").replace(/\n{3,}/g, "\n\n").trim()
     } : t;
   });
 }
@@ -11437,35 +11596,141 @@ function stripTags(html) {
 function textOf(fragment) {
   return decodeEntities(stripTags(decodeEntities(fragment))).replace(/\s+/g, " ").trim();
 }
+function extractTagContent(text, tag) {
+  const lower = text.toLowerCase();
+  const openTag = `<${tag.toLowerCase()}>`;
+  const closeTag = `</${tag.toLowerCase()}>`;
+  const start = lower.indexOf(openTag);
+  if (start === -1) return void 0;
+  const contentStart = start + openTag.length;
+  const end = lower.indexOf(closeTag, contentStart);
+  if (end === -1) return void 0;
+  return text.slice(contentStart, end);
+}
 function parseBingRss(xml) {
   const results = [];
   for (const item of xml.split("<item>").slice(1)) {
-    const title = /<title>([\s\S]*?)<\/title>/i.exec(item)?.[1];
-    const url = /<link>([\s\S]*?)<\/link>/i.exec(item)?.[1];
+    const title = extractTagContent(item, "title");
+    const url = extractTagContent(item, "link");
     if (!title || !url) continue;
-    const description = /<description>([\s\S]*?)<\/description>/i.exec(item)?.[1] ?? "";
+    const description = extractTagContent(item, "description") ?? "";
     results.push({ title: textOf(title), url: textOf(url), snippet: textOf(description) });
   }
   return results;
 }
+function extractDdgLinks(html) {
+  const links = [];
+  let pos = 0;
+  while (pos < html.length) {
+    const tagStart = html.indexOf("<a", pos);
+    if (tagStart === -1) break;
+    const tagEnd = html.indexOf(">", tagStart + 2);
+    if (tagEnd === -1) break;
+    const tag = html.slice(tagStart + 2, tagEnd);
+    const classIdx = tag.indexOf("class='result-link'");
+    if (classIdx === -1) {
+      pos = tagEnd + 1;
+      continue;
+    }
+    const hrefMatch = /href="(https?:\/\/[^"]+)"/.exec(tag.slice(0, classIdx));
+    if (!hrefMatch) {
+      pos = tagEnd + 1;
+      continue;
+    }
+    const closeEnd = html.indexOf("</a>", tagEnd + 1);
+    if (closeEnd === -1) break;
+    links.push({ url: hrefMatch[1], title: html.slice(tagEnd + 1, closeEnd) });
+    pos = closeEnd + 4;
+  }
+  return links;
+}
+function extractDdgSnippets(html) {
+  const snippets = [];
+  const marker = "class='result-snippet'";
+  let pos = 0;
+  while (pos < html.length) {
+    const start = html.indexOf(marker, pos);
+    if (start === -1) break;
+    const tagEnd = html.indexOf(">", start + marker.length);
+    if (tagEnd === -1) break;
+    const tdEnd = html.indexOf("</td>", tagEnd + 1);
+    if (tdEnd === -1) break;
+    snippets.push(html.slice(tagEnd + 1, tdEnd));
+    pos = tdEnd + 5;
+  }
+  return snippets;
+}
 function parseDuckDuckGoLite(html) {
-  const links = [
-    ...html.matchAll(
-      /<a[^>]*href="(https?:\/\/[^"]+)"[^>]*class='result-link'[^>]*>([\s\S]*?)<\/a>/g
-    )
-  ];
-  const snippets = [...html.matchAll(/class='result-snippet'[^>]*>([\s\S]*?)<\/td>/g)];
-  return links.map((m, i) => ({
-    title: textOf(m[2] ?? ""),
-    url: decodeEntities(m[1] ?? ""),
-    snippet: snippets[i] ? textOf(snippets[i][1] ?? "") : ""
+  const links = extractDdgLinks(html);
+  const snippets = extractDdgSnippets(html);
+  return links.map((link, i) => ({
+    title: textOf(link.title),
+    url: decodeEntities(link.url),
+    snippet: snippets[i] ? textOf(snippets[i]) : ""
   }));
+}
+function extractFirstAnchorUrl(block) {
+  let pos = 0;
+  while (pos < block.length) {
+    const start = block.indexOf("<a", pos);
+    if (start === -1) return void 0;
+    const end = block.indexOf(">", start + 2);
+    const segment = end === -1 ? block.slice(start + 2) : block.slice(start + 2, end);
+    const match = /href="(https?:\/\/[^"]+)"/.exec(segment);
+    if (match) return match[1];
+    if (end === -1) return void 0;
+    pos = end + 1;
+  }
+  return void 0;
+}
+function extractBraveTitle(block) {
+  let pos = 0;
+  while (pos < block.length) {
+    const classIdx = block.indexOf('class="', pos);
+    if (classIdx === -1) break;
+    const quoteEnd = block.indexOf('"', classIdx + 7);
+    if (quoteEnd === -1) break;
+    if (!block.slice(classIdx + 7, quoteEnd).includes("title")) {
+      pos = quoteEnd + 1;
+      continue;
+    }
+    const gt = block.indexOf(">", quoteEnd + 1);
+    if (gt === -1) break;
+    const lt = block.indexOf("<", gt + 1);
+    if (lt === -1) break;
+    if (lt > gt + 1) return block.slice(gt + 1, lt);
+    pos = lt + 1;
+  }
+  pos = 0;
+  while (pos < block.length) {
+    const aIdx = block.indexOf("<a", pos);
+    if (aIdx === -1) break;
+    const gt1 = block.indexOf(">", aIdx + 2);
+    if (gt1 === -1) break;
+    if (!/href="https?:\/\/[^"]*"/.test(block.slice(aIdx + 2, gt1))) {
+      pos = gt1 + 1;
+      continue;
+    }
+    let i = gt1 + 1;
+    while (i < block.length && /\s/.test(block[i])) i++;
+    if (!block.startsWith("<span", i)) {
+      pos = gt1 + 1;
+      continue;
+    }
+    const gt2 = block.indexOf(">", i + 5);
+    if (gt2 === -1) break;
+    const lt = block.indexOf("<", gt2 + 1);
+    const textEnd = lt === -1 ? block.length : lt;
+    if (textEnd > gt2 + 1) return block.slice(gt2 + 1, textEnd);
+    pos = gt2 + 1;
+  }
+  return void 0;
 }
 function parseBravePage(html) {
   const results = [];
   for (const block of html.split(/class="result-wrapper/).slice(1)) {
-    const url = /<a[^>]*href="(https?:\/\/[^"]+)"/.exec(block)?.[1];
-    const title = /class="[^"]*title[^"]*"[^>]*>([^<]+)</.exec(block)?.[1] ?? /<a[^>]*href="https?:\/\/[^"]*"[^>]*>\s*<span[^>]*>([^<]+)/.exec(block)?.[1];
+    const url = extractFirstAnchorUrl(block);
+    const title = extractBraveTitle(block);
     const snippet = braveSnippet(block);
     if (!title && !snippet) continue;
     results.push({
@@ -11476,17 +11741,52 @@ function parseBravePage(html) {
   }
   return results.length ? results : parseBraveLinks(html);
 }
+function extractClassElement(block, classPrefix, closeTag) {
+  const needle = `class="${classPrefix}`;
+  const start = block.indexOf(needle);
+  if (start === -1) return void 0;
+  const quoteEnd = block.indexOf('"', start + needle.length);
+  if (quoteEnd === -1) return void 0;
+  const tagEnd = block.indexOf(">", quoteEnd + 1);
+  if (tagEnd === -1) return void 0;
+  const closeIdx = block.indexOf(closeTag, tagEnd + 1);
+  if (closeIdx === -1) return void 0;
+  return block.slice(tagEnd + 1, closeIdx);
+}
 function braveSnippet(block) {
-  return /class="snippet-description[^"]*"[^>]*>([\s\S]*?)<\/p>/.exec(block)?.[1] ?? /class="snippet[^"]*"[^>]*>([\s\S]*?)<\/p>/.exec(block)?.[1] ?? /class="snippet[^"]*"[^>]*>([\s\S]*?)<\/span>/.exec(block)?.[1];
+  return extractClassElement(block, "snippet-description", "</p>") ?? extractClassElement(block, "snippet", "</p>") ?? extractClassElement(block, "snippet", "</span>");
 }
 function parseBraveLinks(html) {
   const results = [];
-  for (const m of html.matchAll(
-    /<a[^>]*href="(https?:\/\/(?!search\.brave)[^"]*)"[^>]*>([^<]{10,})<\/a>/g
-  )) {
-    const title = textOf(m[2] ?? "");
-    if (!title.includes("Brave"))
-      results.push({ title, url: decodeEntities(m[1] ?? ""), snippet: "" });
+  let pos = 0;
+  while (pos < html.length) {
+    const aIdx = html.indexOf("<a", pos);
+    if (aIdx === -1) break;
+    const gt = html.indexOf(">", aIdx + 2);
+    if (gt === -1) break;
+    const attrs = html.slice(aIdx + 2, gt);
+    const hrefMatch = /href="(https?:\/\/[^"]*)"/.exec(attrs);
+    if (!hrefMatch) {
+      pos = gt + 1;
+      continue;
+    }
+    const url = hrefMatch[1];
+    const host = url.slice(url.indexOf("://") + 3);
+    if (host.startsWith("search.brave")) {
+      pos = gt + 1;
+      continue;
+    }
+    const lt = html.indexOf("<", gt + 1);
+    if (lt === -1) break;
+    if (!html.startsWith("</a>", lt) || lt - (gt + 1) < 10) {
+      pos = lt + 1;
+      continue;
+    }
+    const title = textOf(html.slice(gt + 1, lt));
+    if (!title.includes("Brave")) {
+      results.push({ title, url: decodeEntities(url), snippet: "" });
+    }
+    pos = lt + 4;
   }
   return results;
 }
@@ -11544,7 +11844,9 @@ function normalizeSearxngUrl(raw) {
   let url = raw.trim();
   if (!url) return "";
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-  return url.replace(/\/+$/, "").replace(/\/search$/i, "");
+  while (url.endsWith("/")) url = url.slice(0, -1);
+  if (url.toLowerCase().endsWith("/search")) url = url.slice(0, -"/search".length);
+  return url;
 }
 var q = encodeURIComponent;
 var bearer = (key) => ({

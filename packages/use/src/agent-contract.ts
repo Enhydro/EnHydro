@@ -184,7 +184,7 @@ const unq = (value: string): string => value.replace(/^"(.*)"$/, '$1')
 /** A plan step's check, in the forms the planner writes. Null when code cannot test it. */
 export function parseCheck(check: string | null | undefined): AgentCheck | null {
   if (!check) return null
-  let m = check.match(/^(textbox|combobox|searchbox|spinbutton) "(.+?)"(?: in (.+?))? = (.+)$/)
+  let m = check.match(/^(textbox|combobox|searchbox|spinbutton) "([^"]+)"(?: in ([^=]+?))? = (.+)$/)
   if (m) {
     return {
       kind: 'field',
@@ -194,10 +194,10 @@ export function parseCheck(check: string | null | undefined): AgentCheck | null 
       value: m[4] ?? ''
     }
   }
-  m = check.match(/^checkbox "(.+?)"(?: in (.+?))? (checked|not checked)$/)
+  m = check.match(/^checkbox "([^"]+)"(?: in (.+?))? (checked|not checked)$/)
   if (m)
     return { kind: 'checked', name: m[1] ?? '', section: m[2] ?? null, checked: m[3] === 'checked' }
-  m = check.match(/^(?:textbox "(.+?)"(?: in (.+?))? is empty)$/)
+  m = check.match(/^(?:textbox "([^"]+)"(?: in (.+?))? is empty)$/)
   if (m)
     return { kind: 'field', role: 'textbox', name: m[1] ?? '', section: m[2] ?? null, value: '' }
   m = check.match(/^text "(.+)"$/)
@@ -209,7 +209,7 @@ export function parseCheck(check: string | null | undefined): AgentCheck | null 
   return null
 }
 
-const LINE = /^(\s*)- '?(\w+)(?: "((?:[^"\\]|\\.)*)")?([^\n]*?)\[ref=((?:f\d+)?e\d+)\]([^\n]*)$/
+const LINE = /^(\s*)- '?(\w+)\b(?: "((?:[^"\\]|\\.)*)")?([^\n]*?)\[ref=((?:f\d+)?e\d+)\]([^\n]*)$/
 
 export interface SnapshotLine {
   readonly index: number
@@ -264,9 +264,23 @@ export function scope(
   return out
 }
 
+function afterBracketColon(text: string): string | null {
+  const direct = text.indexOf(']: ')
+  if (direct >= 0) return text.slice(direct + 3)
+  let pos = 0
+  while (true) {
+    const bracket = text.indexOf(']', pos)
+    if (bracket < 0) return null
+    let i = bracket + 1
+    while (i < text.length && /\s/.test(text[i]!)) i += 1
+    if (text[i] === ':') return text.slice(i + 1)
+    pos = i + 1
+  }
+}
+
 export function fieldValue(line: SnapshotLine): string {
-  const m = line.text.match(/\]: (.*)$/) ?? line.text.match(/\]\s*:\s*(.*)$/)
-  return m ? unq((m[1] ?? '').trim().replace(/'$/, '')) : ''
+  const raw = afterBracketColon(line.text)
+  return raw === null ? '' : unq(raw.trim().replace(/'$/, ''))
 }
 
 /** true / false, or null when the check cannot be tested from the snapshot. */
@@ -608,7 +622,7 @@ function composeFill(title: string, snapshot: string): string | null {
   const subject = box(/^subject$/i)
   if (subject.length !== 1) return null
   const q = JSON.stringify
-  const address = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(title)?.[0] ?? ''
+  const address = /(?:^|[^\w.+-])([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/.exec(title)?.[1] ?? ''
   const [ask, foundRaw = ''] = title.split(' — found: ')
   const found = foundRaw.split(/; done: |\. Part of: /)[0]?.trim() ?? ''
   const core = (ask ?? '').trim()
@@ -844,16 +858,37 @@ export function answerRequest({ goal, snapshot }: { goal: string; snapshot: stri
  * The page as a set of lines without refs and cursor marks (refs renumber between snapshots) and
  * with digits masked, so timers, counters and rotating numbers do not count as change.
  */
+function stripStateMarks(line: string): string {
+  let out = ''
+  let pos = 0
+  while (pos < line.length) {
+    const open = line.indexOf('[', pos)
+    if (open < 0) {
+      out += line.slice(pos)
+      break
+    }
+    const close = line.indexOf(']', open + 1)
+    if (close < 0) {
+      out += line.slice(pos)
+      break
+    }
+    const tag = line.slice(open + 1, close)
+    if (tag.startsWith('ref') || tag.startsWith('cursor') || tag.startsWith('active')) {
+      out = (out + line.slice(pos, open).trimEnd()).trimEnd()
+      pos = close + 1
+    } else {
+      out += line.slice(pos, open + 1)
+      pos = open + 1
+    }
+  }
+  return out
+}
+
 function stateLines(snapshot: string): Set<string> {
   return new Set(
     snapshot
       .split('\n')
-      .map((line) =>
-        line
-          .replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, '')
-          .replace(/\d/g, '#')
-          .trim()
-      )
+      .map((line) => stripStateMarks(line).replace(/\d/g, '#').trim())
       .filter(Boolean)
   )
 }
@@ -930,10 +965,9 @@ export function splitAtImage(request: string): { before: string; after: string }
 /** The person a mail step writes to by name, without an address: "Email Marco the totals" -> "Marco". */
 export function mailPerson(title: string): string | null {
   if (/@/.test(title)) return null
-  const rest =
-    /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+(.*)$/i.exec(
-      title.trim()
-    )?.[1] ?? ''
+  const trimmed = title.trim()
+  const prefix = /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+/i.exec(trimmed)
+  const rest = prefix ? trimmed.slice(prefix[0].length) : ''
   return /^([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\b/.exec(rest)?.[1] ?? null
 }
 
@@ -1036,7 +1070,7 @@ export function partThing(part: string): string[] | null {
   const m = /\bthe\s+([a-z][a-z' -]*)/i.exec(clause)
   if (!m) return null
   const words =
-    (m[1]!.split(/\s+(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? '').match(
+    (m[1]!.split(/\s(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? '').match(
       /[a-z]{3,}/gi
     ) ?? []
   const stems = [...new Set(words.map(recordWord))].filter(
@@ -1163,8 +1197,9 @@ function askedUnset(part: string, snapshot: string): { name: string; ref: string
       j < lines.length && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) > at;
       j += 1
     ) {
-      const o = /- option "([^"]*)"(.*)$/.exec(lines[j] ?? '')
-      if (o) options.push({ name: o[1]!, selected: /\[selected\]/.test(o[2] ?? '') })
+      const line = lines[j] ?? ''
+      const o = /- option "([^"]*)"/.exec(line)
+      if (o) options.push({ name: o[1]!, selected: line.includes('[selected]', o.index + o[0].length) })
     }
     let wanted = options.filter(
       (o) =>
@@ -1768,6 +1803,28 @@ export function hubLinks(snapshot: string): string[] {
   return paths.length >= 3 ? paths : []
 }
 
+/** Parse the site name from a "go to a site" step without regex backtracking. */
+function extractSiteName(step: string): string | null {
+  const trimmed = step.trim()
+  const head =
+    /^(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)(?:\s+back)?(?:\s+(?:to|into|on))?(?:\s+(?:the|my))?\s+/i.exec(
+      trimmed
+    )
+  if (!head) return null
+  let named = trimmed.slice(head[0].length).toLowerCase()
+  for (const suffix of [' site', ' app', ' website', ' account']) {
+    if (named.endsWith(suffix)) {
+      const prefix = named.slice(0, -suffix.length).trimEnd()
+      if (prefix) named = prefix
+      break
+    }
+  }
+  let end = named.length
+  while (end > 0 && '.,;:!'.includes(named[end - 1]!)) end -= 1
+  named = named.slice(0, end).trim()
+  return named || null
+}
+
 /**
  * A step that says to go to one of the user's sites ("Navigate to Sandbox bank", "Go to the bank"):
  * that site's link in the "Your sites" bar, when the page is not already on it. SAM's own plan said
@@ -1775,15 +1832,7 @@ export function hubLinks(snapshot: string): string[] {
  * (27 Nov, pay_supplier_invoice run a). Null when no one site is named.
  */
 export function siteStepLink(step: string, snapshot: string, url = ''): string | null {
-  const m =
-    /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
-      step
-    )
-  if (!m) return null
-  const named = m[1]!
-    .toLowerCase()
-    .replace(/[.,;:!]+$/, '')
-    .trim()
+  const named = extractSiteName(step)
   const lines = snapshot.split('\n')
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l))
   if (bar < 0 || !named) return null
@@ -1818,15 +1867,8 @@ export function siteStepLink(step: string, snapshot: string, url = ''): string |
  * or null. The same reading as siteStepLink, without a page.
  */
 export function siteStepTitle(step: string, titles: readonly string[]): string | null {
-  const m =
-    /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
-      step
-    )
-  if (!m) return null
-  const named = m[1]!
-    .toLowerCase()
-    .replace(/[.,;:!]+$/, '')
-    .trim()
+  const named = extractSiteName(step)
+  if (!named) return null
   const hits = titles.filter(
     (t) =>
       named === t.toLowerCase().trim() ||
@@ -1876,19 +1918,39 @@ export function partSiteLink(part: string, snapshot: string, url = ''): string |
  */
 export function listBuyAsk(task: string): { thing: string; noun: string; exclude: string } | null {
   const text = task.split(/ Known: /)[0] ?? task
-  const m =
-    /\b(?:order|buy|get|purchase)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?([a-z]+)\s+(?:for|of|in)\s+(?:the\s+|my\s+)?(?:[a-z]+'s\s+)?(.+?)\s+that\s+(?:are|is)(?:\s+not|n['’]t)\s+(?:already\s+)?(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(
+  const tail =
+    /\bthat\s+(?:are|is)(?:\s+not|n['’]t)(?:\s+already)?\s+(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(
       text
     )
-  if (!m) return null
-  return { noun: m[1]!.toLowerCase(), thing: m[2]!.trim(), exclude: m[3]! }
+  if (!tail) return null
+  const beforeThat = text.slice(0, tail.index).trimEnd()
+  const head =
+    /\b(?:order|buy|get|purchase)(?:\s+all)?(?:\s+of)?(?:\s+the)?\s+([a-z]+)\s+(?:for|of|in)(?:\s+(?:the|my))?(?:\s+[a-z]+'s)?\s+(\S.*)$/i.exec(
+      beforeThat
+    )
+  if (!head) return null
+  return { noun: head[1]!.toLowerCase(), thing: head[2]!.trim(), exclude: tail[1]! }
+}
+
+function firstQuoted(line: string): string | null {
+  const start = line.indexOf('"')
+  if (start < 0) return null
+  for (let i = start + 1; i < line.length; i += 1) {
+    if (line[i] === '\\') {
+      i += 1
+      continue
+    }
+    if (line[i] === '"') return line.slice(start + 1, i)
+  }
+  return null
 }
 
 /** The text of a snapshot line: its quoted name, else what follows its colon. */
 function lineText(line: string): string {
-  return (/"((?:[^"\\]|\\.)*)"/.exec(line)?.[1] ?? /:\s*(.+)$/.exec(line)?.[1] ?? '')
-    .replace(/^"|"$/g, '')
-    .trim()
+  const quoted = firstQuoted(line)
+  if (quoted !== null) return quoted.trim()
+  const colon = line.indexOf(':')
+  return (colon >= 0 ? line.slice(colon + 1) : '').replace(/^"|"$/g, '').trim()
 }
 
 /**

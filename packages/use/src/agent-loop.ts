@@ -301,12 +301,45 @@ interface PlanLevel {
 
 /** An action line without the actor's trailing "# why" note, which changes every time (26 Nov, run 31). */
 function bare(line: string): string {
-  return line.replace(/\s+#.*$/, '').trim()
+  for (let i = 1; i < line.length; i++) {
+    if (line[i] === '#' && /\s/.test(line[i - 1]!)) return line.slice(0, i).trim()
+  }
+  return line.trim()
 }
 
 /** An action line without the frame part of its refs: f26e24 and f27e24 are e24 after a reload. */
 function sansFrame(line: string): string {
   return line.replace(/\bf\d+(e\d+)\b/g, '$1')
+}
+
+/** First `[ref=...]` value on a snapshot line, in linear time. */
+function extractRef(line: string): string | undefined {
+  let pos = 0
+  while (true) {
+    const start = line.indexOf('[ref=', pos)
+    if (start === -1) return undefined
+    const valStart = start + 5
+    const end = line.indexOf(']', valStart)
+    if (end === -1) return undefined
+    if (end > valStart) return line.slice(valStart, end)
+    pos = end + 1
+  }
+}
+
+/** All `[ref=...]` values in a snapshot, in linear time. */
+function extractAllRefs(snapshot: string): string[] {
+  const refs: string[] = []
+  let pos = 0
+  while (true) {
+    const start = snapshot.indexOf('[ref=', pos)
+    if (start === -1) break
+    const valStart = start + 5
+    const end = snapshot.indexOf(']', valStart)
+    if (end === -1) break
+    if (end > valStart) refs.push(snapshot.slice(valStart, end))
+    pos = end + 1
+  }
+  return refs
 }
 
 /** A level's result; direct: the sub-level's planner saw one step, so the parent's actor does it. */
@@ -395,7 +428,15 @@ const PART_SPLIT = new RegExp(
  * a trailing source note ("(Sam's email; …)") are not parts. Empty when no sentence asks for anything.
  */
 export function taskParts(goal: string): string[] {
-  const text = (goal.split(/ Known: /)[0] ?? goal).replace(/\s*\([^()]*\)\s*\.?\s*$/, '').trim()
+  let rawText = (goal.split(/ Known: /)[0] ?? goal).trimEnd()
+  const withoutDot = rawText.endsWith('.') ? rawText.slice(0, -1).trimEnd() : rawText
+  if (withoutDot.endsWith(')')) {
+    const open = withoutDot.lastIndexOf('(')
+    if (open !== -1 && !withoutDot.slice(open + 1, -1).includes(')')) {
+      rawText = withoutDot.slice(0, open)
+    }
+  }
+  const text = rawText.trim()
   const parts: string[] = []
   for (const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z])/)) {
     const please = /^please\b/i.test(sentence.trim())
@@ -410,9 +451,12 @@ export function taskParts(goal: string): string[] {
     for (let i = 0; i < cut.length; i += 2) {
       const raw = cut[i] ?? ''
       const clause = i === 0 ? place + raw : raw
+      let end = clause.length
+      while (end > 0 && /\s/.test(clause[end - 1]!)) end--
+      while (end > 0 && /[.,;:!?)\]]/.test(clause[end - 1]!)) end--
       const part = clause
+        .slice(0, end)
         .replace(/^(?:please|also|then|and)\s+/i, '')
-        .replace(/[.,;:!?)\]]+\s*$/, '')
         .trim()
       if (!part) continue
       // Two words after a bare "and", naming no one, end the part before: "tell Priya the new flight and
@@ -465,7 +509,8 @@ function covers(titles: string, part: string): boolean {
 export function accountSites(goal: string): { title: string; host: string }[] {
   const list =
     /your accounts: ([^]*?)(?:\.\s*$|\.\s+[A-Z]|$)/.exec(goal.split(/ Known: /)[1] ?? '')?.[1] ?? ''
-  return [...list.matchAll(/\s*([^;()]+?)\s*\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map((m) => ({
+  return [...list.matchAll(/(?<![^;()])([^;()]+)\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map(
+    (m) => ({
     title: m[1]!.trim(),
     host: m[2]!.toLowerCase()
   }))
@@ -516,8 +561,7 @@ export function rowNamedControls(snapshot: string): string {
       if (!first)
         first =
           /- '?cell "([^"]*)"/.exec(lines[j]!)?.[1] ??
-          /- '?cell:\s*(.+)$/.exec(lines[j]!)?.[1] ??
-          ''
+          (/- '?cell:([^\n]*)$/.exec(lines[j]!)?.[1]?.trimStart() || '')
       if (CONTROL.test(lines[j]!)) at.push(j)
     }
     const label = (first || row[2] || '')
@@ -572,7 +616,7 @@ export function withoutControls(
   const indent = (l: string): number => l.match(/^\s*/)?.[0].length ?? 0
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
-    const ref = /\[ref=([^\]]+)\]/.exec(line)?.[1]
+    const ref = extractRef(line)
     const name = /^\s*- '?button "([^"]+)"/.exec(line)?.[1] ?? ''
     const verb = name
       ? new RegExp(`^\\W*(${LOSS_VERBS})\\b`, 'i').exec(name)?.[1]?.toLowerCase()
@@ -590,7 +634,7 @@ export function withoutControls(
 
 /** The user's site a step opens ("Open Sandbox work"), from the task's account list; null otherwise. */
 export function siteOfStep(title: string, goal: string): { title: string; host: string } | null {
-  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+)?(.+?)\s*$/i
+  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+(?=\S))?(.+)$/i
     .exec(title.trim())?.[1]
     ?.toLowerCase()
   if (!name) return null
@@ -675,7 +719,7 @@ export function jobWords(part: string): string {
   return (
     part
       .replace(
-        /\s+(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i,
+        /(?<=\s)(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i,
         ''
       )
       .trim() || part
@@ -806,20 +850,24 @@ export function perSiteParts(
   part: string,
   sites: readonly { title: string; host: string }[]
 ): string[] {
-  const m = /^(\S+)\s+(.+)$/.exec(part.trim())
-  if (!m || sites.length < 2) return [part]
+  const trimmed = part.trim()
+  const ws = trimmed.search(/\s/)
+  if (ws === -1 || sites.length < 2) return [part]
+  const verb = trimmed.slice(0, ws)
+  const rest = trimmed.slice(ws).trimStart()
+  if (!rest) return [part]
   const titleWords = sites.map(({ title }) =>
     (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
   )
   const shared = new Set(titleWords[0]!.filter((w) => titleWords.every((t) => t.includes(w))))
-  const objects = m[2]!.split(/\s*,\s*(?:and\s+)?|\s+and\s+/)
+  const objects = rest.split(/,\s*(?:and\s+)?|(?<=\s)and(?=\s)/).map((o) => o.trim())
   const named = objects.map((o) => {
     const words = (o.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
     return titleWords.findIndex((t) => t.some((w) => !shared.has(w) && words.includes(w)))
   })
   if (objects.length < 2 || named.some((i) => i < 0) || new Set(named).size !== named.length)
     return [part]
-  return objects.map((o) => `${m[1]} ${o}`)
+  return objects.map((o) => `${verb} ${o}`)
 }
 
 /** The task's own statements: its sentences that ask for nothing ("I moved to 18 Canal Street, …"). */
@@ -831,7 +879,7 @@ export function taskStatements(goal: string): string[] {
     .filter(
       (x) =>
         x.length > 8 &&
-        !/^(hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?\s*$/i.test(x) &&
+        !/^(?:hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?$/i.test(x) &&
         taskParts(x).length === 0
     )
 }
@@ -1044,7 +1092,9 @@ export function senderSite(snapshot: string, url: string | undefined): string | 
   if (!onMailSite(snapshot, url)) return null
   const here = hostOf(url)
   const domains = new Set(
-    [...snapshot.matchAll(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map((m) => m[1]!.toLowerCase())
+    [...snapshot.matchAll(/(?<![\w.+-])[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map((m) =>
+      m[1]!.toLowerCase()
+    )
   )
   const lines = snapshot.split('\n')
   const sites = new Set<string>()
@@ -1621,7 +1671,10 @@ async function runLevel<Image>(
    * row clicked 6 times and "Travel Desk" 10 times, no reaction, each re-plan the same click).
    */
   const dead = new Set<string>()
-  const clickKey = (l: string): string => sansFrame(l.replace(/\s*#.*$/, '').trim())
+  const clickKey = (l: string): string => {
+    const hash = l.indexOf('#')
+    return sansFrame((hash === -1 ? l : l.slice(0, hash)).trim())
+  }
   /** Refs whose action was refused on this level: the actor is no longer offered them. */
   const refused = new Set<string>()
   /** A value the harness is looking up in the mail for a form's identifier box, and where to come back. */
@@ -3981,9 +4034,13 @@ async function runLevel<Image>(
 
 /** The action clicked the button or link a "Click X" / "Press X" step names. */
 export function clickedNamed(title: string, line: string, snapshot: string): boolean {
-  const named = /^(?:click|press|tap|hit)\s+(?:the\s+)?"?(.+?)"?(?:\s+(?:button|link))?\.?$/i
-    .exec(title.trim())?.[1]
-    ?.toLowerCase()
+  let rawName =
+    /^(?:click|press|tap|hit)\s+(?:the\s+(?=\S))?(.+)$/i.exec(title.trim())?.[1] ?? ''
+  if (rawName.endsWith('.')) rawName = rawName.slice(0, -1)
+  rawName = rawName.replace(/(?<=\s)(?:button|link)$/i, '').trimEnd()
+  if (rawName.length > 1 && rawName.startsWith('"')) rawName = rawName.slice(1)
+  if (rawName.length > 1 && rawName.endsWith('"')) rawName = rawName.slice(0, -1)
+  const named = rawName.toLowerCase()
   const ref = /^(?:click|dblclick)\(\s*([a-z0-9]+)/i.exec(line)?.[1]
   if (!named || !ref) return false
   const at = parsedLines(snapshot).find((l) => l.ref === ref)
@@ -4078,12 +4135,12 @@ function bestByNote(
   let bestScore = 0
   let tie = false
   for (const row of snapshot.split('\n')) {
-    const at = /\[ref=([^\]]+)\]/.exec(row)
+    const rowRef = extractRef(row)
     const name = /"([^"]+)"/.exec(row)?.[1]?.toLowerCase()
-    if (!at || !name) continue
+    if (!rowRef || !name) continue
     const score = words.filter((w) => name.includes(w)).length
     if (score > bestScore) {
-      best = at[1] ?? ''
+      best = rowRef
       bestScore = score
       tie = false
     } else if (score === bestScore && score > 0) tie = true
@@ -4143,7 +4200,7 @@ export function staleRefFix(line: string, snapshot: string): string | null {
   const call = /^([a-z_]+)\(\s*((?:f\d+)?e(\d+))\b/.exec(line)
   if (!call) return null
   const [, , ref, num] = call
-  const refs = [...snapshot.matchAll(/\[ref=([^\]]+)\]/g)].map((m) => m[1] ?? '')
+  const refs = extractAllRefs(snapshot)
   const bare = line.replace(/\)\s+#\s.*$/s, ')')
   const sameNumber = refs.filter((r) => r !== ref && new RegExp(`^(?:f\\d+)?e${num}$`).test(r))
   if (sameNumber.length === 1) return bare.replace(ref!, sameNumber[0]!)
@@ -4156,12 +4213,12 @@ export function staleRefFix(line: string, snapshot: string): string | null {
   let bestScore = 0
   let tie = false
   for (const row of snapshot.split('\n')) {
-    const at = /\[ref=([^\]]+)\]/.exec(row)
+    const rowRef = extractRef(row)
     const name = /"([^"]+)"/.exec(row)?.[1]?.toLowerCase()
-    if (!at || !name) continue
+    if (!rowRef || !name) continue
     const score = words.filter((w) => name.includes(w)).length
     if (score > bestScore) {
-      best = at[1] ?? ''
+      best = rowRef
       bestScore = score
       tie = false
     } else if (score === bestScore && score > 0) tie = true

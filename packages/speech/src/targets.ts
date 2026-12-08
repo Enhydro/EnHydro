@@ -95,7 +95,12 @@ export type DisplayHostFn = (url: string) => string;
 const identityHost: DisplayHostFn = (u) => u;
 
 function trimUrl(u: string | undefined): string {
-  return (u ?? '').trim().replace(/\/+$/, '');
+  const trimmed = (u ?? '').trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 47 /* '/' */) {
+    end--;
+  }
+  return end === trimmed.length ? trimmed : trimmed.slice(0, end);
 }
 
 function resolve(

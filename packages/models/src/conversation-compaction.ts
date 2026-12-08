@@ -75,8 +75,14 @@ export function isConversationSummaryTurn(turn: ConversationTurn): boolean {
 }
 
 function summaryBody(turn: ConversationTurn): string {
-  const match = /<conversation-summary>\n?([\s\S]*?)\n?<\/conversation-summary>/.exec(turn.content)
-  return (match?.[1] ?? turn.content).trim()
+  const startTag = '<conversation-summary>'
+  const endTag = '</conversation-summary>'
+  const start = turn.content.indexOf(startTag)
+  if (start === -1) return turn.content.trim()
+  const bodyStart = start + startTag.length
+  const end = turn.content.indexOf(endTag, bodyStart)
+  if (end === -1) return turn.content.trim()
+  return turn.content.slice(bodyStart, end).trim()
 }
 
 /**
@@ -164,6 +170,29 @@ export function conversationSummaryRequest(
   ]
 }
 
+/** Strip closed <think>…</think> blocks in linear time. */
+function stripClosedThinkBlocks(text: string): string {
+  const openTag = '<think>'
+  const closeTag = '</think>'
+  let result = ''
+  let cursor = 0
+  while (cursor < text.length) {
+    const open = text.indexOf(openTag, cursor)
+    if (open === -1) {
+      result += text.slice(cursor)
+      break
+    }
+    const close = text.indexOf(closeTag, open + openTag.length)
+    if (close === -1) {
+      result += text.slice(cursor)
+      break
+    }
+    result += text.slice(cursor, open)
+    cursor = close + closeTag.length
+  }
+  return result
+}
+
 /**
  * Clean the summary call's reply; `null` when it is not a usable summary.
  * An optional token budget replaces the default character limit. It must be finite and non-negative.
@@ -173,8 +202,7 @@ export function normalizeConversationSummary(
   budget?: ConversationCompactionTokenBudget
 ): string | null {
   if (budget) validateTokenBudget(budget.maxTokens)
-  const text = reply
-    .replace(/<think>[\s\S]*?<\/think>/g, '')
+  const text = stripClosedThinkBlocks(reply)
     .trim()
     .replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/, '$1')
     .trim()

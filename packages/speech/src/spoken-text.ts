@@ -10,7 +10,7 @@ export function spokenText(text: string): string {
   return text
     .replace(PICTOGRAPHS, '')
     .replace(/[ \t]{2,}/g, ' ')
-    .replace(/ +([.,!?;:])/g, '$1')
+    .replace(/ ([.,!?;:])/g, '$1')
     .replace(/^[ \t]+|[ \t]+$/gm, '')
     .trim()
 }

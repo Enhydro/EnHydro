@@ -61,6 +61,27 @@ export function guideKbDoc(
   };
 }
 
+/** Replace parenthetical "(…)" spans with a single space in linear time. */
+function stripParentheticals(text: string): string {
+  let result = "";
+  let cursor = 0;
+  while (cursor < text.length) {
+    const open = text.indexOf("(", cursor);
+    if (open === -1) {
+      result += text.slice(cursor);
+      break;
+    }
+    const close = text.indexOf(")", open + 1);
+    if (close === -1) {
+      result += text.slice(cursor);
+      break;
+    }
+    result += text.slice(cursor, open) + " ";
+    cursor = close + 1;
+  }
+  return result;
+}
+
 /** The words of a flow that must appear in its app's code: each step's labels, with actions "(…)"
  * and names the app fills in "<…>" left out and choices "A / B" split; or its own `check` words
  * where a label is built in code. The build and each app's test look for these. */
@@ -68,7 +89,7 @@ export function guideFlowLabels(flow: { steps?: string[]; check?: string[] }): s
   if (flow.check) return flow.check;
   return (flow.steps ?? [])
     .flatMap((step) => step.split(" / "))
-    .flatMap((alt) => alt.replace(/\([^)]*\)/g, " ").split(/<[^>]*>|…/))
+    .flatMap((alt) => stripParentheticals(alt).split(/<[^>]*>|…/))
     .map((s) => s.trim())
     .filter((s) => s.length >= 3);
 }

@@ -154,8 +154,8 @@ function translate(text) {
   const { key, nums } = keyOf(text);
   const out = lookup(key);
   if (out == null) return text;
-  const lead = /^\s*/.exec(text)[0];
-  const tail = /\s*$/.exec(text)[0];
+  const lead = text.slice(0, text.length - text.trimStart().length);
+  const tail = text.slice(text.trimEnd().length);
   return lead + fill(out, nums) + tail;
 }
 function t(text, ...values) {
@@ -184,8 +184,8 @@ function swapChildren(children) {
     const { key, nums } = keyOf(joined);
     const out = lookup(key);
     if (out != null) {
-      const lead = /^\s*/.exec(joined)[0];
-      const tail = /\s*$/.exec(joined)[0];
+      const lead = joined.slice(0, joined.length - joined.trimStart().length);
+      const tail = joined.slice(joined.trimEnd().length);
       return lead + fill(out, nums) + tail;
     }
   }

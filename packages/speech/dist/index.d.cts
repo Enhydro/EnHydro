@@ -100,17 +100,17 @@ interface SpeechClientOptions {
  * Create a speech client bound to an app's env + auth. Both methods are no-throw and return a
  * discriminated result. This is the ONE copy of the audio I/O shared by the console (+ desktop).
  */
-declare function createSpeechClient(options: SpeechClientOptions): {
-    transcribe: (audio: Blob, opts?: {
+declare function createSpeechClient(options: SpeechClientOptions): SpeechClient;
+interface SpeechClient {
+    transcribe(audio: Blob, opts?: {
         filename: string;
         model?: string;
-    }) => Promise<TranscribeResult>;
-    speak: (text: string, opts?: {
+    }): Promise<TranscribeResult>;
+    speak(text: string, opts?: {
         voice?: string;
         model?: string;
-    }) => Promise<SpeakResult>;
-};
-type SpeechClient = ReturnType<typeof createSpeechClient>;
+    }): Promise<SpeakResult>;
+}
 
 type SpeechKind = 'stt' | 'tts';
 interface SpeechVoice {

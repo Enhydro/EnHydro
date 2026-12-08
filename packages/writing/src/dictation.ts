@@ -19,7 +19,7 @@ export function formatDictation(text: string, target: DictationTarget): string {
 
 // "<cue> <replacement>": the replacement takes the place of the last word(s) it can stand for.
 const CORRECTION_RE =
-  /[,.;]?\s*\b(?:no,?\s+(?:wait,?\s+)?I\s+meant|sorry,?\s+I\s+meant|I\s+mean|scratch\s+that,?\s+(?:make\s+it|I\s+meant)|actually,?\s+make\s+(?:it|that)|no,?\s+make\s+(?:it|that)|correction,?)\s+([^,.;!?\n]+)/gi
+  /\b(?:no,?\s+(?:wait,?\s+)?I\s+meant|sorry,?\s+I\s+meant|I\s+mean|scratch\s+that,?\s+(?:make\s+it|I\s+meant)|actually,?\s+make\s+(?:it|that)|no,?\s+make\s+(?:it|that)|correction,?)\s+([^\s,.;!?\n][^,.;!?\n]*)/gi
 
 /**
  * Apply spoken corrections. "Meet on Monday, no, I meant Tuesday" → "Meet on Tuesday". The
@@ -34,8 +34,15 @@ export function applySpokenCorrections(text: string): string {
     CORRECTION_RE.lastIndex = 0
     const m = CORRECTION_RE.exec(out)
     if (!m || guard++ > 20) break
-    const before = out.slice(0, m.index)
-    const repl = m[1].trim().replace(/\s+(?:instead|then)$/i, '')
+    let beforeEnd = m.index
+    while (beforeEnd > 0 && /\s/.test(out[beforeEnd - 1]!)) beforeEnd--
+    if (beforeEnd > 0 && ',.;'.includes(out[beforeEnd - 1]!)) beforeEnd--
+    const before = out.slice(0, beforeEnd)
+    let repl = m[1]!.trim()
+    const tailMatch = /(?:instead|then)$/i.exec(repl)
+    if (tailMatch && tailMatch.index > 0 && /\s/.test(repl[tailMatch.index - 1]!)) {
+      repl = repl.slice(0, tailMatch.index).trimEnd()
+    }
     const after = out.slice(m.index + m[0].length)
     out = replaceTail(before, repl) + after
   }
@@ -96,7 +103,23 @@ const BULLET_CUE = /^(?:bullet(?: point)?|point|dash|item)[,:.]?\s+/i
 const SUB_CUE = /^(?:sub[- ]?point|sub[- ]?bullet|sub[- ]?item)[,:.]?\s+/i
 const LIST_HEAD = /\b(?:following|things|items|points|steps|reasons|options|questions|list|agenda|checklist|to-?dos?)\b[^:]*:\s*\S/i
 const LIST_INTRO = /\b(?:(?:the )?following|a few things|these things|(?:a|my|the) (?:list|to-?do list|checklist|agenda)|(?:two|three|four|five|six|seven|eight|nine|ten|\d+) (?:things|items|points|steps|reasons|options|questions))\b[^.:!?]*[:.]\s*$/i
-const QUOTE_RE = /^(.*?\b(\p{Lu}[\p{L}'-]*|she|he|they|I|you|we)\s+(?:said|says|wrote|writes|asked|asks|told me|replied))[,:]?\s+(?:quote[,:]?\s+)?(.+?)(?:[,.]?\s+(?:end quote|unquote|close quote))?[.!?]?$/iu
+const QUOTE_LEAD_RE = /\b((?:\p{Lu}[\p{L}'-]*|she|he|they|I|you|we)\s+(?:said|says|wrote|writes|asked|asks|told me|replied))[,:]?\s+(?:quote[,:]?\s+)?/iu
+
+function matchSpokenQuote(s: string): { lead: string; quote: string } | null {
+  let body = s
+  if (body.length > 0 && '.!?'.includes(body[body.length - 1]!)) body = body.slice(0, -1)
+  const endQuote = /\s+(?:end quote|unquote|close quote)$/i.exec(body)
+  if (endQuote && endQuote.index > 0) {
+    body = body.slice(0, endQuote.index)
+    if (body.length > 0 && ',.'.includes(body[body.length - 1]!)) body = body.slice(0, -1)
+  }
+  const m = QUOTE_LEAD_RE.exec(body)
+  if (!m) return null
+  const lead = body.slice(0, m.index) + m[1]!
+  const quote = body.slice(m.index + m[0].length)
+  if (!quote) return null
+  return { lead, quote }
+}
 
 function splitSentences(text: string): string[] {
   return text
@@ -110,7 +133,11 @@ function cap(s: string): string {
 }
 
 function cleanItem(s: string): string {
-  return cap(s.replace(/\s*(?:and|,)\s*$/i, '').replace(/[.;,]\s*$/, '').trim())
+  let t = s.trimEnd()
+  if (t.endsWith(',')) t = t.slice(0, -1).trimEnd()
+  else if (t.toLowerCase().endsWith('and')) t = t.slice(0, -3).trimEnd()
+  if (t.length > 0 && '.;,'.includes(t[t.length - 1]!)) t = t.slice(0, -1).trimEnd()
+  return cap(t.trim())
 }
 
 /** `spoken`: dictation (spoken cues like "new paragraph", reported speech as quotes). Typed text: false. */
@@ -151,12 +178,12 @@ function toBlocks(text: string, spoken = true): Block[] {
         continue
       }
       list = null
-      const q = spoken ? QUOTE_RE.exec(s) : null
-      if (q && q[3] && q[3].split(/\s+/).length >= 2) {
+      const q = spoken ? matchSpokenQuote(s) : null
+      if (q && q.quote.split(/\s+/).length >= 2) {
         flush()
-        const lead = q[1]!.trim()
+        const lead = q.lead.trim()
         if (lead) blocks.push({ type: 'para', text: cap(lead) + ':' })
-        blocks.push({ type: 'quote', text: cap(q[3].trim()) })
+        blocks.push({ type: 'quote', text: cap(q.quote.trim()) })
         continue
       }
       if (TOPIC_SHIFT.test(s) && current.length) flush()
@@ -184,7 +211,7 @@ function inlineList(s: string): { lead: string; items: string[] } | null {
   const tail = s.slice(colon + 1).trim()
   const parts = tail
     .replace(/[.!]$/, '')
-    .split(/,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+/)
+    .split(/,|\s(?:and|or)(?=\s)/)
     .map((p) => p.trim())
     .filter(Boolean)
   if (parts.length < 2) return null
@@ -245,7 +272,8 @@ export function structureText(text: string, target: DictationTarget): string {
       out.push(t)
       continue
     }
-    const blocks = toBlocks(t.replace(/\s*\n\s*/g, ' '), false).flatMap((b): Block[] =>
+    const joined = t.split('\n').map((line) => line.trim()).filter(Boolean).join(' ')
+    const blocks = toBlocks(joined, false).flatMap((b): Block[] =>
       b.type === 'para' ? chunk(b.text).map((c) => ({ type: 'para', text: c })) : [b]
     )
     out.push(render(blocks, target, '-'))

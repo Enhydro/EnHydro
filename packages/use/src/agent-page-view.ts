@@ -59,7 +59,8 @@ interface ParsedRequest {
 
 function parse(request: string): ParsedRequest | null {
   const goal = (/^GOAL: (.*)$/m.exec(request)?.[1] ?? '').trim()
-  const step = (/^\[>\]\s*\d*\s*(.*)$/m.exec(request)?.[1] ?? '').trim()
+  const stepLine = /^\[>\](.*)$/m.exec(request)?.[1]
+  const step = stepLine !== undefined ? stepLine.trimStart().replace(/^\d+/, '').trim() : ''
   const at = request.indexOf('\nAX:\n')
   if (at < 0) return null
   const prefix = request.slice(0, at + 5)

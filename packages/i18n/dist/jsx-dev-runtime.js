@@ -1,6 +1,6 @@
 import {
   swapProps
-} from "./chunk-SSIEDTDT.js";
+} from "./chunk-KGUZLIUR.js";
 
 // src/jsx-dev-runtime.ts
 import * as runtime from "react/jsx-dev-runtime";

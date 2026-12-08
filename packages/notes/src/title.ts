@@ -11,13 +11,90 @@ const MARKS = /(?<!\\)(\*\*|__|~~|`|==|\*)/g
 
 /** A new note's file name: its first heading, else its first line; 'Untitled' when it has none. */
 export function titleOf(text: string): string {
-  const line = text.match(/^#\s+(.+)$/m)?.[1] ?? text.split(/\r?\n/).find((l) => l.trim()) ?? ''
+  const lines = text.split(/\r?\n/)
+  let heading: string | undefined
+  for (const l of lines) {
+    if (l.startsWith('#') && l.length > 1 && /\s/.test(l[1]!)) {
+      const rest = l.slice(2).trimStart()
+      if (rest.length > 0) {
+        heading = rest
+        break
+      }
+    }
+  }
+  const line = heading ?? lines.find((l) => l.trim()) ?? ''
   return (
     unescape(line.replace(/^[#>*\-\s]+/, '').replace(MARKS, ''))
       .replace(/[/:*?"<>|\\]/g, '-')
       .trim()
       .slice(0, 60) || 'Untitled'
   )
+}
+
+/** Replace `[[name#section|alias]]` / `![[name|alias]]` wikilinks (including `[bracketed]` parts) in linear time. */
+function stripWikilinks(s: string): string {
+  let out = ''
+  let pos = 0
+  while (pos < s.length) {
+    const open = s.indexOf('[[', pos)
+    if (open === -1) {
+      out += s.slice(pos)
+      break
+    }
+    const close = s.indexOf(']]', open + 2)
+    if (close === -1) {
+      out += s.slice(pos)
+      break
+    }
+    const inner = s.slice(open + 2, close)
+    let i = 0
+    let valid = true
+    while (i < inner.length) {
+      const ch = inner[i]!
+      if (ch === '#' || ch === '|') break
+      if (ch === '[') {
+        i++
+        while (i < inner.length && inner[i] !== ']' && inner[i] !== '[' && inner[i] !== '|' && inner[i] !== '#') i++
+        if (i >= inner.length || inner[i] !== ']') {
+          valid = false
+          break
+        }
+        i++
+      } else if (ch === ']') {
+        valid = false
+        break
+      } else {
+        i++
+      }
+    }
+    const name = valid ? inner.slice(0, i) : ''
+    if (valid && i < inner.length && inner[i] === '#') {
+      i++
+      while (i < inner.length && inner[i] !== '|') {
+        if (inner[i] === ']') {
+          valid = false
+          break
+        }
+        i++
+      }
+    }
+    let alias: string | undefined
+    if (valid && i < inner.length && inner[i] === '|') {
+      alias = inner.slice(i + 1)
+      if (alias.includes(']')) valid = false
+    }
+    if (!valid) {
+      const nextOpen = s.indexOf('[[', open + 2)
+      const advanceTo = nextOpen !== -1 && nextOpen < close ? nextOpen : close + 2
+      out += s.slice(pos, advanceTo)
+      pos = advanceTo
+      continue
+    }
+    const matchStart = open > pos && s[open - 1] === '!' ? open - 1 : open
+    out += s.slice(pos, matchStart) + (alias || name)
+    pos = close + 2
+  }
+  return out
 }
 
 /**
@@ -38,15 +115,12 @@ export function excerptOf(text: string, title: string, max = 140): string {
       continue
     }
     const line = unescape(
-      raw
-        .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, '')
-        // A line break inside a paragraph is a backslash at the end of the line.
-        .replace(/\\$/, '')
-        .replace(
-          // A name may hold a [bracketed] part: [[[draft] Launch]].
-          /!?\[\[((?:[^[\]|#\n]|\[[^[\]|#\n]*\])*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g,
-          (_m, name: string, alias?: string) => alias || name
-        )
+      stripWikilinks(
+        raw
+          .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, '')
+          // A line break inside a paragraph is a backslash at the end of the line.
+          .replace(/\\$/, '')
+      )
         .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(MARKS, '')
         .replace(/^\[TOC\]$/i, '')

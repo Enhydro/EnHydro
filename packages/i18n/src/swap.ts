@@ -31,8 +31,8 @@ function swapChildren(children: unknown[]): unknown[] | string {
     const { key, nums } = keyOf(joined);
     const out = lookup(key);
     if (out != null) {
-      const lead = /^\s*/.exec(joined)![0];
-      const tail = /\s*$/.exec(joined)![0];
+      const lead = joined.slice(0, joined.length - joined.trimStart().length);
+      const tail = joined.slice(joined.trimEnd().length);
       return lead + fill(out, nums) + tail;
     }
   }

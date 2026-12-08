@@ -40,15 +40,34 @@ export function suggestionMessages(s: {
   ];
 }
 
+/** Strip closed <think>…</think> blocks, any trailing unclosed <think>…, and stray </think> tags. */
+function stripThinkTags(raw: string): string {
+  const openTag = "<think>";
+  const closeTag = "</think>";
+  const lower = raw.toLowerCase();
+  let result = "";
+  let cursor = 0;
+  while (cursor < raw.length) {
+    const open = lower.indexOf(openTag, cursor);
+    if (open === -1) {
+      result += raw.slice(cursor);
+      break;
+    }
+    result += raw.slice(cursor, open);
+    const close = lower.indexOf(closeTag, open + openTag.length);
+    if (close === -1) {
+      // Unclosed <think>: discard the rest of the reply.
+      break;
+    }
+    cursor = close + closeTag.length;
+  }
+  return result.replace(/<\/think>/gi, "");
+}
+
 /** The model's reply as one usable instruction, or null when it is not one. */
 export function cleanSuggestion(raw: string): string | null {
   const line =
-    raw
-      .replace(/<think>[\s\S]*?<\/think>/gi, "")
-      // A model that reasons anyway and runs out of room leaves an open <think>; none of it is the answer.
-      .replace(/<think>[\s\S]*$/i, "")
-      // A reply that continues a prefilled <think>…</think> may still start with the closing tag.
-      .replace(/<\/think>/gi, "")
+    stripThinkTags(raw)
       .split("\n")
       .map((l) => l.trim())
       .find((l) => l.length > 0) ?? "";

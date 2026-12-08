@@ -19,7 +19,7 @@ import {
   swapProps,
   t,
   translate
-} from "./chunk-SSIEDTDT.js";
+} from "./chunk-KGUZLIUR.js";
 
 // src/intl.ts
 var tag = () => `${activeLocale().tag}-u-nu-latn`;

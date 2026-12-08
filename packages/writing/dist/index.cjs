@@ -1883,7 +1883,7 @@ function protectedBlocks(text) {
         } else {
           open = { start: pos, fence: m[1] };
         }
-      } else if (/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(t) && t.includes("-")) {
+      } else if (isTableSeparatorRow(t)) {
         out.push([pos, lineEnd]);
       }
     }
@@ -1895,6 +1895,13 @@ function protectedBlocks(text) {
     out.push([start, start + m[0].length]);
   }
   return out;
+}
+function isTableSeparatorRow(t) {
+  let s = t.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|")) s = s.slice(0, -1);
+  if (!s.includes("-")) return false;
+  return s.split("|").every((cell) => /^:?-{3,}:?$/.test(cell.trim()));
 }
 
 // src/engine/proofread.ts
@@ -2427,7 +2434,17 @@ function createDictionaryProvider(words4 = []) {
 }
 
 // src/markdown.ts
-var ITEM_RE = /^(\s*)([-*+•◦▪‣]|\d+[.)])[ \t]+(.*)$/;
+var ITEM_MARKER_RE = /^([-*+•◦▪‣]|\d+[.)])[ \t]+/;
+function parseListItem(line) {
+  const trimmed = line.trimStart();
+  const m = ITEM_MARKER_RE.exec(trimmed);
+  if (!m) return null;
+  return {
+    indent: line.slice(0, line.length - trimmed.length),
+    marker: m[1],
+    rest: trimmed.slice(m[0].length)
+  };
+}
 var LABEL_RE = /^((?:\*\*|__)[^*_\n]{1,80}?:?(?:\*\*|__):?|(?:\*|_)(?![*_\s])[^*_\n]{1,80}?:?(?:\*|_):?|(?:[^\s:*_][^:\n]{0,60}?):(?!\/\/))(?=\s|$)/;
 function labelOf(text) {
   const m = LABEL_RE.exec(text);
@@ -2479,21 +2496,21 @@ function markdownBlocks(md) {
       continue;
     }
     let j = i;
-    if (ITEM_RE.test(line)) {
+    if (parseListItem(line)) {
       const items = [];
       const ordered = /^\s*\d/.test(line);
       while (j < lines.length) {
         const l = lines[j];
-        const m = ITEM_RE.exec(l);
+        const m = parseListItem(l);
         if (m) {
-          const { label, body } = labelOf(m[3]);
-          items.push({ indent: m[1], marker: m[2], label, body });
+          const { label, body } = labelOf(m.rest);
+          items.push({ indent: m.indent, marker: m.marker, label, body });
         } else if (!blank(j) && items.length) {
           const last = items[items.length - 1];
           last.body += `
 ${l.trim()}`;
         } else if (blank(j)) {
-          if (j + 1 < lines.length && ITEM_RE.test(lines[j + 1])) {
+          if (j + 1 < lines.length && parseListItem(lines[j + 1])) {
             j++;
             continue;
           }
@@ -2508,7 +2525,7 @@ ${l.trim()}`;
     const kind2 = t.startsWith(">") ? "quote" : t.startsWith("|") ? "table" : "paragraph";
     while (j + 1 < lines.length && !blank(j + 1)) {
       const next = lines[j + 1].trimStart();
-      if (kind2 === "paragraph" && (ITEM_RE.test(lines[j + 1]) || /^#{1,6}\s/.test(next) || /^(`{3,}|~{3,})/.test(next))) break;
+      if (kind2 === "paragraph" && (parseListItem(lines[j + 1]) || /^#{1,6}\s/.test(next) || /^(`{3,}|~{3,})/.test(next))) break;
       j++;
     }
     push(kind2, i, j);
@@ -2516,9 +2533,54 @@ ${l.trim()}`;
   }
   return blocks;
 }
-var LINK_RE = /\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<(https?:\/\/[^>\s]+)>|(?<![(<\w])(https?:\/\/[^\s)>\]]+)/g;
 function linkTargets(md) {
-  return [...md.matchAll(LINK_RE)].map((m) => _nullishCoalesce(_nullishCoalesce(m[1], () => ( m[2])), () => ( m[3])));
+  const targets = [];
+  let i = 0;
+  while (i < md.length) {
+    if (md.startsWith("](", i)) {
+      let j = i + 2;
+      while (j < md.length && !/[\s)]/.test(md[j])) j++;
+      if (j > i + 2) {
+        if (md[j] === ")") {
+          targets.push(md.slice(i + 2, j));
+          i = j + 1;
+          continue;
+        }
+        if (j < md.length && /\s/.test(md[j])) {
+          let k = j;
+          while (k < md.length && /\s/.test(md[k])) k++;
+          if (md[k] === '"') {
+            const q = md.indexOf('"', k + 1);
+            if (q !== -1 && md[q + 1] === ")") {
+              targets.push(md.slice(i + 2, j));
+              i = q + 2;
+              continue;
+            }
+          }
+        }
+      }
+    } else if (md[i] === "<" && (md.startsWith("<http://", i) || md.startsWith("<https://", i))) {
+      let j = i + 1;
+      while (j < md.length && !/[\s>]/.test(md[j])) j++;
+      const minLen = md.startsWith("<https://", i) ? 9 : 8;
+      if (md[j] === ">" && j > i + minLen) {
+        targets.push(md.slice(i + 1, j));
+        i = j + 1;
+        continue;
+      }
+    } else if ((md.startsWith("http://", i) || md.startsWith("https://", i)) && (i === 0 || !/[(\w<]/.test(md[i - 1]))) {
+      let j = i;
+      while (j < md.length && !/[\s)>\]]/.test(md[j])) j++;
+      const minLen = md.startsWith("https://", i) ? 8 : 7;
+      if (j > i + minLen) {
+        targets.push(md.slice(i, j));
+        i = j;
+        continue;
+      }
+    }
+    i++;
+  }
+  return targets;
 }
 function blockShape(md) {
   const blocks = markdownBlocks(md);
@@ -2587,12 +2649,23 @@ function undoAddedStructure(source2, rewritten) {
   }
   if (!src.some((b) => b.kind === "heading")) {
     const before = text;
-    text = text.replace(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm, (_m, h) => /[.!?…:]$/.test(h) ? h : `${h}.`);
+    text = text.split("\n").map((line) => {
+      const m = /^ {0,3}#{1,6}[ \t]+/.exec(line);
+      if (!m) return line;
+      const rest = line.slice(m[0].length);
+      if (!rest) return line;
+      let end = rest.length;
+      while (end > 1 && (rest[end - 1] === " " || rest[end - 1] === "	")) end--;
+      while (end > 1 && rest[end - 1] === "#") end--;
+      while (end > 1 && (rest[end - 1] === " " || rest[end - 1] === "	")) end--;
+      const h = rest.slice(0, end);
+      return /[.!?…:]$/.test(h) ? h : `${h}.`;
+    }).join("\n");
     if (text !== before) undone.push("added headings turned into sentences");
   }
   if (!/(\*\*|__)\S/.test(source2)) {
     const before = text;
-    text = text.replace(/(\*\*|__)(\S(?:.*?\S)?)\1/g, "$2");
+    text = stripBoldRuns(text, true);
     if (text !== before) undone.push("added bold removed");
   }
   return { text, undone };
@@ -2620,8 +2693,25 @@ function keepsWords(source2, laidOut, joinersMayGo = 0) {
   if (dropped < 0) return { same: false, difference: `added ${-dropped} "and"/"or"` };
   return { same: true };
 }
+var TIGHT_ITEM_RE = /^[ \t]*(?:[-*+•◦▪‣]|\d+[.)])[ \t]+/;
 function tightenLists(md) {
-  return md.replace(/^([ \t]*(?:[-*+•◦▪‣]|\d+[.)])[ \t]+.*)\n(?:[ \t]*\n)+(?=[ \t]*(?:[-*+•◦▪‣]|\d+[.)])[ \t]+)/gm, "$1\n");
+  const lines = md.split("\n");
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    out.push(line);
+    if (TIGHT_ITEM_RE.test(line)) {
+      let j = i + 1;
+      while (j < lines.length && /^[ \t]*$/.test(lines[j])) j++;
+      if (j > i + 1 && j < lines.length && TIGHT_ITEM_RE.test(lines[j])) {
+        i = j;
+        continue;
+      }
+    }
+    i++;
+  }
+  return out.join("\n");
 }
 var plainLabel = (label) => label.replace(/[*_]/g, "").trim();
 function compareLayout(source2, laidOut) {
@@ -2664,11 +2754,43 @@ function markdownToBullets(markdown, bullet) {
   if (!bullet) return markdown;
   return markdown.split("\n").map((line) => line.replace(/^(\s*)[-*+][ \t]+/, `$1${bullet} `)).join("\n");
 }
+function stripBoldRuns(text, requireNonSpaceEdges) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if ((ch === "*" || ch === "_") && text[i + 1] === ch) {
+      const delim = ch === "*" ? "**" : "__";
+      const next = text[i + 2];
+      if (next !== void 0 && (!requireNonSpaceEdges || !/\s/.test(next))) {
+        const nl = text.indexOf("\n", i + 2);
+        const lineEnd = nl === -1 ? text.length : nl;
+        let close = text.indexOf(delim, i + 3);
+        if (requireNonSpaceEdges) {
+          while (close !== -1 && close < lineEnd && /\s/.test(text[close - 1])) {
+            close = text.indexOf(delim, close + 1);
+          }
+        }
+        if (close !== -1 && close < lineEnd) {
+          out += text.slice(i + 2, close);
+          i = close + 2;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+var PLAIN_ITEM_RE = /^(?:([-*+•])|(\d+)[.)])[ \t]+/;
 function markdownPlain(md) {
   return md.split("\n").map((line) => {
-    const item = /^(\s*)(?:([-*+•])|(\d+)[.)])[ \t]+(.*)$/.exec(line);
-    const body = item ? `${item[1]}${item[3] !== void 0 ? `${item[3]}.` : "\u2022"} ${item[4]}` : line.replace(/^#{1,6}\s+/, "").replace(/^>\s?/, "");
-    return body.replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(?<![\w*])([*_])(?!\s)(.+?)\1(?![\w*])/g, "$2").replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, href) => label === href ? href : `${label} (${href})`).replace(/`([^`]+)`/g, "$1").replace(/\\([\\*_[\]`])/g, "$1");
+    const trimmed = line.trimStart();
+    const item = PLAIN_ITEM_RE.exec(trimmed);
+    const indent = item ? line.slice(0, line.length - trimmed.length) : "";
+    const body = item ? `${indent}${item[2] !== void 0 ? `${item[2]}.` : "\u2022"} ${trimmed.slice(item[0].length)}` : line.replace(/^#{1,6}\s+/, "").replace(/^>\s?/, "");
+    return stripBoldRuns(body, false).replace(/(?<![\w*])([*_])(?!\s)(.+?)\1(?![\w*])/g, "$2").replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, href) => label === href ? href : `${label} (${href})`).replace(/`([^`]+)`/g, "$1").replace(/\\([\\*_[\]`])/g, "$1");
   }).join("\n");
 }
 
@@ -2678,7 +2800,7 @@ function formatDictation(text, target) {
   const blocks = toBlocks(corrected);
   return render(blocks, target);
 }
-var CORRECTION_RE = /[,.;]?\s*\b(?:no,?\s+(?:wait,?\s+)?I\s+meant|sorry,?\s+I\s+meant|I\s+mean|scratch\s+that,?\s+(?:make\s+it|I\s+meant)|actually,?\s+make\s+(?:it|that)|no,?\s+make\s+(?:it|that)|correction,?)\s+([^,.;!?\n]+)/gi;
+var CORRECTION_RE = /\b(?:no,?\s+(?:wait,?\s+)?I\s+meant|sorry,?\s+I\s+meant|I\s+mean|scratch\s+that,?\s+(?:make\s+it|I\s+meant)|actually,?\s+make\s+(?:it|that)|no,?\s+make\s+(?:it|that)|correction,?)\s+([^\s,.;!?\n][^,.;!?\n]*)/gi;
 function applySpokenCorrections(text) {
   let out = text;
   let guard = 0;
@@ -2686,8 +2808,15 @@ function applySpokenCorrections(text) {
     CORRECTION_RE.lastIndex = 0;
     const m = CORRECTION_RE.exec(out);
     if (!m || guard++ > 20) break;
-    const before = out.slice(0, m.index);
-    const repl = m[1].trim().replace(/\s+(?:instead|then)$/i, "");
+    let beforeEnd = m.index;
+    while (beforeEnd > 0 && /\s/.test(out[beforeEnd - 1])) beforeEnd--;
+    if (beforeEnd > 0 && ",.;".includes(out[beforeEnd - 1])) beforeEnd--;
+    const before = out.slice(0, beforeEnd);
+    let repl = m[1].trim();
+    const tailMatch = /(?:instead|then)$/i.exec(repl);
+    if (tailMatch && tailMatch.index > 0 && /\s/.test(repl[tailMatch.index - 1])) {
+      repl = repl.slice(0, tailMatch.index).trimEnd();
+    }
     const after = out.slice(m.index + m[0].length);
     out = replaceTail(before, repl) + after;
   }
@@ -2735,7 +2864,22 @@ var BULLET_CUE = /^(?:bullet(?: point)?|point|dash|item)[,:.]?\s+/i;
 var SUB_CUE = /^(?:sub[- ]?point|sub[- ]?bullet|sub[- ]?item)[,:.]?\s+/i;
 var LIST_HEAD = /\b(?:following|things|items|points|steps|reasons|options|questions|list|agenda|checklist|to-?dos?)\b[^:]*:\s*\S/i;
 var LIST_INTRO = /\b(?:(?:the )?following|a few things|these things|(?:a|my|the) (?:list|to-?do list|checklist|agenda)|(?:two|three|four|five|six|seven|eight|nine|ten|\d+) (?:things|items|points|steps|reasons|options|questions))\b[^.:!?]*[:.]\s*$/i;
-var QUOTE_RE = /^(.*?\b(\p{Lu}[\p{L}'-]*|she|he|they|I|you|we)\s+(?:said|says|wrote|writes|asked|asks|told me|replied))[,:]?\s+(?:quote[,:]?\s+)?(.+?)(?:[,.]?\s+(?:end quote|unquote|close quote))?[.!?]?$/iu;
+var QUOTE_LEAD_RE = /\b((?:\p{Lu}[\p{L}'-]*|she|he|they|I|you|we)\s+(?:said|says|wrote|writes|asked|asks|told me|replied))[,:]?\s+(?:quote[,:]?\s+)?/iu;
+function matchSpokenQuote(s) {
+  let body = s;
+  if (body.length > 0 && ".!?".includes(body[body.length - 1])) body = body.slice(0, -1);
+  const endQuote = /\s+(?:end quote|unquote|close quote)$/i.exec(body);
+  if (endQuote && endQuote.index > 0) {
+    body = body.slice(0, endQuote.index);
+    if (body.length > 0 && ",.".includes(body[body.length - 1])) body = body.slice(0, -1);
+  }
+  const m = QUOTE_LEAD_RE.exec(body);
+  if (!m) return null;
+  const lead = body.slice(0, m.index) + m[1];
+  const quote = body.slice(m.index + m[0].length);
+  if (!quote) return null;
+  return { lead, quote };
+}
 function splitSentences(text) {
   return text.split(/(?<=[.!?])\s+(?=\S)/).map((s) => s.trim()).filter(Boolean);
 }
@@ -2743,7 +2887,11 @@ function cap(s) {
   return s ? s[0].toUpperCase() + s.slice(1) : s;
 }
 function cleanItem(s) {
-  return cap(s.replace(/\s*(?:and|,)\s*$/i, "").replace(/[.;,]\s*$/, "").trim());
+  let t = s.trimEnd();
+  if (t.endsWith(",")) t = t.slice(0, -1).trimEnd();
+  else if (t.toLowerCase().endsWith("and")) t = t.slice(0, -3).trimEnd();
+  if (t.length > 0 && ".;,".includes(t[t.length - 1])) t = t.slice(0, -1).trimEnd();
+  return cap(t.trim());
 }
 function toBlocks(text, spoken = true) {
   const blocks = [];
@@ -2782,12 +2930,12 @@ function toBlocks(text, spoken = true) {
         continue;
       }
       list = null;
-      const q = spoken ? QUOTE_RE.exec(s) : null;
-      if (q && q[3] && q[3].split(/\s+/).length >= 2) {
+      const q = spoken ? matchSpokenQuote(s) : null;
+      if (q && q.quote.split(/\s+/).length >= 2) {
         flush();
-        const lead = q[1].trim();
+        const lead = q.lead.trim();
         if (lead) blocks.push({ type: "para", text: cap(lead) + ":" });
-        blocks.push({ type: "quote", text: cap(q[3].trim()) });
+        blocks.push({ type: "quote", text: cap(q.quote.trim()) });
         continue;
       }
       if (TOPIC_SHIFT.test(s) && current.length) flush();
@@ -2809,7 +2957,7 @@ function inlineList(s) {
   const colon = s.indexOf(":");
   if (colon < 0) return null;
   const tail = s.slice(colon + 1).trim();
-  const parts = tail.replace(/[.!]$/, "").split(/,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+/).map((p) => p.trim()).filter(Boolean);
+  const parts = tail.replace(/[.!]$/, "").split(/,|\s(?:and|or)(?=\s)/).map((p) => p.trim()).filter(Boolean);
   if (parts.length < 2) return null;
   return { lead: s.slice(0, colon + 1), items: parts.map(cleanItem) };
 }
@@ -2852,7 +3000,8 @@ function structureText(text, target) {
       out.push(t);
       continue;
     }
-    const blocks = toBlocks(t.replace(/\s*\n\s*/g, " "), false).flatMap(
+    const joined = t.split("\n").map((line) => line.trim()).filter(Boolean).join(" ");
+    const blocks = toBlocks(joined, false).flatMap(
       (b) => b.type === "para" ? chunk(b.text).map((c) => ({ type: "para", text: c })) : [b]
     );
     out.push(render(blocks, target, "-"));
@@ -3057,14 +3206,34 @@ function htmlToMarkdown(html) {
     const closing = marks.split("").reverse().join("");
     line = `${line.slice(0, entry.at)}${lead}${marks}${inner.trim()}${closing}${trail}`;
   };
-  const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)([^>]*)>|([^<]+)|</g;
-  for (const m of html.matchAll(re)) {
-    if (m[4] !== void 0) text(m[4]);
-    else if (m[2]) {
-      const name = m[2].toLowerCase();
-      if (m[1]) close(name);
-      else open({ name, attrs: _nullishCoalesce(m[3], () => ( "")) });
-    } else if (m[0] === "<") text("<");
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) {
+      text(html.slice(i));
+      break;
+    }
+    if (lt > i) text(html.slice(i, lt));
+    if (html.startsWith("<!--", lt)) {
+      const end = html.indexOf("-->", lt + 4);
+      if (end !== -1) {
+        i = end + 3;
+        continue;
+      }
+    }
+    const gt = html.indexOf(">", lt + 1);
+    if (gt !== -1) {
+      const m = /^<(\/?)([a-zA-Z][\w-]*)([\s\S]*)$/.exec(html.slice(lt, gt));
+      if (m) {
+        const name = m[2].toLowerCase();
+        if (m[1]) close(name);
+        else open({ name, attrs: _nullishCoalesce(m[3], () => ( "")) });
+        i = gt + 1;
+        continue;
+      }
+    }
+    text("<");
+    i = lt + 1;
   }
   flushLine();
   return out.join("\n").replace(/\*\*\*\*/g, "").replace(/\n{3,}/g, "\n\n").trim();
@@ -3108,7 +3277,9 @@ function inlineHtml(md) {
     const bare = /^https?:\/\/[^\s<>"\]]+/.exec(md.slice(k));
     if (bare && !/[\w/]$/.test(plain)) {
       flush();
-      const url = bare[0].replace(/[.,;:!?)]+$/, "");
+      let end = bare[0].length;
+      while (end > 0 && ".,;:!?)".includes(bare[0][end - 1])) end--;
+      const url = bare[0].slice(0, end);
       out.push(`<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`);
       k += url.length;
       continue;
@@ -3122,7 +3293,7 @@ function inlineHtml(md) {
 function emphasis(t) {
   return t.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(\*\*|__)(?=\S)(.+?\S)\1/g, "<strong>$2</strong>").replace(/(?<![\w*])([*_])(?=\S)(.+?\S)\1(?![\w*])/g, "<em>$2</em>");
 }
-var ITEM_RE2 = /^(\s*)([-*+•◦▪‣]|\d+[.)])[ \t]+(.*)$/;
+var ITEM_MARKER_RE2 = /^([-*+•◦▪‣]|\d+[.)])[ \t]+/;
 function markdownToHtml(md) {
   const html = [];
   const stack = [];
@@ -3135,11 +3306,12 @@ function markdownToHtml(md) {
     while (stack.length > to) html.push(`</li></${stack.pop().tag}>`);
   };
   for (const line of md.split("\n")) {
-    const item = ITEM_RE2.exec(line);
+    const trimmed = line.trimStart();
+    const item = ITEM_MARKER_RE2.exec(trimmed);
     if (item) {
       flushPara();
-      const indent = item[1].length;
-      const tag = /\d/.test(item[2]) ? "ol" : "ul";
+      const indent = line.length - trimmed.length;
+      const tag = /\d/.test(item[1]) ? "ol" : "ul";
       while (stack.length && indent < stack[stack.length - 1].indent) html.push(`</li></${stack.pop().tag}>`);
       const top = stack[stack.length - 1];
       if (!top || indent > top.indent) {
@@ -3149,7 +3321,7 @@ function markdownToHtml(md) {
         html.push(`</li></${stack.pop().tag}><${tag}>`);
         stack.push({ tag, indent });
       } else html.push("</li>");
-      html.push(`<li>${inlineHtml(item[3])}`);
+      html.push(`<li>${inlineHtml(trimmed.slice(item[0].length))}`);
       continue;
     }
     if (!line.trim()) {
@@ -3162,10 +3334,10 @@ function markdownToHtml(md) {
       continue;
     }
     closeLists();
-    const h = /^(#{1,6})\s+(.*)$/.exec(line);
+    const h = /^(#{1,6})\s+/.exec(line);
     if (h) {
       flushPara();
-      html.push(`<h${h[1].length}>${inlineHtml(h[2])}</h${h[1].length}>`);
+      html.push(`<h${h[1].length}>${inlineHtml(line.slice(h[0].length))}</h${h[1].length}>`);
       continue;
     }
     if (/^>\s?/.test(line)) {
@@ -3518,12 +3690,47 @@ function insideThinking(streamed) {
 function stripThinking(raw) {
   return raw.replace(/^\s*<(?:ifm\|)?think>[\s\S]*?(?:<\/(?:ifm\|)?think>\s*|$)/i, "");
 }
-var PREAMBLE = /^\s*(?:(?:sure|certainly|of course|okay|ok|absolutely|got it)[,.!]?\s*)?(?:(?:here(?:'s| is| are)|below (?:is|are))\b[^\n]*?:\s*\n+)?(?:(?:rewritten|revised|improved|laid[- ]out|new|updated)?\s*(?:text|version|sentences?|paragraphs?)\s*:\s*\n+)?/i;
+var PREAMBLE_ACK = /^(?:sure|certainly|of course|okay|ok|absolutely|got it)[,.!]?/i;
+var PREAMBLE_INTRO = /^(?:here(?:'s| is| are)|below (?:is|are))\b[^\n:]*:/i;
+var PREAMBLE_LABEL_MOD = /^(?:rewritten|revised|improved|laid[- ]out|new|updated)\b/i;
+var PREAMBLE_LABEL_NOUN = /^(?:text|version|sentences?|paragraphs?)[ \t]*:/i;
+function skipWsWithNewline(s, pos) {
+  let lastNl = -1;
+  let i = pos;
+  while (i < s.length && /\s/.test(s[i])) {
+    if (s[i] === "\n") lastNl = i;
+    i++;
+  }
+  return lastNl === -1 ? null : lastNl + 1;
+}
 function stripPreamble(raw) {
-  const m = PREAMBLE.exec(raw);
-  if (!m || !m[0].trim()) return raw;
-  if (!/[:\n]/.test(m[0])) return raw;
-  const rest = raw.slice(m[0].length);
+  const s = raw.trimStart();
+  let pos = 0;
+  const ack = PREAMBLE_ACK.exec(s);
+  if (ack) {
+    pos = ack[0].length;
+    while (pos < s.length && /\s/.test(s[pos])) pos++;
+  }
+  const intro = PREAMBLE_INTRO.exec(s.slice(pos));
+  if (intro) {
+    const after = skipWsWithNewline(s, pos + intro[0].length);
+    if (after !== null) pos = after;
+  }
+  let labelPos = pos;
+  const mod = PREAMBLE_LABEL_MOD.exec(s.slice(labelPos));
+  if (mod) {
+    labelPos += mod[0].length;
+    while (labelPos < s.length && /\s/.test(s[labelPos])) labelPos++;
+  }
+  const noun = PREAMBLE_LABEL_NOUN.exec(s.slice(labelPos));
+  if (noun) {
+    const after = skipWsWithNewline(s, labelPos + noun[0].length);
+    if (after !== null) pos = after;
+  }
+  if (pos === 0) return raw;
+  const matched = s.slice(0, pos);
+  if (!/[:\n]/.test(matched)) return raw;
+  const rest = s.slice(pos);
   return rest.trim() ? rest : raw;
 }
 function withoutThinking(onToken) {
@@ -3554,9 +3761,28 @@ function stems(text) {
 }
 var BULLET = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/;
 var INLINE_DASH = /\s-\s*|-\s+/;
+function stripParentheticals(text) {
+  let out = "";
+  let pos = 0;
+  while (pos < text.length) {
+    const open = text.indexOf("(", pos);
+    if (open === -1) {
+      out += text.slice(pos);
+      break;
+    }
+    const close = text.indexOf(")", open + 1);
+    if (close === -1) {
+      out += text.slice(pos);
+      break;
+    }
+    out += text.slice(pos, open) + " ";
+    pos = close + 1;
+  }
+  return out;
+}
 function draftAsks(draft) {
   const asks = [];
-  for (const line of draft.replace(/\([^)]*\)/g, " ").split("\n")) {
+  for (const line of stripParentheticals(draft).split("\n")) {
     const bullet = BULLET.exec(line);
     if (bullet) {
       asks.push(bullet[1].trim());
@@ -3726,7 +3952,6 @@ var LlmProofreader = class {
   constructor(client) {
     this.client = client;
   }
-  
   async check(text) {
     const prompt = "Find grammar, clarity, and word-choice problems in the text. Return character offsets (start, end) into the exact text given, a short message, and a replacement when you have one.\n\nText:\n" + text;
     const res = await this.client.json(prompt, PROOFREAD_SCHEMA, {
@@ -3753,7 +3978,6 @@ var LlmRewriter = class {
   constructor(client) {
     this.client = client;
   }
-  
   /** One version, streamed, keeping the Markdown block shape (see rewriteKeepingShape). */
   rewrite(req, settings, styleContext, onToken, onReset = () => {
   }) {
@@ -4632,7 +4856,9 @@ function freeSlots(busy, opts) {
   const slots = [];
   const day = new Date(opts.now);
   day.setHours(0, 0, 0, 0);
-  const preferred = [11, 15, 10, 14, 16, 12].filter((h) => h >= startHour && h + minutes / 60 <= endHour);
+  const preferred = [11, 15, 10, 14, 16, 12].filter(
+    (h) => h >= startHour && h + minutes / 60 <= endHour
+  );
   for (let i = 1; i <= (_nullishCoalesce(opts.days, () => ( 10))) && slots.length < count2; i++) {
     const d = new Date(day);
     d.setDate(day.getDate() + i);

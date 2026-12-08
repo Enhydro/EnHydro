@@ -1001,7 +1001,7 @@ ${kept.join("\n")}`;
 var unq = (value) => value.replace(/^"(.*)"$/, "$1");
 function parseCheck(check) {
   if (!check) return null;
-  let m = check.match(/^(textbox|combobox|searchbox|spinbutton) "(.+?)"(?: in (.+?))? = (.+)$/);
+  let m = check.match(/^(textbox|combobox|searchbox|spinbutton) "([^"]+)"(?: in ([^=]+?))? = (.+)$/);
   if (m) {
     return {
       kind: "field",
@@ -1011,10 +1011,10 @@ function parseCheck(check) {
       value: m[4] ?? ""
     };
   }
-  m = check.match(/^checkbox "(.+?)"(?: in (.+?))? (checked|not checked)$/);
+  m = check.match(/^checkbox "([^"]+)"(?: in (.+?))? (checked|not checked)$/);
   if (m)
     return { kind: "checked", name: m[1] ?? "", section: m[2] ?? null, checked: m[3] === "checked" };
-  m = check.match(/^(?:textbox "(.+?)"(?: in (.+?))? is empty)$/);
+  m = check.match(/^(?:textbox "([^"]+)"(?: in (.+?))? is empty)$/);
   if (m)
     return { kind: "field", role: "textbox", name: m[1] ?? "", section: m[2] ?? null, value: "" };
   m = check.match(/^text "(.+)"$/);
@@ -1025,7 +1025,7 @@ function parseCheck(check) {
   if (m) return { kind: "heading", name: m[1] ?? "" };
   return null;
 }
-var LINE = /^(\s*)- '?(\w+)(?: "((?:[^"\\]|\\.)*)")?([^\n]*?)\[ref=((?:f\d+)?e\d+)\]([^\n]*)$/;
+var LINE = /^(\s*)- '?(\w+)\b(?: "((?:[^"\\]|\\.)*)")?([^\n]*?)\[ref=((?:f\d+)?e\d+)\]([^\n]*)$/;
 function parsedLines(snapshot) {
   return snapshot.split("\n").map((text, index) => {
     const m = text.match(LINE);
@@ -1058,9 +1058,22 @@ function scope(lines, section) {
   }
   return out;
 }
+function afterBracketColon(text) {
+  const direct = text.indexOf("]: ");
+  if (direct >= 0) return text.slice(direct + 3);
+  let pos = 0;
+  while (true) {
+    const bracket = text.indexOf("]", pos);
+    if (bracket < 0) return null;
+    let i = bracket + 1;
+    while (i < text.length && /\s/.test(text[i])) i += 1;
+    if (text[i] === ":") return text.slice(i + 1);
+    pos = i + 1;
+  }
+}
 function fieldValue(line) {
-  const m = line.text.match(/\]: (.*)$/) ?? line.text.match(/\]\s*:\s*(.*)$/);
-  return m ? unq((m[1] ?? "").trim().replace(/'$/, "")) : "";
+  const raw = afterBracketColon(line.text);
+  return raw === null ? "" : unq(raw.trim().replace(/'$/, ""));
 }
 function groundCheck(check, snapshot) {
   if (!check || parseCheck(check)) return null;
@@ -1293,7 +1306,7 @@ function composeFill(title, snapshot) {
   const subject = box(/^subject$/i);
   if (subject.length !== 1) return null;
   const q = JSON.stringify;
-  const address = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(title)?.[0] ?? "";
+  const address = /(?:^|[^\w.+-])([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/.exec(title)?.[1] ?? "";
   const [ask, foundRaw = ""] = title.split(" \u2014 found: ");
   const found = foundRaw.split(/; done: |\. Part of: /)[0]?.trim() ?? "";
   const core = (ask ?? "").trim();
@@ -1443,11 +1456,34 @@ var AGENT_ANSWER_TASK = "TASK: write the complete answer to the goal from this p
 function answerRequest({ goal, snapshot }) {
   return [`GOAL: ${goal}`, AGENT_ANSWER_TASK, "AX:", boundedSnapshot(snapshot, goal)].join("\n");
 }
+function stripStateMarks(line) {
+  let out = "";
+  let pos = 0;
+  while (pos < line.length) {
+    const open = line.indexOf("[", pos);
+    if (open < 0) {
+      out += line.slice(pos);
+      break;
+    }
+    const close = line.indexOf("]", open + 1);
+    if (close < 0) {
+      out += line.slice(pos);
+      break;
+    }
+    const tag = line.slice(open + 1, close);
+    if (tag.startsWith("ref") || tag.startsWith("cursor") || tag.startsWith("active")) {
+      out = (out + line.slice(pos, open).trimEnd()).trimEnd();
+      pos = close + 1;
+    } else {
+      out += line.slice(pos, open + 1);
+      pos = open + 1;
+    }
+  }
+  return out;
+}
 function stateLines(snapshot) {
   return new Set(
-    snapshot.split("\n").map(
-      (line) => line.replace(/\s*\[(ref|cursor|active)[^\]]*\]/g, "").replace(/\d/g, "#").trim()
-    ).filter(Boolean)
+    snapshot.split("\n").map((line) => stripStateMarks(line).replace(/\d/g, "#").trim()).filter(Boolean)
   );
 }
 var OVERLAY_LINE = /^-? ?'?(dialog|alertdialog|alert|status|menu|menubar|listbox|tooltip)\b/;
@@ -1491,9 +1527,9 @@ function splitAtImage(request) {
 }
 function mailPerson(title) {
   if (/@/.test(title)) return null;
-  const rest = /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+(.*)$/i.exec(
-    title.trim()
-  )?.[1] ?? "";
+  const trimmed = title.trim();
+  const prefix = /^(?:email|e-mail|mail|send|tell|notify|forward|write to|reply to)\s+/i.exec(trimmed);
+  const rest = prefix ? trimmed.slice(prefix[0].length) : "";
   return /^([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\b/.exec(rest)?.[1] ?? null;
 }
 function messageFrom(title) {
@@ -1554,7 +1590,7 @@ function partThing(part) {
   if (/^\s*(?:add|create|new|write|compose|post|draft)\b/i.test(clause)) return null;
   const m = /\bthe\s+([a-z][a-z' -]*)/i.exec(clause);
   if (!m) return null;
-  const words = (m[1].split(/\s+(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? "").match(
+  const words = (m[1].split(/\s(?:and|to|as|with|for|from|on|in|by|so|then)\b/i)[0] ?? "").match(
     /[a-z]{3,}/gi
   ) ?? [];
   const stems = [...new Set(words.map(recordWord))].filter(
@@ -1637,8 +1673,9 @@ function askedUnset(part, snapshot) {
     const at = box[1].length;
     const options = [];
     for (let j = i + 1; j < lines.length && (lines[j].match(/^\s*/)?.[0].length ?? 0) > at; j += 1) {
-      const o = /- option "([^"]*)"(.*)$/.exec(lines[j] ?? "");
-      if (o) options.push({ name: o[1], selected: /\[selected\]/.test(o[2] ?? "") });
+      const line = lines[j] ?? "";
+      const o = /- option "([^"]*)"/.exec(line);
+      if (o) options.push({ name: o[1], selected: line.includes("[selected]", o.index + o[0].length) });
     }
     let wanted = options.filter(
       (o) => (o.name.split(/\s+/).length === 1 || /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(o.name)) && asked.has(recordWord(o.name.split(/\s+/)[0]))
@@ -1988,12 +2025,27 @@ function hubLinks(snapshot) {
   }
   return paths.length >= 3 ? paths : [];
 }
-function siteStepLink(step, snapshot, url = "") {
-  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
-    step
+function extractSiteName(step) {
+  const trimmed = step.trim();
+  const head = /^(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)(?:\s+back)?(?:\s+(?:to|into|on))?(?:\s+(?:the|my))?\s+/i.exec(
+    trimmed
   );
-  if (!m) return null;
-  const named = m[1].toLowerCase().replace(/[.,;:!]+$/, "").trim();
+  if (!head) return null;
+  let named = trimmed.slice(head[0].length).toLowerCase();
+  for (const suffix of [" site", " app", " website", " account"]) {
+    if (named.endsWith(suffix)) {
+      const prefix = named.slice(0, -suffix.length).trimEnd();
+      if (prefix) named = prefix;
+      break;
+    }
+  }
+  let end = named.length;
+  while (end > 0 && ".,;:!".includes(named[end - 1])) end -= 1;
+  named = named.slice(0, end).trim();
+  return named || null;
+}
+function siteStepLink(step, snapshot, url = "") {
+  const named = extractSiteName(step);
   const lines = snapshot.split("\n");
   const bar = lines.findIndex((l) => /- navigation "Your sites"/.test(l));
   if (bar < 0 || !named) return null;
@@ -2023,11 +2075,8 @@ function siteStepLink(step, snapshot, url = "") {
   return hits.length === 1 ? hits[0] : null;
 }
 function siteStepTitle(step, titles) {
-  const m = /^\s*(?:please\s+)?(?:go|navigate|switch|head|move|open|visit|return|log ?in)\s+(?:back\s+)?(?:to|into|on)?\s*(?:the\s+|my\s+)?(.+?)\s*(?:site|app|website|account)?\s*$/i.exec(
-    step
-  );
-  if (!m) return null;
-  const named = m[1].toLowerCase().replace(/[.,;:!]+$/, "").trim();
+  const named = extractSiteName(step);
+  if (!named) return null;
   const hits = titles.filter(
     (t) => named === t.toLowerCase().trim() || named === (t.toLowerCase().trim().split(/\s+/).at(-1) ?? "")
   );
@@ -2064,14 +2113,34 @@ function partSiteLink(part, snapshot, url = "") {
 }
 function listBuyAsk(task) {
   const text = task.split(/ Known: /)[0] ?? task;
-  const m = /\b(?:order|buy|get|purchase)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?([a-z]+)\s+(?:for|of|in)\s+(?:the\s+|my\s+)?(?:[a-z]+'s\s+)?(.+?)\s+that\s+(?:are|is)(?:\s+not|n['’]t)\s+(?:already\s+)?(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(
+  const tail = /\bthat\s+(?:are|is)(?:\s+not|n['’]t)(?:\s+already)?\s+(?:in|on)\s+(?:my|the)\s+([A-Za-z][\w-]*)\s+(?:file|list|note|document|doc)\b/i.exec(
     text
   );
-  if (!m) return null;
-  return { noun: m[1].toLowerCase(), thing: m[2].trim(), exclude: m[3] };
+  if (!tail) return null;
+  const beforeThat = text.slice(0, tail.index).trimEnd();
+  const head = /\b(?:order|buy|get|purchase)(?:\s+all)?(?:\s+of)?(?:\s+the)?\s+([a-z]+)\s+(?:for|of|in)(?:\s+(?:the|my))?(?:\s+[a-z]+'s)?\s+(\S.*)$/i.exec(
+    beforeThat
+  );
+  if (!head) return null;
+  return { noun: head[1].toLowerCase(), thing: head[2].trim(), exclude: tail[1] };
+}
+function firstQuoted(line) {
+  const start = line.indexOf('"');
+  if (start < 0) return null;
+  for (let i = start + 1; i < line.length; i += 1) {
+    if (line[i] === "\\") {
+      i += 1;
+      continue;
+    }
+    if (line[i] === '"') return line.slice(start + 1, i);
+  }
+  return null;
 }
 function lineText(line) {
-  return (/"((?:[^"\\]|\\.)*)"/.exec(line)?.[1] ?? /:\s*(.+)$/.exec(line)?.[1] ?? "").replace(/^"|"$/g, "").trim();
+  const quoted = firstQuoted(line);
+  if (quoted !== null) return quoted.trim();
+  const colon = line.indexOf(":");
+  return (colon >= 0 ? line.slice(colon + 1) : "").replace(/^"|"$/g, "").trim();
 }
 function listAfter(snapshot, word) {
   const lines = snapshot.split("\n");
@@ -2269,7 +2338,22 @@ function asKind(token, kind) {
   }
 }
 function snapshotRefs(snapshot) {
-  return new Set([...snapshot.matchAll(/\[ref=([^\]]+)\]/g)].map((match) => match[1] ?? ""));
+  const refs = /* @__PURE__ */ new Set();
+  let pos = 0;
+  while (true) {
+    const start = snapshot.indexOf("[ref=", pos);
+    if (start < 0) break;
+    const valStart = start + 5;
+    const end = snapshot.indexOf("]", valStart);
+    if (end < 0) break;
+    if (end > valStart) {
+      refs.add(snapshot.slice(valStart, end));
+      pos = end + 1;
+    } else {
+      pos = valStart;
+    }
+  }
+  return refs;
 }
 function parseAgentAction(reply2, snapshot) {
   const line = reply2.trim();
@@ -2340,11 +2424,15 @@ var MAX_PLAN_STEPS = 40;
 function parseAgentPlan(reply2, firstNumber = 1) {
   const steps = [];
   for (const raw of reply2.split("\n")) {
-    const match = /^\s*(\d+)\s+(.*?)(?:\s*\|\s*check:\s*(.*))?$/.exec(raw);
-    if (!match || Number(match[1]) < firstNumber) continue;
-    const title = (match[2] ?? "").trim();
+    const trimmed = raw.trim();
+    const head = /^(\d+)\s+/.exec(trimmed);
+    if (!head || Number(head[1]) < firstNumber) continue;
+    const rest = trimmed.slice(head[0].length);
+    const checkMatch = /\|\s*check:/.exec(rest);
+    const title = (checkMatch ? rest.slice(0, checkMatch.index) : rest).trim();
     if (!title) continue;
-    steps.push({ title, check: (match[3] ?? "").trim().replace(/^\.$/, "") });
+    const check = checkMatch ? rest.slice(checkMatch.index + checkMatch[0].length).trim().replace(/^\.$/, "") : "";
+    steps.push({ title, check });
   }
   if (!steps.length) return { ok: false, error: "the plan has no steps" };
   if (steps.length > MAX_PLAN_STEPS) return { ok: false, error: "the plan has more than 40 steps" };
@@ -2374,7 +2462,8 @@ function clean(line) {
 }
 function parse(request) {
   const goal = (/^GOAL: (.*)$/m.exec(request)?.[1] ?? "").trim();
-  const step = (/^\[>\]\s*\d*\s*(.*)$/m.exec(request)?.[1] ?? "").trim();
+  const stepLine = /^\[>\](.*)$/m.exec(request)?.[1];
+  const step = stepLine !== void 0 ? stepLine.trimStart().replace(/^\d+/, "").trim() : "";
   const at = request.indexOf("\nAX:\n");
   if (at < 0) return null;
   const prefix = request.slice(0, at + 5);
@@ -2672,7 +2761,13 @@ function selectOption(line, snapshot) {
 function inGoal(goal, option) {
   const g = goal.toLowerCase();
   const full = option.toLowerCase().trim();
-  const head = full.replace(/\s*\([^()]*\)$/, "").trim();
+  let head = full;
+  if (full.endsWith(")")) {
+    const open = full.lastIndexOf("(");
+    if (open !== -1 && !full.slice(open + 1, -1).includes("(")) {
+      head = full.slice(0, open).trim();
+    }
+  }
   return [full, head].some((t) => t.length >= 3 && new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(g));
 }
 function mentions(goal, words) {
@@ -2699,7 +2794,14 @@ function taskDates(plan, task) {
   return plan.map((step) => ({ ...step, title: fix(step.title), check: step.check ? fix(step.check) : step.check }));
 }
 function sendAsk(task) {
-  const trimEdge = (s) => s.trim().replace(/^[("']+/, "").replace(/[)"']+$/, "").trim();
+  const trimEdge = (s) => {
+    const t = s.trim();
+    let start = 0;
+    while (start < t.length && (t[start] === "(" || t[start] === '"' || t[start] === "'")) start += 1;
+    let end = t.length;
+    while (end > start && (t[end - 1] === ")" || t[end - 1] === '"' || t[end - 1] === "'")) end -= 1;
+    return t.slice(start, end).trim();
+  };
   const sentences = task.split(/(?<=[.!?])\s+|\n+/).map(trimEdge);
   const person = /\b(?:[Tt]ell|[Ee]-?mail|[Nn]otify|[Mm]essage|[Ll]et)\s+([A-Z][a-z]+)\b/;
   return sentences.find(
@@ -2888,7 +2990,7 @@ async function rankedHistory(past, units, query, score, size = 10) {
 var BARE = /^(generic|group|list|listitem|region|main|navigation|banner|contentinfo|complementary|article|section|separator|img|row|rowgroup|table|cell|paragraph|document|form|menu|toolbar)$/;
 var MEMORY_ITEMS = 4e3;
 function factText(line) {
-  let text = line.replace(/\[(ref|cursor|active)[^\]]*\]/g, "").trim().replace(/^-\s*/, "").trim();
+  let text = line.replace(/\[(ref|cursor|active)[^\]\r\n[]*\]/g, "").trim().replace(/^-\s*/, "").trim();
   if (text.endsWith(":")) text = text.slice(0, -1).trim();
   if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
     text = text.slice(1, -1).trim();
@@ -2995,10 +3097,12 @@ function rowOf(snapshot, ref) {
 }
 var COUNT_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
 function countMet(title, snapshot) {
-  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(.+)$/i.exec(title.trim());
+  const m = /^add\s+(a|an|one|two|three|four|five|\d+)\s+(\S[\s\S]*)$/i.exec(title.trim());
   if (!m) return null;
   const want = COUNT_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
-  const rest = m[2].split(/\s+(?:to|for|on|in)\b/i)[0] ?? "";
+  const restTokens = m[2].trim().split(/\s+/);
+  const stopIdx = restTokens.findIndex((tok) => /^(?:to|for|on|in)$/i.test(tok));
+  const rest = (stopIdx === -1 ? restTokens : restTokens.slice(0, stopIdx)).join(" ");
   const noun = rest.trim().replace(/s$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
   const seen = new RegExp(`\\b${noun}s?\\s*:\\s*(\\d+)`, "i").exec(snapshot);
   if (!seen) return null;
@@ -3393,10 +3497,39 @@ async function reply(call) {
   }
 }
 function bare2(line) {
-  return line.replace(/\s+#.*$/, "").trim();
+  for (let i = 1; i < line.length; i++) {
+    if (line[i] === "#" && /\s/.test(line[i - 1])) return line.slice(0, i).trim();
+  }
+  return line.trim();
 }
 function sansFrame(line) {
   return line.replace(/\bf\d+(e\d+)\b/g, "$1");
+}
+function extractRef(line) {
+  let pos = 0;
+  while (true) {
+    const start = line.indexOf("[ref=", pos);
+    if (start === -1) return void 0;
+    const valStart = start + 5;
+    const end = line.indexOf("]", valStart);
+    if (end === -1) return void 0;
+    if (end > valStart) return line.slice(valStart, end);
+    pos = end + 1;
+  }
+}
+function extractAllRefs(snapshot) {
+  const refs = [];
+  let pos = 0;
+  while (true) {
+    const start = snapshot.indexOf("[ref=", pos);
+    if (start === -1) break;
+    const valStart = start + 5;
+    const end = snapshot.indexOf("]", valStart);
+    if (end === -1) break;
+    if (end > valStart) refs.push(snapshot.slice(valStart, end));
+    pos = end + 1;
+  }
+  return refs;
 }
 function subgoalText(step, within, notes) {
   const check = step.check ? ` (done when: ${step.check})` : "";
@@ -3441,7 +3574,15 @@ var PART_SPLIT = new RegExp(
   "i"
 );
 function taskParts(goal) {
-  const text = (goal.split(/ Known: /)[0] ?? goal).replace(/\s*\([^()]*\)\s*\.?\s*$/, "").trim();
+  let rawText = (goal.split(/ Known: /)[0] ?? goal).trimEnd();
+  const withoutDot = rawText.endsWith(".") ? rawText.slice(0, -1).trimEnd() : rawText;
+  if (withoutDot.endsWith(")")) {
+    const open = withoutDot.lastIndexOf("(");
+    if (open !== -1 && !withoutDot.slice(open + 1, -1).includes(")")) {
+      rawText = withoutDot.slice(0, open);
+    }
+  }
+  const text = rawText.trim();
   const parts = [];
   for (const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z])/)) {
     const please = /^please\b/i.test(sentence.trim());
@@ -3454,7 +3595,10 @@ function taskParts(goal) {
     for (let i = 0; i < cut.length; i += 2) {
       const raw = cut[i] ?? "";
       const clause = i === 0 ? place + raw : raw;
-      const part = clause.replace(/^(?:please|also|then|and)\s+/i, "").replace(/[.,;:!?)\]]+\s*$/, "").trim();
+      let end = clause.length;
+      while (end > 0 && /\s/.test(clause[end - 1])) end--;
+      while (end > 0 && /[.,;:!?)\]]/.test(clause[end - 1])) end--;
+      const part = clause.slice(0, end).replace(/^(?:please|also|then|and)\s+/i, "").trim();
       if (!part) continue;
       const sep = cut[i - 1] ?? "";
       if (pieces.length && !sep.includes(",") && /\band\b/i.test(sep) && part.split(/\s+/).length <= 2 && !/\s[A-Z]/.test(part))
@@ -3486,10 +3630,12 @@ function covers(titles, part) {
 }
 function accountSites(goal) {
   const list = /your accounts: ([^]*?)(?:\.\s*$|\.\s+[A-Z]|$)/.exec(goal.split(/ Known: /)[1] ?? "")?.[1] ?? "";
-  return [...list.matchAll(/\s*([^;()]+?)\s*\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map((m) => ({
-    title: m[1].trim(),
-    host: m[2].toLowerCase()
-  }));
+  return [...list.matchAll(/(?<![^;()])([^;()]+)\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map(
+    (m) => ({
+      title: m[1].trim(),
+      host: m[2].toLowerCase()
+    })
+  );
 }
 var siteWord = (w) => w.length > 2 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
 function taskStems(goal) {
@@ -3517,7 +3663,7 @@ function rowNamedControls(snapshot) {
     let first = "";
     for (let j = i + 1; j < lines.length && indent(lines[j]) > row[1].length; j += 1) {
       if (!first)
-        first = /- '?cell "([^"]*)"/.exec(lines[j])?.[1] ?? /- '?cell:\s*(.+)$/.exec(lines[j])?.[1] ?? "";
+        first = /- '?cell "([^"]*)"/.exec(lines[j])?.[1] ?? (/- '?cell:([^\n]*)$/.exec(lines[j])?.[1]?.trimStart() || "");
       if (CONTROL.test(lines[j])) at.push(j);
     }
     const label2 = (first || row[2] || "").replace(/["']/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
@@ -3548,7 +3694,7 @@ function withoutControls(snapshot, refused, asked) {
   const indent = (l) => l.match(/^\s*/)?.[0].length ?? 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const ref = /\[ref=([^\]]+)\]/.exec(line)?.[1];
+    const ref = extractRef(line);
     const name = /^\s*- '?button "([^"]+)"/.exec(line)?.[1] ?? "";
     const verb = name ? new RegExp(`^\\W*(${LOSS_VERBS})\\b`, "i").exec(name)?.[1]?.toLowerCase() : void 0;
     const loss = verb && !new RegExp(`\\b${verb.replace(/e$/, "")}`, "i").test(asked);
@@ -3562,7 +3708,7 @@ function withoutControls(snapshot, refused, asked) {
   return out.join("\n");
 }
 function siteOfStep(title, goal) {
-  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+)?(.+?)\s*$/i.exec(title.trim())?.[1]?.toLowerCase();
+  const name = /^(?:open|go to|navigate to|visit|switch to)\s+(?:the\s+(?=\S))?(.+)$/i.exec(title.trim())?.[1]?.toLowerCase();
   if (!name) return null;
   return accountSites(goal).find((x) => x.title.toLowerCase() === name || x.host === name) ?? null;
 }
@@ -3610,7 +3756,7 @@ function linksTo(home, snapshot) {
 }
 function jobWords(part) {
   return part.replace(
-    /\s+(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i,
+    /(?<=\s)(?:that|which|who|whose|so that|so it|when|where|if|unless|as long as)\b.*$/i,
     ""
   ).trim() || part;
 }
@@ -3686,25 +3832,29 @@ function seeTables(memory, snapshot) {
 var DONE_VERBS = /* @__PURE__ */ new WeakMap();
 var COLUMN_PICKED = /* @__PURE__ */ new WeakSet();
 function perSiteParts(part, sites) {
-  const m = /^(\S+)\s+(.+)$/.exec(part.trim());
-  if (!m || sites.length < 2) return [part];
+  const trimmed = part.trim();
+  const ws = trimmed.search(/\s/);
+  if (ws === -1 || sites.length < 2) return [part];
+  const verb = trimmed.slice(0, ws);
+  const rest = trimmed.slice(ws).trimStart();
+  if (!rest) return [part];
   const titleWords = sites.map(
     ({ title }) => (title.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord)
   );
   const shared = new Set(titleWords[0].filter((w) => titleWords.every((t) => t.includes(w))));
-  const objects = m[2].split(/\s*,\s*(?:and\s+)?|\s+and\s+/);
+  const objects = rest.split(/,\s*(?:and\s+)?|(?<=\s)and(?=\s)/).map((o) => o.trim());
   const named = objects.map((o) => {
     const words = (o.toLowerCase().match(/[a-z]{2,}/g) ?? []).map(siteWord);
     return titleWords.findIndex((t) => t.some((w) => !shared.has(w) && words.includes(w)));
   });
   if (objects.length < 2 || named.some((i) => i < 0) || new Set(named).size !== named.length)
     return [part];
-  return objects.map((o) => `${m[1]} ${o}`);
+  return objects.map((o) => `${verb} ${o}`);
 }
 function taskStatements(goal) {
   const text = (goal.split(/ Known: /)[0] ?? goal).trim();
   return text.split(/(?<=[.!?])\s+(?=[A-Z])/).map((x) => x.trim()).filter(
-    (x) => x.length > 8 && !/^(hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?\s*$/i.test(x) && taskParts(x).length === 0
+    (x) => x.length > 8 && !/^(?:hi|hello|hey|dear|thanks|thank you|cheers)\b[^,]*,?$/i.test(x) && taskParts(x).length === 0
   );
 }
 var OWN_DETAILS = /\b(moved|move house|new address|my address|address|phone number|contact details|my details|email address|surname|name change)\b/i;
@@ -3824,7 +3974,9 @@ function senderSite(snapshot, url) {
   if (!onMailSite(snapshot, url)) return null;
   const here = hostOf(url);
   const domains = new Set(
-    [...snapshot.matchAll(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map((m) => m[1].toLowerCase())
+    [...snapshot.matchAll(/(?<![\w.+-])[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)].map(
+      (m) => m[1].toLowerCase()
+    )
   );
   const lines = snapshot.split("\n");
   const sites = /* @__PURE__ */ new Set();
@@ -4229,7 +4381,10 @@ async function runLevel(input, given, level) {
   let unreadable = 0;
   const failed = /* @__PURE__ */ new Set();
   const dead = /* @__PURE__ */ new Set();
-  const clickKey = (l) => sansFrame(l.replace(/\s*#.*$/, "").trim());
+  const clickKey = (l) => {
+    const hash = l.indexOf("#");
+    return sansFrame((hash === -1 ? l : l.slice(0, hash)).trim());
+  };
   const refused = /* @__PURE__ */ new Set();
   if (!SEEKING.has(level.memory)) SEEKING.set(level.memory, { now: null, sought: /* @__PURE__ */ new Set() });
   const seeking = SEEKING.get(level.memory);
@@ -5825,7 +5980,12 @@ ${level.memory.text}`);
   }
 }
 function clickedNamed(title, line, snapshot) {
-  const named = /^(?:click|press|tap|hit)\s+(?:the\s+)?"?(.+?)"?(?:\s+(?:button|link))?\.?$/i.exec(title.trim())?.[1]?.toLowerCase();
+  let rawName = /^(?:click|press|tap|hit)\s+(?:the\s+(?=\S))?(.+)$/i.exec(title.trim())?.[1] ?? "";
+  if (rawName.endsWith(".")) rawName = rawName.slice(0, -1);
+  rawName = rawName.replace(/(?<=\s)(?:button|link)$/i, "").trimEnd();
+  if (rawName.length > 1 && rawName.startsWith('"')) rawName = rawName.slice(1);
+  if (rawName.length > 1 && rawName.endsWith('"')) rawName = rawName.slice(0, -1);
+  const named = rawName.toLowerCase();
   const ref = /^(?:click|dblclick)\(\s*([a-z0-9]+)/i.exec(line)?.[1];
   if (!named || !ref) return false;
   const at = parsedLines(snapshot).find((l) => l.ref === ref);
@@ -5885,12 +6045,12 @@ function bestByNote(words, snapshot) {
   let bestScore = 0;
   let tie = false;
   for (const row of snapshot.split("\n")) {
-    const at = /\[ref=([^\]]+)\]/.exec(row);
+    const rowRef = extractRef(row);
     const name = /"([^"]+)"/.exec(row)?.[1]?.toLowerCase();
-    if (!at || !name) continue;
+    if (!rowRef || !name) continue;
     const score = words.filter((w) => name.includes(w)).length;
     if (score > bestScore) {
-      best = at[1] ?? "";
+      best = rowRef;
       bestScore = score;
       tie = false;
     } else if (score === bestScore && score > 0) tie = true;
@@ -5927,7 +6087,7 @@ function staleRefFix(line, snapshot) {
   const call = /^([a-z_]+)\(\s*((?:f\d+)?e(\d+))\b/.exec(line);
   if (!call) return null;
   const [, , ref, num] = call;
-  const refs = [...snapshot.matchAll(/\[ref=([^\]]+)\]/g)].map((m) => m[1] ?? "");
+  const refs = extractAllRefs(snapshot);
   const bare3 = line.replace(/\)\s+#\s.*$/s, ")");
   const sameNumber = refs.filter((r) => r !== ref && new RegExp(`^(?:f\\d+)?e${num}$`).test(r));
   if (sameNumber.length === 1) return bare3.replace(ref, sameNumber[0]);
@@ -5940,12 +6100,12 @@ function staleRefFix(line, snapshot) {
   let bestScore = 0;
   let tie = false;
   for (const row of snapshot.split("\n")) {
-    const at = /\[ref=([^\]]+)\]/.exec(row);
+    const rowRef = extractRef(row);
     const name = /"([^"]+)"/.exec(row)?.[1]?.toLowerCase();
-    if (!at || !name) continue;
+    if (!rowRef || !name) continue;
     const score = words.filter((w) => name.includes(w)).length;
     if (score > bestScore) {
-      best = at[1] ?? "";
+      best = rowRef;
       bestScore = score;
       tie = false;
     } else if (score === bestScore && score > 0) tie = true;

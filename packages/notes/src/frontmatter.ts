@@ -29,6 +29,17 @@ export function joinFrontmatter(frontmatter: string, body: string): string {
 
 export type YamlValue = string | number | boolean | null | YamlValue[]
 
+function stripInlineComment(v: string): string {
+  for (let i = 1; i < v.length; i++) {
+    if (v[i] === '#' && /\s/.test(v[i - 1]!) && v.indexOf('\n', i) === -1) {
+      let start = i - 1
+      while (start > 0 && /\s/.test(v[start - 1]!)) start--
+      return v.slice(0, start)
+    }
+  }
+  return v
+}
+
 function scalar(raw: string): YamlValue {
   const v = raw.trim()
   if (v === '' || v === '~' || v === 'null') return null
@@ -39,7 +50,7 @@ function scalar(raw: string): YamlValue {
     const inner = v.slice(1, -1)
     return v[0] === '"' ? inner.replace(/\\"/g, '"').replace(/\\n/g, '\n') : inner.replace(/''/g, "'")
   }
-  return v.replace(/\s+#.*$/, '')
+  return stripInlineComment(v)
 }
 
 function inlineList(raw: string): YamlValue[] {
@@ -80,22 +91,27 @@ export function parseFrontmatter(yaml: string): Record<string, YamlValue> {
   let key: string | null = null
   for (const line of lines) {
     if (!line.trim() || line.trimStart().startsWith('#')) continue
-    const item = /^\s*-\s+(.*)$/.exec(line)
-    if (item && key) {
+    const trimmed = line.trimStart()
+    if (key && trimmed.length > 1 && trimmed[0] === '-' && /\s/.test(trimmed[1]!)) {
       const cur = out[key]
       const list = Array.isArray(cur) ? cur : []
-      list.push(scalar(item[1] ?? ''))
+      list.push(scalar(trimmed.slice(2)))
       out[key] = list
       continue
     }
-    const kv = /^([^\s:#][^:]*?)\s*:(?:\s+(.*)|\s*)$/.exec(line)
-    if (kv && !/^\s/.test(line)) {
-      key = (kv[1] ?? '').trim()
-      const raw = kv[2] ?? ''
-      if (raw.trim().startsWith('[') && raw.trim().endsWith(']')) out[key] = inlineList(raw)
-      else if (raw.trim() === '' || raw.trim() === '|' || raw.trim() === '>') out[key] = raw.trim() ? '' : null
-      else out[key] = scalar(raw)
-      continue
+    if (line.length > 0 && !/\s/.test(line[0]!) && line[0] !== ':' && line[0] !== '#') {
+      const colonIdx = line.indexOf(':')
+      if (colonIdx > 0) {
+        const afterColon = line.slice(colonIdx + 1)
+        if (afterColon.length === 0 || /\s/.test(afterColon[0]!)) {
+          key = line.slice(0, colonIdx).trim()
+          const raw = afterColon.trim()
+          if (raw.startsWith('[') && raw.endsWith(']')) out[key] = inlineList(raw)
+          else if (raw === '' || raw === '|' || raw === '>') out[key] = raw ? '' : null
+          else out[key] = scalar(raw)
+          continue
+        }
+      }
     }
     // Continuation of a block scalar or nested map: append the raw line.
     if (key && typeof out[key] === 'string') out[key] = `${out[key] as string}${out[key] ? '\n' : ''}${line.trim()}`

@@ -23,10 +23,30 @@ const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/
 /** A dash between words: " - ", or "budget- what" (shorthand). Not "MVP-built" or "follow-up". */
 const INLINE_DASH = /\s-\s*|-\s+/
 
+function stripParentheticals(text: string): string {
+  let out = ''
+  let pos = 0
+  while (pos < text.length) {
+    const open = text.indexOf('(', pos)
+    if (open === -1) {
+      out += text.slice(pos)
+      break
+    }
+    const close = text.indexOf(')', open + 1)
+    if (close === -1) {
+      out += text.slice(pos)
+      break
+    }
+    out += text.slice(pos, open) + ' '
+    pos = close + 1
+  }
+  return out
+}
+
 /** The asks in a draft: its bulleted lines, or an inline dash list. Fewer than two is no list. */
 export function draftAsks(draft: string): string[] {
   const asks: string[] = []
-  for (const line of draft.replace(/\([^)]*\)/g, ' ').split('\n')) {
+  for (const line of stripParentheticals(draft).split('\n')) {
     const bullet = BULLET.exec(line)
     if (bullet) {
       asks.push(bullet[1]!.trim())

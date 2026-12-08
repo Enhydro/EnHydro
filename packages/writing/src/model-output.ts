@@ -26,8 +26,20 @@ export function stripThinking(raw: string): string {
 
 /** A small model's chatter before the answer: "Sure, here are the rewritten sentences:", "Here is
  *  the text:", "Certainly!", or the prompt's own "Text:" label echoed back. */
-const PREAMBLE =
-  /^\s*(?:(?:sure|certainly|of course|okay|ok|absolutely|got it)[,.!]?\s*)?(?:(?:here(?:'s| is| are)|below (?:is|are))\b[^\n]*?:\s*\n+)?(?:(?:rewritten|revised|improved|laid[- ]out|new|updated)?\s*(?:text|version|sentences?|paragraphs?)\s*:\s*\n+)?/i
+const PREAMBLE_ACK = /^(?:sure|certainly|of course|okay|ok|absolutely|got it)[,.!]?/i
+const PREAMBLE_INTRO = /^(?:here(?:'s| is| are)|below (?:is|are))\b[^\n:]*:/i
+const PREAMBLE_LABEL_MOD = /^(?:rewritten|revised|improved|laid[- ]out|new|updated)\b/i
+const PREAMBLE_LABEL_NOUN = /^(?:text|version|sentences?|paragraphs?)[ \t]*:/i
+
+function skipWsWithNewline(s: string, pos: number): number | null {
+  let lastNl = -1
+  let i = pos
+  while (i < s.length && /\s/.test(s[i]!)) {
+    if (s[i] === '\n') lastNl = i
+    i++
+  }
+  return lastNl === -1 ? null : lastNl + 1
+}
 
 /**
  * The answer without the chatter a small model puts before it. Only a leading run that ends in a
@@ -35,11 +47,38 @@ const PREAMBLE =
  * "Here is" stays.
  */
 export function stripPreamble(raw: string): string {
-  const m = PREAMBLE.exec(raw)
-  if (!m || !m[0].trim()) return raw
+  const s = raw.trimStart()
+  let pos = 0
+
+  const ack = PREAMBLE_ACK.exec(s)
+  if (ack) {
+    pos = ack[0].length
+    while (pos < s.length && /\s/.test(s[pos]!)) pos++
+  }
+
+  const intro = PREAMBLE_INTRO.exec(s.slice(pos))
+  if (intro) {
+    const after = skipWsWithNewline(s, pos + intro[0].length)
+    if (after !== null) pos = after
+  }
+
+  let labelPos = pos
+  const mod = PREAMBLE_LABEL_MOD.exec(s.slice(labelPos))
+  if (mod) {
+    labelPos += mod[0].length
+    while (labelPos < s.length && /\s/.test(s[labelPos]!)) labelPos++
+  }
+  const noun = PREAMBLE_LABEL_NOUN.exec(s.slice(labelPos))
+  if (noun) {
+    const after = skipWsWithNewline(s, labelPos + noun[0].length)
+    if (after !== null) pos = after
+  }
+
+  if (pos === 0) return raw
+  const matched = s.slice(0, pos)
   // A bare "Sure!" with no colon line after it: only drop it when a line break follows.
-  if (!/[:\n]/.test(m[0])) return raw
-  const rest = raw.slice(m[0].length)
+  if (!/[:\n]/.test(matched)) return raw
+  const rest = s.slice(pos)
   return rest.trim() ? rest : raw
 }
 

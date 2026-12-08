@@ -29,7 +29,18 @@ export interface MdBlock {
   level?: number
 }
 
-const ITEM_RE = /^(\s*)([-*+•◦▪‣]|\d+[.)])[ \t]+(.*)$/
+const ITEM_MARKER_RE = /^([-*+•◦▪‣]|\d+[.)])[ \t]+/
+
+function parseListItem(line: string): { indent: string; marker: string; rest: string } | null {
+  const trimmed = line.trimStart()
+  const m = ITEM_MARKER_RE.exec(trimmed)
+  if (!m) return null
+  return {
+    indent: line.slice(0, line.length - trimmed.length),
+    marker: m[1]!,
+    rest: trimmed.slice(m[0].length)
+  }
+}
 // A lead label: emphasised text ending in a colon (inside or right after the emphasis), or up to
 // six plain words and a colon.
 const LABEL_RE =
@@ -88,22 +99,22 @@ export function markdownBlocks(md: string): MdBlock[] {
       continue
     }
     let j = i
-    if (ITEM_RE.test(line)) {
+    if (parseListItem(line)) {
       // A list runs over item lines and their indented or lazy continuations, until a blank line
       // followed by a non-item, or a structure change.
       const items: MdListItem[] = []
       const ordered = /^\s*\d/.test(line)
       while (j < lines.length) {
         const l = lines[j] as string
-        const m = ITEM_RE.exec(l)
+        const m = parseListItem(l)
         if (m) {
-          const { label, body } = labelOf(m[3] as string)
-          items.push({ indent: m[1] as string, marker: m[2] as string, label, body })
+          const { label, body } = labelOf(m.rest)
+          items.push({ indent: m.indent, marker: m.marker, label, body })
         } else if (!blank(j) && items.length) {
           const last = items[items.length - 1] as MdListItem
           last.body += `\n${l.trim()}`
         } else if (blank(j)) {
-          if (j + 1 < lines.length && ITEM_RE.test(lines[j + 1] as string)) {
+          if (j + 1 < lines.length && parseListItem(lines[j + 1] as string)) {
             j++
             continue
           }
@@ -118,7 +129,7 @@ export function markdownBlocks(md: string): MdBlock[] {
     const kind: MdBlockKind = t.startsWith('>') ? 'quote' : t.startsWith('|') ? 'table' : 'paragraph'
     while (j + 1 < lines.length && !blank(j + 1)) {
       const next = (lines[j + 1] as string).trimStart()
-      if (kind === 'paragraph' && (ITEM_RE.test(lines[j + 1] as string) || /^#{1,6}\s/.test(next) || /^(`{3,}|~{3,})/.test(next))) break
+      if (kind === 'paragraph' && (parseListItem(lines[j + 1] as string) || /^#{1,6}\s/.test(next) || /^(`{3,}|~{3,})/.test(next))) break
       j++
     }
     push(kind, i, j)
@@ -127,11 +138,55 @@ export function markdownBlocks(md: string): MdBlock[] {
   return blocks
 }
 
-const LINK_RE = /\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<(https?:\/\/[^>\s]+)>|(?<![(<\w])(https?:\/\/[^\s)>\]]+)/g
-
 /** Every link target in the text (Markdown links, autolinks, bare URLs), in order. */
 export function linkTargets(md: string): string[] {
-  return [...md.matchAll(LINK_RE)].map((m) => (m[1] ?? m[2] ?? m[3]) as string)
+  const targets: string[] = []
+  let i = 0
+  while (i < md.length) {
+    if (md.startsWith('](', i)) {
+      let j = i + 2
+      while (j < md.length && !/[\s)]/.test(md[j]!)) j++
+      if (j > i + 2) {
+        if (md[j] === ')') {
+          targets.push(md.slice(i + 2, j))
+          i = j + 1
+          continue
+        }
+        if (j < md.length && /\s/.test(md[j]!)) {
+          let k = j
+          while (k < md.length && /\s/.test(md[k]!)) k++
+          if (md[k] === '"') {
+            const q = md.indexOf('"', k + 1)
+            if (q !== -1 && md[q + 1] === ')') {
+              targets.push(md.slice(i + 2, j))
+              i = q + 2
+              continue
+            }
+          }
+        }
+      }
+    } else if (md[i] === '<' && (md.startsWith('<http://', i) || md.startsWith('<https://', i))) {
+      let j = i + 1
+      while (j < md.length && !/[\s>]/.test(md[j]!)) j++
+      const minLen = md.startsWith('<https://', i) ? 9 : 8
+      if (md[j] === '>' && j > i + minLen) {
+        targets.push(md.slice(i + 1, j))
+        i = j + 1
+        continue
+      }
+    } else if ((md.startsWith('http://', i) || md.startsWith('https://', i)) && (i === 0 || !/[(\w<]/.test(md[i - 1]!))) {
+      let j = i
+      while (j < md.length && !/[\s)>\]]/.test(md[j]!)) j++
+      const minLen = md.startsWith('https://', i) ? 8 : 7
+      if (j > i + minLen) {
+        targets.push(md.slice(i, j))
+        i = j
+        continue
+      }
+    }
+    i++
+  }
+  return targets
 }
 
 export interface BlockShape {
@@ -246,12 +301,26 @@ export function undoAddedStructure(source: string, rewritten: string): { text: s
   }
   if (!src.some((b) => b.kind === 'heading')) {
     const before = text
-    text = text.replace(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm, (_m, h: string) => (/[.!?…:]$/.test(h) ? h : `${h}.`))
+    text = text
+      .split('\n')
+      .map((line) => {
+        const m = /^ {0,3}#{1,6}[ \t]+/.exec(line)
+        if (!m) return line
+        const rest = line.slice(m[0].length)
+        if (!rest) return line
+        let end = rest.length
+        while (end > 1 && (rest[end - 1] === ' ' || rest[end - 1] === '\t')) end--
+        while (end > 1 && rest[end - 1] === '#') end--
+        while (end > 1 && (rest[end - 1] === ' ' || rest[end - 1] === '\t')) end--
+        const h = rest.slice(0, end)
+        return /[.!?…:]$/.test(h) ? h : `${h}.`
+      })
+      .join('\n')
     if (text !== before) undone.push('added headings turned into sentences')
   }
   if (!/(\*\*|__)\S/.test(source)) {
     const before = text
-    text = text.replace(/(\*\*|__)(\S(?:.*?\S)?)\1/g, '$2')
+    text = stripBoldRuns(text, true)
     if (text !== before) undone.push('added bold removed')
   }
   return { text, undone }
@@ -293,9 +362,27 @@ export function keepsWords(source: string, laidOut: string, joinersMayGo = 0): {
   return { same: true }
 }
 
+const TIGHT_ITEM_RE = /^[ \t]*(?:[-*+•◦▪‣]|\d+[.)])[ \t]+/
+
 /** Blank lines between the items of one list come out: a list someone wrote tight stays tight. */
 export function tightenLists(md: string): string {
-  return md.replace(/^([ \t]*(?:[-*+•◦▪‣]|\d+[.)])[ \t]+.*)\n(?:[ \t]*\n)+(?=[ \t]*(?:[-*+•◦▪‣]|\d+[.)])[ \t]+)/gm, '$1\n')
+  const lines = md.split('\n')
+  const out: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]!
+    out.push(line)
+    if (TIGHT_ITEM_RE.test(line)) {
+      let j = i + 1
+      while (j < lines.length && /^[ \t]*$/.test(lines[j]!)) j++
+      if (j > i + 1 && j < lines.length && TIGHT_ITEM_RE.test(lines[j]!)) {
+        i = j
+        continue
+      }
+    }
+    i++
+  }
+  return out.join('\n')
 }
 
 /** A label's text without its emphasis: '*Pilot:*' and 'Pilot:' read the same. */
@@ -370,15 +457,50 @@ export function markdownToBullets(markdown: string, bullet: string | null): stri
     .join('\n')
 }
 
+function stripBoldRuns(text: string, requireNonSpaceEdges: boolean): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]
+    if ((ch === '*' || ch === '_') && text[i + 1] === ch) {
+      const delim = ch === '*' ? '**' : '__'
+      const next = text[i + 2]
+      if (next !== undefined && (!requireNonSpaceEdges || !/\s/.test(next))) {
+        const nl = text.indexOf('\n', i + 2)
+        const lineEnd = nl === -1 ? text.length : nl
+        let close = text.indexOf(delim, i + 3)
+        if (requireNonSpaceEdges) {
+          while (close !== -1 && close < lineEnd && /\s/.test(text[close - 1]!)) {
+            close = text.indexOf(delim, close + 1)
+          }
+        }
+        if (close !== -1 && close < lineEnd) {
+          out += text.slice(i + 2, close)
+          i = close + 2
+          continue
+        }
+      }
+    }
+    out += ch
+    i++
+  }
+  return out
+}
+
+const PLAIN_ITEM_RE = /^(?:([-*+•])|(\d+)[.)])[ \t]+/
+
 /** Markdown read as plain text, for display and plain fields: "•" bullets, numbers kept, no markers. */
 export function markdownPlain(md: string): string {
   return md
     .split('\n')
     .map((line) => {
-      const item = /^(\s*)(?:([-*+•])|(\d+)[.)])[ \t]+(.*)$/.exec(line)
-      const body = item ? `${item[1]}${item[3] !== undefined ? `${item[3]}.` : '•'} ${item[4]}` : line.replace(/^#{1,6}\s+/, '').replace(/^>\s?/, '')
-      return body
-        .replace(/(\*\*|__)(.+?)\1/g, '$2')
+      const trimmed = line.trimStart()
+      const item = PLAIN_ITEM_RE.exec(trimmed)
+      const indent = item ? line.slice(0, line.length - trimmed.length) : ''
+      const body = item
+        ? `${indent}${item[2] !== undefined ? `${item[2]}.` : '•'} ${trimmed.slice(item[0].length)}`
+        : line.replace(/^#{1,6}\s+/, '').replace(/^>\s?/, '')
+      return stripBoldRuns(body, false)
         .replace(/(?<![\w*])([*_])(?!\s)(.+?)\1(?![\w*])/g, '$2')
         .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => (label === href ? href : `${label} (${href})`))
         .replace(/`([^`]+)`/g, '$1')

@@ -3765,11 +3765,32 @@ function hasValidManifestShape(manifest, requireRoles) {
 function isMmproj(fileName) {
   return /(?:^|[-_.])(mmproj|projector)(?:[-_.]|$)/i.test(fileName);
 }
+function extractProjectorPrecision(fileName) {
+  if (fileName.slice(-5).toLowerCase() !== ".gguf") return void 0;
+  const stem = fileName.slice(0, -5);
+  let j = stem.length - 1;
+  while (j >= 0 && /[a-z0-9_]/i.test(stem[j])) {
+    j--;
+  }
+  const run = stem.slice(j + 1);
+  if (!run) return void 0;
+  if (j >= 0 && (stem[j] === "-" || stem[j] === ".") && /^(?:iq\d[a-z0-9_]*|q\d[a-z0-9_]*|bf16|fp16|f16|f32)$/i.test(run)) {
+    return run;
+  }
+  const parts = run.split("_");
+  for (let i = 1; i < parts.length; i++) {
+    if (/^(?:iq|q)\d/i.test(parts[i])) {
+      return parts.slice(i).join("_");
+    }
+    if (i === parts.length - 1 && /^(?:bf16|fp16|f16|f32)$/i.test(parts[i])) {
+      return parts[i];
+    }
+  }
+  return void 0;
+}
 function projectorVariant(file) {
   if (!file) return null;
-  const precision = file.name.match(
-    /[-_.](iq\d[a-z0-9_]*|q\d[a-z0-9_]*|bf16|fp16|f16|f32)\.gguf$/i
-  )?.[1];
+  const precision = extractProjectorPrecision(file.name);
   return {
     role: "projector",
     precision: precision?.toLowerCase() ?? null,

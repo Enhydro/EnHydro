@@ -118,7 +118,12 @@ function audioFilename(mime) {
 }
 var identityHost = (u) => u;
 function trimUrl(u) {
-  return (u ?? "").trim().replace(/\/+$/, "");
+  const trimmed = (u ?? "").trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 47) {
+    end--;
+  }
+  return end === trimmed.length ? trimmed : trimmed.slice(0, end);
 }
 function resolve(dedicatedRaw, gatewayRaw, audioPath, displayHost) {
   const dedicated = trimUrl(dedicatedRaw);
@@ -475,8 +480,6 @@ var SpeechEndpointTimer = class {
     this.onEnded = onEnded;
     this.log = log;
   }
-  onEnded;
-  log;
   floor = null;
   floorSamples = 0;
   handsFree = false;
@@ -773,9 +776,9 @@ var micShouldBeOpen = (session) => session.state === "listen";
 var speechMayPlay = (session) => session.state === "speak";
 
 // src/spoken-text.ts
-var PICTOGRAPHS = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{FE0E}\u{200D}\u{20E3}]/gu;
+var PICTOGRAPHS = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}]|\u{FE0F}|\u{FE0E}|\u{200D}|\u{20E3}/gu;
 function spokenText(text) {
-  return text.replace(PICTOGRAPHS, "").replace(/[ \t]{2,}/g, " ").replace(/ +([.,!?;:])/g, "$1").replace(/^[ \t]+|[ \t]+$/gm, "").trim();
+  return text.replace(PICTOGRAPHS, "").replace(/[ \t]{2,}/g, " ").replace(/ ([.,!?;:])/g, "$1").replace(/^[ \t]+|[ \t]+$/gm, "").trim();
 }
 var SPEECH_CHUNK_MAX_CHARS = 300;
 var SENTENCE_END = /(?<=[.!?…]["'”’)\]]*)\s+|\n+/u;
@@ -783,14 +786,17 @@ var CLAUSE_END = /(?<=[,;:—–])\s+/u;
 function pack(max) {
   return (runs, piece) => {
     const last = runs.at(-1);
-    if (last !== void 0 && last.length + 1 + piece.length <= max) runs[runs.length - 1] = `${last} ${piece}`;
+    if (last !== void 0 && last.length + 1 + piece.length <= max)
+      runs[runs.length - 1] = `${last} ${piece}`;
     else runs.push(piece);
     return runs;
   };
 }
 function splitLong(sentence, max) {
   if (sentence.length <= max) return [sentence];
-  return sentence.split(CLAUSE_END).flatMap((clause) => clause.length <= max ? [clause] : clause.split(/\s+/).reduce(pack(max), [])).reduce(pack(max), []);
+  return sentence.split(CLAUSE_END).flatMap(
+    (clause) => clause.length <= max ? [clause] : clause.split(/\s+/).reduce(pack(max), [])
+  ).reduce(pack(max), []);
 }
 var FIRST_SPEECH_PASS_MAX_CHARS = 100;
 function openingClauses(sentence, max) {
@@ -815,7 +821,8 @@ function speechChunks(text, maxChars = SPEECH_CHUNK_MAX_CHARS) {
   for (const piece of pieces) {
     const last = passes.at(-1);
     const limit = Math.min(maxChars, 2 * (passes.at(-2)?.length ?? last.length));
-    if (open && last.length + 1 + piece.length <= limit) passes[passes.length - 1] = `${last} ${piece}`;
+    if (open && last.length + 1 + piece.length <= limit)
+      passes[passes.length - 1] = `${last} ${piece}`;
     else {
       passes.push(piece);
       open = true;
@@ -826,9 +833,25 @@ function speechChunks(text, maxChars = SPEECH_CHUNK_MAX_CHARS) {
 
 // src/live-transcript.ts
 var EMPTY_LIVE_TRANSCRIPT = { segments: [] };
+function stripBracketed(text, open, close) {
+  let start = text.indexOf(open);
+  if (start === -1) return text;
+  let out = "";
+  let cursor = 0;
+  while (start !== -1) {
+    const end = text.indexOf(close, start + 1);
+    if (end === -1) break;
+    out += text.slice(cursor, start) + " ";
+    cursor = end + 1;
+    start = text.indexOf(open, cursor);
+  }
+  return cursor === 0 ? text : out + text.slice(cursor);
+}
 function cleanLiveText(raw) {
   if (!raw) return "";
-  const stripped = raw.replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  const noBrackets = stripBracketed(raw, "[", "]");
+  const noParens = stripBracketed(noBrackets, "(", ")");
+  const stripped = noParens.replace(/\s+/g, " ").trim();
   return /[\p{L}\p{N}]/u.test(stripped) ? stripped : "";
 }
 function put(transcript, next) {
@@ -893,8 +916,6 @@ var LiveSegmenter = class {
     this.pauseMs = pauseMs;
     this.maxMs = maxMs;
   }
-  pauseMs;
-  maxMs;
   startedAt = 0;
   heard = false;
   lastSpeechAt = 0;

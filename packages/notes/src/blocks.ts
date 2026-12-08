@@ -159,7 +159,12 @@ export function applyBlockEdits(map: BlockMap, edits: BlockEdit[]): string {
       gap = b.gap
       from = e.keep
     } else {
-      content = e.text.replace(/(?:\r?\n)+$/, '')
+      let end = e.text.length
+      while (end > 0 && e.text[end - 1] === '\n') {
+        end--
+        if (end > 0 && e.text[end - 1] === '\r') end--
+      }
+      content = end === e.text.length ? e.text : e.text.slice(0, end)
       if (eol === '\r\n') content = content.replace(/\r?\n/g, '\r\n')
       const r = e.replaces !== undefined ? map.blocks[e.replaces] : undefined
       gap = r ? r.gap : DEFAULT_GAP.replace(/\n/g, eol)

@@ -696,7 +696,8 @@ export function guideProSummary(surface: GuideSurface, topics: FactsForPrompt[])
     if (t.pro) add(t.where, `- ${t.label}: ${t.tagline} [[show:${t.id}]]`)
     else
       for (const h of t.highlights)
-        if (/\(Pro\)$/.test(h)) add(t.where, `- ${h.replace(/\s*\(Pro\)$/, '')} [[show:${t.id}]]`)
+        if (h.endsWith('(Pro)'))
+          add(t.where, `- ${h.slice(0, -'(Pro)'.length).trimEnd()} [[show:${t.id}]]`)
   }
   const free = topics.filter(
     (t) => !t.pro && t.where === (surface === 'desktop' ? 'computer' : 'phone')
@@ -907,6 +908,36 @@ export function guideAnswerReveal<T>(
   return out
 }
 
+/** Strip `[[next:<id>|<label>]]` markers in linear time. */
+function stripNextMarkers(text: string): string {
+  const prefix = '[[next:'
+  const lower = text.toLowerCase()
+  let result = ''
+  let cursor = 0
+  let searchFrom = 0
+  while (searchFrom < text.length) {
+    const open = lower.indexOf(prefix, searchFrom)
+    if (open === -1) break
+    let i = open + prefix.length
+    while (i < text.length && /[a-z0-9-]/i.test(text[i]!)) i++
+    if (i === open + prefix.length || text[i] !== '|') {
+      searchFrom = open + prefix.length
+      continue
+    }
+    const labelStart = i + 1
+    const closeBracket = text.indexOf(']', labelStart)
+    if (closeBracket === -1) break
+    if (closeBracket === labelStart || text[closeBracket + 1] !== ']') {
+      searchFrom = closeBracket + 1
+      continue
+    }
+    result += text.slice(cursor, open)
+    cursor = closeBracket + 2
+    searchFrom = cursor
+  }
+  return result + text.slice(cursor)
+}
+
 /** A question left unanswered stays on screen but is not sent: two user turns in a row break
  * models that need user and assistant turns to alternate. Keeps the last `max` turns. */
 export function guideTurnsToSend<T extends { role: 'user' | 'assistant' }>(
@@ -922,8 +953,7 @@ export function guideTurnsToSend<T extends { role: 'user' | 'assistant' }>(
     return typeof content === 'string' && /\[\[(next|flow):/.test(content)
       ? {
           ...t,
-          content: content
-            .replace(NEXT, '')
+          content: stripNextMarkers(content)
             .replace(FLOW, '')
             .replace(/\n{3,}/g, '\n\n')
             .trim()

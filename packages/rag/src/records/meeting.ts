@@ -36,17 +36,29 @@ export function transcriptLine(startSeconds: number, speaker: string, text: stri
   return `[${formatTurnTime(startSeconds)}] ${speaker}: ${text.trim()}`;
 }
 
-const SPEAKER_LINE = /^\s*(?:\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*)?(?:(you|them|speaker \d+)\s*:\s*)?(.*)$/i;
+const TIME_PREFIX = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]/;
+const SPEAKER_PREFIX = /^(you|them|speaker \d+)\s*:/i;
 
 /**
  * A transcript line's time, speaker and words. Reads both the timed form (`[04:31] You: …`) and
  * the older untimed one (`You: …`). Speaker is null for an unlabelled line.
  */
 export function parseTranscriptLine(line: string): { time: string | null; speaker: string | null; text: string } {
-  const match = SPEAKER_LINE.exec(line);
-  if (!match) return { time: null, speaker: null, text: line.trim() };
-  const speaker = match[2] ? match[2].charAt(0).toUpperCase() + match[2].slice(1).toLowerCase() : null;
-  return { time: match[1] ?? null, speaker, text: (match[3] ?? '').trim() };
+  let rest = line.trimStart();
+  let time: string | null = null;
+  const timeMatch = TIME_PREFIX.exec(rest);
+  if (timeMatch) {
+    time = timeMatch[1] ?? null;
+    rest = rest.slice(timeMatch[0].length).trimStart();
+  }
+  let speaker: string | null = null;
+  const speakerMatch = SPEAKER_PREFIX.exec(rest);
+  if (speakerMatch) {
+    const rawSpeaker = speakerMatch[1]!;
+    speaker = rawSpeaker.charAt(0).toUpperCase() + rawSpeaker.slice(1).toLowerCase();
+    rest = rest.slice(speakerMatch[0].length);
+  }
+  return { time, speaker, text: rest.trim() };
 }
 
 /**
@@ -76,7 +88,7 @@ function splitText(text: string, maxTokens: number, countTokens: CountTokens): s
   if (countTokens(text) <= maxTokens) return [text];
   const charsPerToken = Math.max(1, text.length / Math.max(1, countTokens(text)));
   const maxChars = Math.max(80, Math.floor(maxTokens * charsPerToken));
-  const sentences = text.match(/[^.!?।]+[.!?।]+["')\]]*\s*|[^.!?।]+$/gu) ?? [text];
+  const sentences = text.match(/[^.!?।]+(?:[.!?।]+["')\]]*\s*)?/gu) ?? [text];
   const pieces: string[] = [];
   let current = '';
   for (const sentence of sentences) {

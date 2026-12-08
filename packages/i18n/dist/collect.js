@@ -2,7 +2,7 @@ import {
   TEXT_PROPS,
   hasWords,
   keyOf
-} from "./chunk-SSIEDTDT.js";
+} from "./chunk-KGUZLIUR.js";
 
 // src/collect.ts
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };

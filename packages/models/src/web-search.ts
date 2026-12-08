@@ -224,39 +224,153 @@ function textOf(fragment: string): string {
 
 // ---- parsers ------------------------------------------------------------------------------------
 
+/** Extract inner text of the first `<tag>…</tag>` (case-insensitive) in linear time. */
+function extractTagContent(text: string, tag: string): string | undefined {
+  const lower = text.toLowerCase()
+  const openTag = `<${tag.toLowerCase()}>`
+  const closeTag = `</${tag.toLowerCase()}>`
+  const start = lower.indexOf(openTag)
+  if (start === -1) return undefined
+  const contentStart = start + openTag.length
+  const end = lower.indexOf(closeTag, contentStart)
+  if (end === -1) return undefined
+  return text.slice(contentStart, end)
+}
+
 export function parseBingRss(xml: string): WebSearchResult[] {
   const results: WebSearchResult[] = []
   for (const item of xml.split('<item>').slice(1)) {
-    const title = /<title>([\s\S]*?)<\/title>/i.exec(item)?.[1]
-    const url = /<link>([\s\S]*?)<\/link>/i.exec(item)?.[1]
+    const title = extractTagContent(item, 'title')
+    const url = extractTagContent(item, 'link')
     if (!title || !url) continue
-    const description = /<description>([\s\S]*?)<\/description>/i.exec(item)?.[1] ?? ''
+    const description = extractTagContent(item, 'description') ?? ''
     results.push({ title: textOf(title), url: textOf(url), snippet: textOf(description) })
   }
   return results
 }
 
+function extractDdgLinks(html: string): Array<{ url: string; title: string }> {
+  const links: Array<{ url: string; title: string }> = []
+  let pos = 0
+  while (pos < html.length) {
+    const tagStart = html.indexOf('<a', pos)
+    if (tagStart === -1) break
+    const tagEnd = html.indexOf('>', tagStart + 2)
+    if (tagEnd === -1) break
+    const tag = html.slice(tagStart + 2, tagEnd)
+    const classIdx = tag.indexOf("class='result-link'")
+    if (classIdx === -1) {
+      pos = tagEnd + 1
+      continue
+    }
+    const hrefMatch = /href="(https?:\/\/[^"]+)"/.exec(tag.slice(0, classIdx))
+    if (!hrefMatch) {
+      pos = tagEnd + 1
+      continue
+    }
+    const closeEnd = html.indexOf('</a>', tagEnd + 1)
+    if (closeEnd === -1) break
+    links.push({ url: hrefMatch[1]!, title: html.slice(tagEnd + 1, closeEnd) })
+    pos = closeEnd + 4
+  }
+  return links
+}
+
+function extractDdgSnippets(html: string): string[] {
+  const snippets: string[] = []
+  const marker = "class='result-snippet'"
+  let pos = 0
+  while (pos < html.length) {
+    const start = html.indexOf(marker, pos)
+    if (start === -1) break
+    const tagEnd = html.indexOf('>', start + marker.length)
+    if (tagEnd === -1) break
+    const tdEnd = html.indexOf('</td>', tagEnd + 1)
+    if (tdEnd === -1) break
+    snippets.push(html.slice(tagEnd + 1, tdEnd))
+    pos = tdEnd + 5
+  }
+  return snippets
+}
+
 export function parseDuckDuckGoLite(html: string): WebSearchResult[] {
-  const links = [
-    ...html.matchAll(
-      /<a[^>]*href="(https?:\/\/[^"]+)"[^>]*class='result-link'[^>]*>([\s\S]*?)<\/a>/g
-    )
-  ]
-  const snippets = [...html.matchAll(/class='result-snippet'[^>]*>([\s\S]*?)<\/td>/g)]
-  return links.map((m, i) => ({
-    title: textOf(m[2] ?? ''),
-    url: decodeEntities(m[1] ?? ''),
-    snippet: snippets[i] ? textOf(snippets[i]![1] ?? '') : ''
+  const links = extractDdgLinks(html)
+  const snippets = extractDdgSnippets(html)
+  return links.map((link, i) => ({
+    title: textOf(link.title),
+    url: decodeEntities(link.url),
+    snippet: snippets[i] ? textOf(snippets[i]!) : ''
   }))
+}
+
+function extractFirstAnchorUrl(block: string): string | undefined {
+  let pos = 0
+  while (pos < block.length) {
+    const start = block.indexOf('<a', pos)
+    if (start === -1) return undefined
+    const end = block.indexOf('>', start + 2)
+    const segment = end === -1 ? block.slice(start + 2) : block.slice(start + 2, end)
+    const match = /href="(https?:\/\/[^"]+)"/.exec(segment)
+    if (match) return match[1]
+    if (end === -1) return undefined
+    pos = end + 1
+  }
+  return undefined
+}
+
+function extractBraveTitle(block: string): string | undefined {
+  // Primary: class="...title...">title<
+  let pos = 0
+  while (pos < block.length) {
+    const classIdx = block.indexOf('class="', pos)
+    if (classIdx === -1) break
+    const quoteEnd = block.indexOf('"', classIdx + 7)
+    if (quoteEnd === -1) break
+    if (!block.slice(classIdx + 7, quoteEnd).includes('title')) {
+      pos = quoteEnd + 1
+      continue
+    }
+    const gt = block.indexOf('>', quoteEnd + 1)
+    if (gt === -1) break
+    const lt = block.indexOf('<', gt + 1)
+    if (lt === -1) break
+    if (lt > gt + 1) return block.slice(gt + 1, lt)
+    pos = lt + 1
+  }
+
+  // Fallback: <a ... href="http..."> <span ...>title
+  pos = 0
+  while (pos < block.length) {
+    const aIdx = block.indexOf('<a', pos)
+    if (aIdx === -1) break
+    const gt1 = block.indexOf('>', aIdx + 2)
+    if (gt1 === -1) break
+    if (!/href="https?:\/\/[^"]*"/.test(block.slice(aIdx + 2, gt1))) {
+      pos = gt1 + 1
+      continue
+    }
+    let i = gt1 + 1
+    while (i < block.length && /\s/.test(block[i]!)) i++
+    if (!block.startsWith('<span', i)) {
+      pos = gt1 + 1
+      continue
+    }
+    const gt2 = block.indexOf('>', i + 5)
+    if (gt2 === -1) break
+    const lt = block.indexOf('<', gt2 + 1)
+    const textEnd = lt === -1 ? block.length : lt
+    if (textEnd > gt2 + 1) return block.slice(gt2 + 1, textEnd)
+    pos = gt2 + 1
+  }
+
+  return undefined
 }
 
 export function parseBravePage(html: string): WebSearchResult[] {
   const results: WebSearchResult[] = []
   for (const block of html.split(/class="result-wrapper/).slice(1)) {
-    const url = /<a[^>]*href="(https?:\/\/[^"]+)"/.exec(block)?.[1]
-    const title =
-      /class="[^"]*title[^"]*"[^>]*>([^<]+)</.exec(block)?.[1] ??
-      /<a[^>]*href="https?:\/\/[^"]*"[^>]*>\s*<span[^>]*>([^<]+)/.exec(block)?.[1]
+    const url = extractFirstAnchorUrl(block)
+    const title = extractBraveTitle(block)
     const snippet = braveSnippet(block)
     if (!title && !snippet) continue
     results.push({
@@ -268,24 +382,64 @@ export function parseBravePage(html: string): WebSearchResult[] {
   return results.length ? results : parseBraveLinks(html)
 }
 
+function extractClassElement(
+  block: string,
+  classPrefix: string,
+  closeTag: string
+): string | undefined {
+  const needle = `class="${classPrefix}`
+  const start = block.indexOf(needle)
+  if (start === -1) return undefined
+  const quoteEnd = block.indexOf('"', start + needle.length)
+  if (quoteEnd === -1) return undefined
+  const tagEnd = block.indexOf('>', quoteEnd + 1)
+  if (tagEnd === -1) return undefined
+  const closeIdx = block.indexOf(closeTag, tagEnd + 1)
+  if (closeIdx === -1) return undefined
+  return block.slice(tagEnd + 1, closeIdx)
+}
+
 /** The description by name first: a snippet-title span comes before it in the block. */
 function braveSnippet(block: string): string | undefined {
   return (
-    /class="snippet-description[^"]*"[^>]*>([\s\S]*?)<\/p>/.exec(block)?.[1] ??
-    /class="snippet[^"]*"[^>]*>([\s\S]*?)<\/p>/.exec(block)?.[1] ??
-    /class="snippet[^"]*"[^>]*>([\s\S]*?)<\/span>/.exec(block)?.[1]
+    extractClassElement(block, 'snippet-description', '</p>') ??
+    extractClassElement(block, 'snippet', '</p>') ??
+    extractClassElement(block, 'snippet', '</span>')
   )
 }
 
 /** Brave's older markup: any outbound link with a real title. */
 function parseBraveLinks(html: string): WebSearchResult[] {
   const results: WebSearchResult[] = []
-  for (const m of html.matchAll(
-    /<a[^>]*href="(https?:\/\/(?!search\.brave)[^"]*)"[^>]*>([^<]{10,})<\/a>/g
-  )) {
-    const title = textOf(m[2] ?? '')
-    if (!title.includes('Brave'))
-      results.push({ title, url: decodeEntities(m[1] ?? ''), snippet: '' })
+  let pos = 0
+  while (pos < html.length) {
+    const aIdx = html.indexOf('<a', pos)
+    if (aIdx === -1) break
+    const gt = html.indexOf('>', aIdx + 2)
+    if (gt === -1) break
+    const attrs = html.slice(aIdx + 2, gt)
+    const hrefMatch = /href="(https?:\/\/[^"]*)"/.exec(attrs)
+    if (!hrefMatch) {
+      pos = gt + 1
+      continue
+    }
+    const url = hrefMatch[1]!
+    const host = url.slice(url.indexOf('://') + 3)
+    if (host.startsWith('search.brave')) {
+      pos = gt + 1
+      continue
+    }
+    const lt = html.indexOf('<', gt + 1)
+    if (lt === -1) break
+    if (!html.startsWith('</a>', lt) || lt - (gt + 1) < 10) {
+      pos = lt + 1
+      continue
+    }
+    const title = textOf(html.slice(gt + 1, lt))
+    if (!title.includes('Brave')) {
+      results.push({ title, url: decodeEntities(url), snippet: '' })
+    }
+    pos = lt + 4
   }
   return results
 }
@@ -360,7 +514,9 @@ export function normalizeSearxngUrl(raw: string): string {
   let url = raw.trim()
   if (!url) return ''
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`
-  return url.replace(/\/+$/, '').replace(/\/search$/i, '')
+  while (url.endsWith('/')) url = url.slice(0, -1)
+  if (url.toLowerCase().endsWith('/search')) url = url.slice(0, -'/search'.length)
+  return url
 }
 
 /** The parts of the providers' JSON answers that lead to their result lists. */

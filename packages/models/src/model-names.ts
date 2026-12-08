@@ -80,9 +80,71 @@ const ENGINE_NAMES: Record<string, string> = {
 
 const MODEL_FILE_EXTENSION = /\.(?:gguf|bin|onnx|safetensors|ckpt|pt|pth|mlpackage|mlmodelc|json|txt)$/i
 const SPLIT_SUFFIX = /-\d{5}-of-\d{5}$/i
-const QUANT_SUFFIX =
-  /[-_.](?:(?:i?q\d(?:_[a-z0-9]+)*)|f16|f32|bf16|fp16|fp32|fp8|fp4|nvfp4|mxfp4|int8|int4|q4f16|ud[-_]q\d(?:_[a-z0-9]+)*)$/i
 const FORMAT_SUFFIX = /[-_.](?:gguf|ggml|onnx|mlx|awq|gptq|exl2)$/i
+
+const FIXED_QUANT_TOKENS = new Set([
+  'f16',
+  'f32',
+  'bf16',
+  'fp16',
+  'fp32',
+  'fp8',
+  'fp4',
+  'nvfp4',
+  'mxfp4',
+  'int8',
+  'int4',
+  'q4f16'
+])
+
+function isAsciiAlnum(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+function isQuantPrefixSep(ch: string): boolean {
+  return ch === '-' || ch === '_' || ch === '.'
+}
+
+/** Strip a trailing quantization tag (e.g. "-q4_k_m", "_ud-q4_0", ".bf16") in linear time. */
+function stripQuantSuffix(value: string): string {
+  let cutAt: number | null = null
+  let segEnd = value.length
+  let i = value.length - 1
+  if (i < 0 || !isAsciiAlnum(value.charCodeAt(i))) return value
+
+  while (i >= 0) {
+    while (i >= 0 && isAsciiAlnum(value.charCodeAt(i))) i--
+    const segStart = i + 1
+    if (segStart === segEnd) break
+    const seg = value.slice(segStart, segEnd).toLowerCase()
+    if (i < 0) break
+
+    const sep = value[i]!
+    if (!isQuantPrefixSep(sep)) break
+
+    if (segEnd === value.length && FIXED_QUANT_TOKENS.has(seg)) {
+      cutAt = i
+    }
+
+    if (/^i?q\d$/.test(seg)) {
+      cutAt = i
+      if (
+        i >= 4 &&
+        (sep === '-' || sep === '_') &&
+        value.slice(i - 2, i).toLowerCase() === 'ud' &&
+        isQuantPrefixSep(value[i - 3]!)
+      ) {
+        cutAt = i - 3
+      }
+    }
+
+    if (sep !== '_') break
+    segEnd = i
+    i--
+  }
+
+  return cutAt === null ? value : value.slice(0, cutAt)
+}
 
 function basename(value: string): string {
   return value.split(/[\\/]/).filter(Boolean).pop() ?? value
@@ -108,11 +170,12 @@ export function cleanModelName(raw: string): string {
   let previous = ''
   while (previous !== value) {
     previous = value
-    value = value
-      .replace(MODEL_FILE_EXTENSION, '')
-      .replace(SPLIT_SUFFIX, '')
-      .replace(FORMAT_SUFFIX, '')
-      .replace(QUANT_SUFFIX, '')
+    value = stripQuantSuffix(
+      value
+        .replace(MODEL_FILE_EXTENSION, '')
+        .replace(SPLIT_SUFFIX, '')
+        .replace(FORMAT_SUFFIX, '')
+    )
   }
   value = value.replace(/^ggml-/i, '')
   value = value

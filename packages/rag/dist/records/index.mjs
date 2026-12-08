@@ -12,7 +12,7 @@ import {
   setJaccard,
   temporalProximity,
   wordSet
-} from "../chunk-2HFX5KQO.mjs";
+} from "../chunk-534GXJQ3.mjs";
 import {
   sanitizePromptExcerpt
 } from "../chunk-5V65Y4QP.mjs";
@@ -420,7 +420,6 @@ var RecordSearchService = class {
   constructor(deps) {
     this.deps = deps;
   }
-  deps;
   async search(question, options = {}) {
     const now = options.now ?? Date.now();
     const limit = Math.max(1, options.limit ?? 10);
@@ -731,8 +730,6 @@ var Int8Index = class {
     this.calibration = calibration;
     this.rows = new Int8Array(capacity * dimensions);
   }
-  dimensions;
-  calibration;
   keys = [];
   slots = /* @__PURE__ */ new Map();
   rows;
@@ -895,12 +892,24 @@ function formatTurnTime(seconds) {
 function transcriptLine(startSeconds, speaker, text) {
   return `[${formatTurnTime(startSeconds)}] ${speaker}: ${text.trim()}`;
 }
-var SPEAKER_LINE = /^\s*(?:\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*)?(?:(you|them|speaker \d+)\s*:\s*)?(.*)$/i;
+var TIME_PREFIX = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]/;
+var SPEAKER_PREFIX = /^(you|them|speaker \d+)\s*:/i;
 function parseTranscriptLine(line) {
-  const match = SPEAKER_LINE.exec(line);
-  if (!match) return { time: null, speaker: null, text: line.trim() };
-  const speaker = match[2] ? match[2].charAt(0).toUpperCase() + match[2].slice(1).toLowerCase() : null;
-  return { time: match[1] ?? null, speaker, text: (match[3] ?? "").trim() };
+  let rest = line.trimStart();
+  let time = null;
+  const timeMatch = TIME_PREFIX.exec(rest);
+  if (timeMatch) {
+    time = timeMatch[1] ?? null;
+    rest = rest.slice(timeMatch[0].length).trimStart();
+  }
+  let speaker = null;
+  const speakerMatch = SPEAKER_PREFIX.exec(rest);
+  if (speakerMatch) {
+    const rawSpeaker = speakerMatch[1];
+    speaker = rawSpeaker.charAt(0).toUpperCase() + rawSpeaker.slice(1).toLowerCase();
+    rest = rest.slice(speakerMatch[0].length);
+  }
+  return { time, speaker, text: rest.trim() };
 }
 function meetingDocumentText(transcript) {
   return transcript.split("\n").map((line) => line.trim()).filter(Boolean).join("\n\n");
@@ -909,7 +918,7 @@ function splitText(text, maxTokens, countTokens) {
   if (countTokens(text) <= maxTokens) return [text];
   const charsPerToken = Math.max(1, text.length / Math.max(1, countTokens(text)));
   const maxChars = Math.max(80, Math.floor(maxTokens * charsPerToken));
-  const sentences = text.match(/[^.!?।]+[.!?।]+["')\]]*\s*|[^.!?।]+$/gu) ?? [text];
+  const sentences = text.match(/[^.!?।]+(?:[.!?।]+["')\]]*\s*)?/gu) ?? [text];
   const pieces = [];
   let current = "";
   for (const sentence of sentences) {

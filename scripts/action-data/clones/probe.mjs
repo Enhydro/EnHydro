@@ -25,7 +25,8 @@ const [ct, st] = InMemoryTransport.createLinkedPair()
 await Promise.all([server.connect(st), client.connect(ct)])
 const tool = async (name, a) => { const r = await client.callTool({ name, arguments: a }); const text = (r.content ?? []).map((p) => p.text ?? '').join('\n'); return { text, isError: Boolean(r.isError) } }
 const snap = async () => (await tool('browser_snapshot', { boxes: false })).text
-const nameOf = (s) => (s?.startsWith('/') && s.endsWith('/') ? new RegExp(s.slice(1, -1)) : s)
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const nameOf = (s) => (s?.startsWith('/') && s.endsWith('/') && s.length >= 2 ? new RegExp(escapeRegExp(s.slice(1, -1))) : s)
 
 if (!argv.includes('--no-login')) await app.login({ page, tool, sleep, sh: () => '' })
 if (opt('path')) { await tool('browser_navigate', { url: new URL(opt('path'), app.origin).href }); await sleep(2000) }

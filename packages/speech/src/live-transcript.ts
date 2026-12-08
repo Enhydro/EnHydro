@@ -35,17 +35,30 @@ export interface LiveTranscriptPart {
 
 export const EMPTY_LIVE_TRANSCRIPT: LiveTranscript = { segments: [] };
 
+function stripBracketed(text: string, open: string, close: string): string {
+  let start = text.indexOf(open);
+  if (start === -1) return text;
+  let out = '';
+  let cursor = 0;
+  while (start !== -1) {
+    const end = text.indexOf(close, start + 1);
+    if (end === -1) break;
+    out += text.slice(cursor, start) + ' ';
+    cursor = end + 1;
+    start = text.indexOf(open, cursor);
+  }
+  return cursor === 0 ? text : out + text.slice(cursor);
+}
+
 /**
  * Whisper's own markers for "nothing said here": [BLANK_AUDIO], [ Silence ], (music), and so on.
  * Stripped from every piece, so a marker is never shown and never sent as the person's words.
  */
 export function cleanLiveText(raw: string): string {
   if (!raw) return '';
-  const stripped = raw
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const noBrackets = stripBracketed(raw, '[', ']');
+  const noParens = stripBracketed(noBrackets, '(', ')');
+  const stripped = noParens.replace(/\s+/g, ' ').trim();
   // Only punctuation left: nothing was said. Letters and numbers of any script count as speech.
   return /[\p{L}\p{N}]/u.test(stripped) ? stripped : '';
 }

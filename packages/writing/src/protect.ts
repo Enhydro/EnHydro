@@ -66,7 +66,7 @@ export function protectedBlocks(text: string): [number, number][] {
         } else {
           open = { start: pos, fence: m[1] }
         }
-      } else if (/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(t) && t.includes('-')) {
+      } else if (isTableSeparatorRow(t)) {
         out.push([pos, lineEnd])
       }
     }
@@ -78,4 +78,12 @@ export function protectedBlocks(text: string): [number, number][] {
     out.push([start, start + m[0].length])
   }
   return out
+}
+
+function isTableSeparatorRow(t: string): boolean {
+  let s = t.trim()
+  if (s.startsWith('|')) s = s.slice(1)
+  if (s.endsWith('|')) s = s.slice(0, -1)
+  if (!s.includes('-')) return false
+  return s.split('|').every((cell) => /^:?-{3,}:?$/.test(cell.trim()))
 }

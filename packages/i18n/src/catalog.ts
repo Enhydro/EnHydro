@@ -56,8 +56,8 @@ export function translate(text: string): string {
   const { key, nums } = keyOf(text);
   const out = lookup(key);
   if (out == null) return text;
-  const lead = /^\s*/.exec(text)![0];
-  const tail = /\s*$/.exec(text)![0];
+  const lead = text.slice(0, text.length - text.trimStart().length);
+  const tail = text.slice(text.trimEnd().length);
   return lead + fill(out, nums) + tail;
 }
 

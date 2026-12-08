@@ -185,7 +185,22 @@ function asKind(token: Token, kind: ArgKind): AgentValue | null {
 
 /** The `[ref=…]` names in a snapshot. YAML-quoted lines (`- 'checkbox "a: b" [ref=e1]'`) too. */
 export function snapshotRefs(snapshot: string): Set<string> {
-  return new Set([...snapshot.matchAll(/\[ref=([^\]]+)\]/g)].map((match) => match[1] ?? ''))
+  const refs = new Set<string>()
+  let pos = 0
+  while (true) {
+    const start = snapshot.indexOf('[ref=', pos)
+    if (start < 0) break
+    const valStart = start + 5
+    const end = snapshot.indexOf(']', valStart)
+    if (end < 0) break
+    if (end > valStart) {
+      refs.add(snapshot.slice(valStart, end))
+      pos = end + 1
+    } else {
+      pos = valStart
+    }
+  }
+  return refs
 }
 
 /**
@@ -286,11 +301,20 @@ export function parseAgentPlan(reply: string, firstNumber = 1): Parsed<AgentPlan
   // check (the evaluator then judges it from the page alone).
   const steps: AgentPlanStep[] = []
   for (const raw of reply.split('\n')) {
-    const match = /^\s*(\d+)\s+(.*?)(?:\s*\|\s*check:\s*(.*))?$/.exec(raw)
-    if (!match || Number(match[1]) < firstNumber) continue
-    const title = (match[2] ?? '').trim()
+    const trimmed = raw.trim()
+    const head = /^(\d+)\s+/.exec(trimmed)
+    if (!head || Number(head[1]) < firstNumber) continue
+    const rest = trimmed.slice(head[0].length)
+    const checkMatch = /\|\s*check:/.exec(rest)
+    const title = (checkMatch ? rest.slice(0, checkMatch.index) : rest).trim()
     if (!title) continue
-    steps.push({ title, check: (match[3] ?? '').trim().replace(/^\.$/, '') })
+    const check = checkMatch
+      ? rest
+          .slice(checkMatch.index + checkMatch[0].length)
+          .trim()
+          .replace(/^\.$/, '')
+      : ''
+    steps.push({ title, check })
   }
   if (!steps.length) return { ok: false, error: 'the plan has no steps' }
   if (steps.length > MAX_PLAN_STEPS) return { ok: false, error: 'the plan has more than 40 steps' }

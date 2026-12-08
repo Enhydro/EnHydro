@@ -64,16 +64,16 @@ module.exports = __toCommonJS(documents_exports);
 
 // src/documents/clean.ts
 var LIGATURES = {
-  "\uFB00": "ff",
-  "\uFB01": "fi",
-  "\uFB02": "fl",
-  "\uFB03": "ffi",
-  "\uFB04": "ffl",
-  "\uFB05": "st",
-  "\uFB06": "st"
+  \uFB00: "ff",
+  \uFB01: "fi",
+  \uFB02: "fl",
+  \uFB03: "ffi",
+  \uFB04: "ffl",
+  \uFB05: "st",
+  \uFB06: "st"
 };
 function normalizeText(text) {
-  return text.replace(/\r\n?/g, "\n").replace(/[ﬀ-ﬆ]/g, (ch) => LIGATURES[ch] ?? ch).replace(/­/g, "").replace(/[   ]/g, " ").replace(/(\p{L})-\n(\p{Ll})/gu, "$1$2").replace(/[ \t]+\n/g, "\n");
+  return text.replace(/\r\n?/g, "\n").replace(/[ﬀ-ﬆ]/g, (ch) => LIGATURES[ch] ?? ch).replace(/­/g, "").replace(/[\u00A0\u2007\u202F]/g, " ").replace(/(\p{L})-\n(\p{Ll})/gu, "$1$2").replace(/[ \t]+\n/g, "\n");
 }
 var EDGE_LINES = 2;
 var RUNNING_SHARE = 0.4;
@@ -175,9 +175,6 @@ var Document = class {
   }
 };
 var BaseDocumentTransformer = class {
-  // The splitter passes its constructor fields up; nothing here needs them.
-  constructor(_fields) {
-  }
 };
 
 // ../../node_modules/@langchain/textsplitters/dist/text_splitter.js
@@ -1156,14 +1153,21 @@ ${text}`,
 var unescape = (text) => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 function parseSearchBlock(result) {
   const passages = [];
-  for (const match of result.matchAll(/<source id="(S\d+)" document="([^"]*)" (?:page="(\d+)"|at="([^"]*)")>\n([\s\S]*?)\n<\/source>/g)) {
+  const openTag = /<source id="(S\d+)" document="([^"]*)" (?:page="(\d+)"|at="([^"]*)")>\n/g;
+  const closeTag = "\n</source>";
+  let match;
+  while ((match = openTag.exec(result)) !== null) {
+    const bodyStart = openTag.lastIndex;
+    const bodyEnd = result.indexOf(closeTag, bodyStart);
+    if (bodyEnd === -1) break;
     passages.push({
       id: match[1],
       document: match[2],
       ...match[3] ? { page: Number(match[3]) } : {},
       ...match[4] ? { label: match[4] } : {},
-      text: unescape(match[5])
+      text: unescape(result.slice(bodyStart, bodyEnd))
     });
+    openTag.lastIndex = bodyEnd + closeTag.length;
   }
   return passages;
 }
@@ -1208,7 +1212,6 @@ var DocumentIngestService = class {
   constructor(deps) {
     this.deps = deps;
   }
-  deps;
   running = /* @__PURE__ */ new Map();
   progress = /* @__PURE__ */ new Map();
   cache = /* @__PURE__ */ new Map();
@@ -1478,7 +1481,6 @@ var DocumentTurnService = class {
   constructor(deps) {
     this.deps = deps;
   }
-  deps;
   /**
    * The project's knowledge base first (it changes least, so it keeps the stable block cacheable),
    * then the conversation's documents in attach order, then this turn's; minus excluded ones.

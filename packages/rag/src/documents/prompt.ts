@@ -138,14 +138,21 @@ const unescape = (text: string): string =>
 /** The passages of a `searchBlock` result (empty for any other text). */
 export function parseSearchBlock(result: string): SearchBlockPassage[] {
   const passages: SearchBlockPassage[] = [];
-  for (const match of result.matchAll(/<source id="(S\d+)" document="([^"]*)" (?:page="(\d+)"|at="([^"]*)")>\n([\s\S]*?)\n<\/source>/g)) {
+  const openTag = /<source id="(S\d+)" document="([^"]*)" (?:page="(\d+)"|at="([^"]*)")>\n/g;
+  const closeTag = '\n</source>';
+  let match: RegExpExecArray | null;
+  while ((match = openTag.exec(result)) !== null) {
+    const bodyStart = openTag.lastIndex;
+    const bodyEnd = result.indexOf(closeTag, bodyStart);
+    if (bodyEnd === -1) break;
     passages.push({
       id: match[1]!,
       document: match[2]!,
       ...(match[3] ? { page: Number(match[3]) } : {}),
       ...(match[4] ? { label: match[4] } : {}),
-      text: unescape(match[5]!),
+      text: unescape(result.slice(bodyStart, bodyEnd)),
     });
+    openTag.lastIndex = bodyEnd + closeTag.length;
   }
   return passages;
 }

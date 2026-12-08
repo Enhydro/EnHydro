@@ -1482,7 +1482,7 @@ function AppContent(): React.JSX.Element {
                 >
                   <img src={logo} alt="EnHydro" className="h-10 w-10 shrink-0 rounded-lg" />
                   {sidebarOpen ? (
-                    <span className="flex-1 whitespace-pre text-left text-sm font-semibold tracking-tight text-foreground">
+                    <span className="flex-1 whitespace-pre text-left text-xl font-semibold tracking-tight text-foreground">
                       EnHydro
                     </span>
                   ) : null}

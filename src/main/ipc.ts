@@ -1743,15 +1743,17 @@ export function setupIPC(): void {
       const kind = payload?.kind === 'image' ? 'image' : 'text'
       const q = String(payload?.query ?? '').trim()
       const params = new URLSearchParams({
-        limit: '16',
+        limit: '40',
         sort: 'downloads',
         direction: '-1',
         full: 'true'
       })
       if (kind === 'text') {
+        params.set('pipeline_tag', 'text-generation')
         params.set('filter', 'gguf')
         params.set('search', q ? `${q} lora` : 'lora')
       } else {
+        params.set('pipeline_tag', 'text-to-image')
         params.set('filter', 'lora')
         if (q) params.set('search', q)
       }
@@ -1768,10 +1770,33 @@ export function setupIPC(): void {
           author?: string
           downloads?: number
           likes?: number
+          pipeline_tag?: string
+          tags?: string[]
           siblings?: Array<{ rfilename?: string }>
         }>
         const targetExt = kind === 'text' ? '.gguf' : '.safetensors'
+        const imageTags = new Set([
+          'diffusers',
+          'stable-diffusion',
+          'stable-diffusion-xl',
+          'flux',
+          'text-to-image',
+          'image-to-image',
+          'controlnet',
+          'comfyui'
+        ])
         const items = (Array.isArray(raw) ? raw : [])
+          .filter((m) => {
+            const tags = Array.isArray(m.tags) ? m.tags.map((t) => String(t).toLowerCase()) : []
+            const pTag = String(m.pipeline_tag ?? '').toLowerCase()
+            if (kind === 'text') {
+              if (pTag && pTag !== 'text-generation' && pTag !== 'text2text-generation') return false
+              if (tags.some((t) => imageTags.has(t))) return false
+              return true
+            }
+            if (pTag === 'text-generation' || pTag === 'text2text-generation') return false
+            return true
+          })
           .map((m) => {
             const file = m.siblings?.find(
               (s) => typeof s.rfilename === 'string' && s.rfilename.toLowerCase().endsWith(targetExt)
@@ -1784,7 +1809,8 @@ export function setupIPC(): void {
               ...(file ? { file } : {})
             }
           })
-          .filter((m) => Boolean(m.id) && (kind === 'text' || Boolean(m.file)))
+          .filter((m) => Boolean(m.id) && Boolean(m.file))
+          .slice(0, 16)
         return { ok: true, items }
       } catch (err) {
         return {

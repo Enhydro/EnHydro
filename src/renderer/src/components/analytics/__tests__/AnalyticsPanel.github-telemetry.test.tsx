@@ -20,7 +20,7 @@ describe('<AnalyticsPanel/> public GitHub telemetry', () => {
       ),
       eventCount: 3,
       ledgerPath: 'telemetry-public.jsonl',
-      issueUrl: 'https://github.com/Enhydro/Enhydro/issues/new?labels=telemetry'
+      issueUrl: 'https://github.com/Enhydro/EnHydro/issues/new?labels=telemetry'
     })
     submitGitHubTelemetry.mockReset().mockResolvedValue(true)
 

@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { app, shell, type IpcMain } from 'electron'
+import { app, clipboard, shell, type IpcMain } from 'electron'
 import { ANALYTICS_CHANNELS } from '../../shared/analytics'
 import { diagnosticLogPath, flushDiagnosticLog } from '../diagnostics-log'
 import {
@@ -77,7 +77,11 @@ export function registerAnalyticsIpc(
     await owner().flush().catch(() => {})
     const ledgerPath = path.join(app.getPath('userData'), PUBLIC_TELEMETRY_LEDGER_FILE)
     const summary = buildPublicTelemetrySummary(ledgerPath)
-    await shell.openExternal(buildGitHubTelemetryIssueUrl(summary))
+    const url = buildGitHubTelemetryIssueUrl(summary)
+    if (url.includes('truncated') || url.includes('exceeded')) {
+      clipboard.writeText(JSON.stringify(summary, null, 2))
+    }
+    await shell.openExternal(url)
     return true
   })
 }

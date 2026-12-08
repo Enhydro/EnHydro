@@ -6,6 +6,7 @@ import {
   buildGitHubTelemetryIssueUrl,
   buildPublicTelemetrySummary,
   createGitHubTelemetryClient,
+  MAX_TELEMETRY_ISSUE_URL_LEN,
   sanitizePublicProperties
 } from '../github-telemetry'
 
@@ -62,8 +63,21 @@ describe('public GitHub telemetry', () => {
       expect(summary.models['qwen3.5:9b']).toBe(1)
 
       const url = buildGitHubTelemetryIssueUrl(summary)
-      expect(url).toContain('https://github.com/Enhydro/Enhydro/issues/new')
+      expect(url).toContain('https://github.com/Enhydro/EnHydro/issues/new')
       expect(url).toContain('labels=telemetry')
+
+      const hugeSummary = {
+        ...summary,
+        features: Object.fromEntries(
+          Array.from({ length: 80 }, (_, i) => [`very_long_feature_name_${i}`, i + 1])
+        ),
+        models: Object.fromEntries(
+          Array.from({ length: 40 }, (_, i) => [`org/very-long-model-name-${i}`, i + 1])
+        )
+      }
+      const boundedUrl = buildGitHubTelemetryIssueUrl(hugeSummary)
+      expect(boundedUrl.length).toBeLessThanOrEqual(MAX_TELEMETRY_ISSUE_URL_LEN)
+      expect(boundedUrl).toContain('https://github.com/Enhydro/EnHydro/issues/new')
 
       await client.discard()
       expect(fs.existsSync(ledgerPath)).toBe(false)

@@ -4,11 +4,12 @@ import type { AnalyticsClient } from './client'
 import type { AnalyticsValue } from './properties'
 import { scrubText } from './scrub'
 
-export const PUBLIC_TELEMETRY_REPO = 'Enhydro/Enhydro'
+export const PUBLIC_TELEMETRY_REPO = 'Enhydro/EnHydro'
 export const PUBLIC_TELEMETRY_LABEL = 'telemetry'
 export const PUBLIC_TELEMETRY_LEDGER_FILE = 'telemetry-public.jsonl'
 const MAX_LEDGER_LINES = 500
 const MAX_STRING_LEN = 120
+export const MAX_TELEMETRY_ISSUE_URL_LEN = 1900
 
 const FORBIDDEN_KEYS = new Set([
   'distinct_id',
@@ -209,24 +210,63 @@ export function buildPublicTelemetrySummary(ledgerPath: string): PublicTelemetry
   return summary
 }
 
-/** Builds a pre-filled public GitHub Issue URL for `Enhydro/Enhydro` with no secrets or tokens. */
-export function buildGitHubTelemetryIssueUrl(
-  summary: PublicTelemetrySummary,
-  repo = PUBLIC_TELEMETRY_REPO
-): string {
-  const title = `Telemetry: ${summary.platform ?? 'desktop'} ${summary.app_version ?? ''}`.trim()
-  const json = JSON.stringify(summary, null, 2)
-  const body = [
-    '<!-- Public anonymous EnHydro telemetry. No chats, prompts, files, paths, or IDs are included. -->',
-    '',
-    '```json',
-    json,
-    '```'
-  ].join('\n')
+function topEntries(map: Record<string, number>, limit: number): Record<string, number> {
+  if (limit <= 0) return {}
+  return Object.fromEntries(
+    Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+  )
+}
+
+function buildIssueUrlFromBody(repo: string, title: string, body: string): string {
   const params = new URLSearchParams({
     labels: PUBLIC_TELEMETRY_LABEL,
     title,
     body
   })
   return `https://github.com/${repo}/issues/new?${params.toString()}`
+}
+
+/** Builds a pre-filled public GitHub Issue URL for `Enhydro/EnHydro` bounded for OS/browser URL limits. */
+export function buildGitHubTelemetryIssueUrl(
+  summary: PublicTelemetrySummary,
+  repo = PUBLIC_TELEMETRY_REPO
+): string {
+  const title = `Telemetry: ${summary.platform ?? 'desktop'} ${summary.app_version ?? ''}`.trim()
+  const makeBody = (payload: unknown): string =>
+    [
+      '<!-- Public anonymous EnHydro telemetry. No chats, prompts, files, paths, or IDs are included. -->',
+      '',
+      '```json',
+      JSON.stringify(payload, null, 2),
+      '```'
+    ].join('\n')
+
+  const fullUrl = buildIssueUrlFromBody(repo, title, makeBody(summary))
+  if (fullUrl.length <= MAX_TELEMETRY_ISSUE_URL_LEN) return fullUrl
+
+  for (const limit of [10, 5, 3, 1, 0]) {
+    const compactPayload = {
+      ...summary,
+      truncated: true,
+      event_counts: topEntries(summary.event_counts, limit),
+      features: topEntries(summary.features, limit),
+      models: topEntries(summary.models, limit),
+      backends: topEntries(summary.backends, limit),
+      errors: topEntries(summary.errors, limit)
+    }
+    const compactUrl = buildIssueUrlFromBody(
+      repo,
+      title,
+      ['```json', JSON.stringify(compactPayload), '```'].join('\n')
+    )
+    if (compactUrl.length <= MAX_TELEMETRY_ISSUE_URL_LEN) return compactUrl
+  }
+
+  return buildIssueUrlFromBody(
+    repo,
+    title,
+    `<!-- Summary exceeded URL limit (${summary.total_events} events). Paste exported JSON below. -->`
+  )
 }

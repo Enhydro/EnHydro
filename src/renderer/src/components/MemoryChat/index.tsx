@@ -38,6 +38,7 @@ import { buildSendHistory } from '@renderer/lib/chat-history'
 import { waitingLabel } from '@renderer/lib/chat-labels'
 import { parseSqliteUtc, shiftLocalDay, startOfLocalDay } from '@renderer/lib/time'
 import { writeClipboardWithFallback } from '@renderer/lib/clipboard-write'
+import { isNewChatShortcut } from '@renderer/lib/useNewChatShortcut'
 import { CopyButton } from '../ui/CopyButton'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
@@ -1927,10 +1928,10 @@ export function MemoryChat({
     setApprovalSetup(null)
   }, [setConvMessages])
 
-  // ⌘T on macOS, Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
+  // ⌘N / ⌘T on macOS, Ctrl+N / Ctrl+T on Windows and Linux: a new chat.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return
+      if (!isNewChatShortcut(e)) return
       // In the split view only the pane you are typing in starts the new chat.
       const focusedPane =
         document.activeElement?.closest('[data-chat-pane]')?.getAttribute('data-chat-pane') ??

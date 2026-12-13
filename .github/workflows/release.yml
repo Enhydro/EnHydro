@@ -991,7 +991,7 @@ jobs:
   # Builds packages the snap and the MSIX from this release's own .deb and Windows payload.
   stores:
     needs: [version, build-mac, build-win, build-linux]
-    if: ${{ !inputs.artifact_only && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') }}
+    if: ${{ always() && !inputs.artifact_only && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -1009,13 +1009,42 @@ jobs:
 
   announce:
     needs: [version, build-mac, build-win, build-linux]
-    if: ${{ !inputs.artifact_only && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') }}
+    if: ${{ always() && !inputs.artifact_only && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0 # release-notes.mjs reads git log across the previous tag
           persist-credentials: false
+      # Publish + notes also live in build-mac, but when the Mac build is credential-gated
+      # off its publish step never runs and the release would stay a draft. Repeating them
+      # here is idempotent when Mac already published.
+      - name: Generate release notes
+        run: |
+          BETA_EXCLUDE=""
+          if [ "${{ needs.version.outputs.channel }}" = "stable" ]; then BETA_EXCLUDE="--exclude=*-beta*"; fi
+          LAST_TAG=$(git describe --tags --abbrev=0 \
+            --exclude="v${{ needs.version.outputs.version }}" \
+            --exclude=nightly $BETA_EXCLUDE 2>/dev/null || echo "")
+          node scripts/release-notes.mjs \
+            "$LAST_TAG" \
+            "${{ needs.version.outputs.version }}" \
+            "${{ github.repository }}" \
+            > release-notes.md
+          cat release-notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
+        run: |
+          TAG="v$VERSION"
+          if [ "$CHANNEL" = stable ]; then
+            gh release edit "$TAG" --draft=false --prerelease=false --latest --notes-file release-notes.md
+          else
+            gh release edit "$TAG" --draft=false --prerelease --notes-file release-notes.md
+          fi
       - name: Read published release notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

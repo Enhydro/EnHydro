@@ -117,10 +117,44 @@ jobs:
               --notes 'Rolling nightly build. Pre-release.'
           fi
 
+  # The Mac build needs credentials this repository may not have: access to the private
+  # speech runtime repo (CI_CROSS_REPO_TOKEN) and Apple signing (CSC_LINK, APPLE_API_KEY_ID).
+  # When any of them is absent the Mac build is skipped with a notice instead of failing
+  # the release; adding the secrets brings it back automatically. A step's `if` cannot
+  # read secrets, so this gate job exposes the check as an output the build can consume.
+  mac-gate:
+    name: Check Mac credentials
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        shell: bash
+        env:
+          SPEECH_TOKEN: ${{ secrets.CI_CROSS_REPO_TOKEN }}
+          CSC_LINK_PRESENT: ${{ secrets.CSC_LINK }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+        run: |
+          missing=""
+          [ -n "$SPEECH_TOKEN" ] || missing="$missing CI_CROSS_REPO_TOKEN"
+          [ -n "$CSC_LINK_PRESENT" ] || missing="$missing CSC_LINK"
+          [ -n "$APPLE_KEY_ID" ] || missing="$missing APPLE_API_KEY_ID"
+          if [ -z "$missing" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Mac build skipped"
+              echo "Missing repository secrets:$missing. Add them to bring the Mac build back."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Mac build skipped; missing:$missing"
+          fi
+
   # Single build: Pro code and lifetime access bundled. Publishes to the default update
   # channel (latest-mac.yml).
   build-mac:
-    needs: version
+    needs: [version, mac-gate]
+    if: ${{ needs.mac-gate.outputs.ready == 'true' }}
     runs-on: macos-15 # Standard arm64 runner; matches the pinned native payload.
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
@@ -546,8 +580,9 @@ jobs:
         shell: bash
         env:
           # Windows code signing (scripts/windows-signing.sh): Azure Trusted Signing, else a PFX.
-          # Production packages and their updater feed require a verified publisher.
-          OFFGRID_REQUIRE_WINDOWS_SIGNING: '1'
+          # Required only when a signing secret exists; otherwise the installer builds unsigned
+          # with a warning, and signing turns back on automatically once a secret is added.
+          OFFGRID_REQUIRE_WINDOWS_SIGNING: ${{ (secrets.AZURE_CLIENT_SECRET != '' || secrets.WIN_CSC_LINK != '') && '1' || '0' }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
@@ -955,7 +990,7 @@ jobs:
   # Builds packages the snap and the MSIX from this release's own .deb and Windows payload.
   stores:
     needs: [version, build-mac, build-win, build-linux]
-    if: ${{ !inputs.artifact_only }}
+    if: ${{ !inputs.artifact_only && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -973,7 +1008,7 @@ jobs:
 
   announce:
     needs: [version, build-mac, build-win, build-linux]
-    if: ${{ !inputs.artifact_only }}
+    if: ${{ !inputs.artifact_only && needs.build-win.result == 'success' && needs.build-linux.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

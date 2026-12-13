@@ -260,8 +260,9 @@ jobs:
         run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
       - name: Stage native files and bundle
         env:
-          # Connect with Off Grid AI (scripts/oauth-build-config.mjs). The build fails without them.
-          OFFGRID_REQUIRE_OAUTH: '1'
+          # Connect with Off Grid AI (scripts/oauth-build-config.mjs). Required only when both
+          # secrets are set; otherwise the build warns and ships without Google sign-in.
+          OFFGRID_REQUIRE_OAUTH: ${{ secrets.GOOGLE_CLIENT_ID != '' && secrets.GOOGLE_CLIENT_SECRET != '' && '1' || '0' }}
           GOOGLE_OAUTH_CLIENT_TYPE: desktop
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -533,8 +534,9 @@ jobs:
         run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
       - name: Stage native files and bundle
         env:
-          # Connect with Off Grid AI (scripts/oauth-build-config.mjs). The build fails without them.
-          OFFGRID_REQUIRE_OAUTH: '1'
+          # Connect with Off Grid AI (scripts/oauth-build-config.mjs). Required only when both
+          # secrets are set; otherwise the build warns and ships without Google sign-in.
+          OFFGRID_REQUIRE_OAUTH: ${{ secrets.GOOGLE_CLIENT_ID != '' && secrets.GOOGLE_CLIENT_SECRET != '' && '1' || '0' }}
           GOOGLE_OAUTH_CLIENT_TYPE: desktop
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -738,8 +740,9 @@ jobs:
       - name: Build Linux packages
         env:
           OFFGRID_FORCE_CORE: '0'
-          # Connect with Off Grid AI (scripts/oauth-build-config.mjs). The build fails without them.
-          OFFGRID_REQUIRE_OAUTH: '1'
+          # Connect with Off Grid AI (scripts/oauth-build-config.mjs). Required only when both
+          # secrets are set; otherwise the build warns and ships without Google sign-in.
+          OFFGRID_REQUIRE_OAUTH: ${{ secrets.GOOGLE_CLIENT_ID != '' && secrets.GOOGLE_CLIENT_SECRET != '' && '1' || '0' }}
           GOOGLE_OAUTH_CLIENT_TYPE: desktop
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}

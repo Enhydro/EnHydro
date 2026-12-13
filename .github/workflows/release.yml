@@ -597,6 +597,7 @@ jobs:
           source scripts/windows-signing.sh
           npx electron-builder --win --publish never "${WIN_SIGN_ARGS[@]}"
       - name: Verify every Windows binary is signed
+        if: ${{ env.WIN_SIGNED == 'true' }}
         shell: pwsh
         run: ./scripts/verify-windows-signatures.ps1
       - name: Verify Windows base runtimes

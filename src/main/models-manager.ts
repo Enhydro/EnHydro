@@ -719,6 +719,13 @@ function activeModelFile(): string {
   return path.join(llm.getModelsDir(), 'active-model.json')
 }
 
+/** Write active-model.json, creating the models folder first: on a fresh install (or a
+ *  moved models folder) nothing has created it yet, and a bare write fails with ENOENT. */
+function writeActiveModelFile(contents: string): void {
+  fs.mkdirSync(path.dirname(activeModelFile()), { recursive: true })
+  fs.writeFileSync(activeModelFile(), contents)
+}
+
 const KEV_BASE_PREFIX = 'kev-4b/base/'
 export const KEV_CHECKPOINT_PREFIX = 'kev-4b/checkpoint-v1.0/'
 const KEV_BASE_FILE_SIZES = new Map(
@@ -2070,7 +2077,7 @@ async function setActiveLlamaModel(
     llm.useRuntimeModel(resolved.files)
   } else {
     requireModelStorage()
-    fs.writeFileSync(activeModelFile(), JSON.stringify(resolved.files, null, 2))
+    writeActiveModelFile(JSON.stringify(resolved.files, null, 2))
     llm.restoreSelectedModel()
   }
   return { success: true }
@@ -2145,10 +2152,7 @@ export async function reconcileActiveModelProjector(): Promise<boolean> {
       fileSizeOf(dir, mmproj) > 0 &&
       (active.id !== transferred.id || active.primary !== primary || active.mmproj !== mmproj)
     ) {
-      fs.writeFileSync(
-        activeModelFile(),
-        JSON.stringify({ id: transferred.id, primary, mmproj }, null, 2)
-      )
+      writeActiveModelFile(JSON.stringify({ id: transferred.id, primary, mmproj }, null, 2))
       settingsChanged()
       llm.reloadModel()
       return true
@@ -2159,7 +2163,7 @@ export async function reconcileActiveModelProjector(): Promise<boolean> {
   if (!projector) {
     return false // already has one / no projector / not downloaded yet — leave as is
   }
-  fs.writeFileSync(activeModelFile(), JSON.stringify({ ...cfg, mmproj: projector }, null, 2))
+  writeActiveModelFile(JSON.stringify({ ...cfg, mmproj: projector }, null, 2))
   settingsChanged()
   llm.reloadModel()
   return true
@@ -2503,6 +2507,7 @@ export function getLocalModels(dir = llm.getModelsDir()): LocalModel[] {
 }
 function saveLocalModels(list: LocalModel[], dir = llm.getModelsDir()): void {
   try {
+    fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(
       localRegistryFile(dir),
       JSON.stringify(

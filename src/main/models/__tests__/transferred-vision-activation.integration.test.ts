@@ -107,4 +107,19 @@ describe('transferred vision variant activation', () => {
       expect(fs.existsSync(path.join(modelsDir, name))).toBe(true)
     }
   })
+
+  it('activates on a fresh install where the models folder does not exist yet', async () => {
+    const catalog = CATALOG.find((model) => model.id === FAMILY_ID)!
+    const catalogPrimary = catalog.files.find((file) => file.role === 'primary')!.name
+    const catalogProjector = catalog.files.find((file) => file.role === 'mmproj')!.name
+    fs.rmSync(modelsDir, { recursive: true, force: true })
+    expect(fs.existsSync(modelsDir)).toBe(false)
+
+    expect(await manager.setActiveModel(FAMILY_ID)).toEqual({ success: true })
+    expect(JSON.parse(fs.readFileSync(path.join(modelsDir, 'active-model.json'), 'utf8'))).toEqual({
+      id: FAMILY_ID,
+      primary: catalogPrimary,
+      mmproj: catalogProjector
+    })
+  })
 })

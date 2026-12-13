@@ -84,6 +84,7 @@ import {
   historyContentForModel,
   LAUNCH_CLAIM_RETRY_INSTRUCTION
 } from './tools/task-launch-history'
+import { claimsToolIntent, TOOL_INTENT_RETRY_INSTRUCTION } from './tools/tool-intent-narration'
 import { ANSWER_NOW_INSTRUCTION, emptyAnswerReason } from '../shared/empty-answer'
 
 /** What a project chat's system prompt says about its knowledge base (Settings → Project knowledge). */
@@ -1491,6 +1492,7 @@ export async function toolChat(
   const invalidArgumentCalls = new Map<string, number>()
   let stopInstruction: string | undefined
   let launchClaimRetried = false
+  let toolIntentRetries = 0
   while (toolCalls.length < maxToolCalls) {
     // Past the soft threshold, older bulky tool results become short stubs so a long
     // tool sequence keeps room to finish instead of ending in "Context is full."
@@ -1816,6 +1818,23 @@ export async function toolChat(
       // A user turn, not a system one: Qwen-style templates reject a system message mid-chat.
       messages.push({ role: 'assistant', content: answerFrom(content) })
       messages.push({ role: 'user', content: LAUNCH_CLAIM_RETRY_INSTRUCTION })
+      round += 1
+      continue
+    }
+    // A reply that narrates the plan ("Step 1: … I'll start with Step 1") with tools offered
+    // and nothing called yet would end the turn with nothing done, then repeat next turn
+    // (found live): ask again, plainly, a bounded number of times.
+    if (
+      toolIntentRetries < 2 &&
+      toolCalls.length === 0 &&
+      roundToolNames.length > 0 &&
+      claimsToolIntent(answerFrom(content)) &&
+      !opts.signal?.aborted
+    ) {
+      toolIntentRetries += 1
+      opts.onActivity?.({ kind: 'answer_discarded', label: 'Calling the requested tool…' })
+      messages.push({ role: 'assistant', content: answerFrom(content) })
+      messages.push({ role: 'user', content: TOOL_INTENT_RETRY_INSTRUCTION })
       round += 1
       continue
     }

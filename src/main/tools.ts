@@ -89,6 +89,17 @@ import {
   collapseRepeatedBlocks,
   TOOL_INTENT_RETRY_INSTRUCTION
 } from './tools/tool-intent-narration'
+import {
+  GOAL_ACHIEVED_INSTRUCTION,
+  GOAL_INSTRUCTION,
+  GOAL_TOOL_SCHEMAS,
+  goalChecklistText,
+  goalContinuationInstruction,
+  markCriterionDone,
+  parseGoalState,
+  remainingCriteria,
+  type GoalState
+} from './tools/goal-loop'
 import { ANSWER_NOW_INSTRUCTION, emptyAnswerReason } from '../shared/empty-answer'
 
 /** What a project chat's system prompt says about its knowledge base (Settings → Project knowledge). */
@@ -173,6 +184,14 @@ export type ToolActivity =
   | { kind: 'compacted'; label: 'Compacted'; summary?: string }
   /** The streamed answer was wrong and is dropped; the model answers again. */
   | { kind: 'answer_discarded'; label: string }
+  /** The model's self-goal and its checklist, updated as criteria pass. */
+  | {
+      kind: 'goal'
+      label: 'Goal'
+      goal: string
+      criteria: { text: string; done: boolean }[]
+      achieved: boolean
+    }
   /** Reading the conversation's attached documents, then what was read. */
   | import('./documents/chat-turn').DocumentsActivity
 
@@ -1401,6 +1420,8 @@ export async function toolChat(
   const toolRoundAnswers: string[] = []
   // The last round offered no tools because the conversation left no room for their schemas.
   let toolsLeftOut = false
+  let goal: GoalState | null = null
+  let goalInstructionGiven = false
   const resultWithImages = (result: {
     answer: string
     toolCalls: ToolCall[]
@@ -1418,6 +1439,7 @@ export async function toolChat(
     videoStoryId?: string
     imageRequest?: { prompt: string; enhancePrompt?: boolean }
     toolsOffered?: string[]
+    goal?: GoalState
   } => {
     const finalImageRequest = imageRequests.at(-1)
     noteDocumentPrefill(result.metrics)
@@ -1440,6 +1462,7 @@ export async function toolChat(
       videoRequests,
       ...(videoStoryId ? { videoStoryId } : {}),
       ...(offeredTools.size ? { toolsOffered: [...offeredTools] } : {}),
+      ...(goal ? { goal } : {}),
       ...(finalImageRequest ? { imageRequest: finalImageRequest } : {}),
       ...(cutoff ? { cutoff } : {})
     }
@@ -1498,7 +1521,7 @@ export async function toolChat(
   let launchClaimRetried = false
   let toolIntentRetries = 0
   let forceToolCallNextRound = false
-  while (toolCalls.length < maxToolCalls) {
+  while (toolCalls.length < maxToolCalls || (goal !== null && !goal.achieved)) {
     // Past the soft threshold, older bulky tool results become short stubs so a long
     // tool sequence keeps room to finish instead of ending in "Context is full."
     const elision = elideStaleToolResults(messages, maxPromptChars)
@@ -1514,10 +1537,22 @@ export async function toolChat(
     if (opts.assistantOnly && fittedTools.estTokens > availableToolTokens) {
       return resultWithImages({ answer: 'Context is full.', toolCalls, unified })
     }
-    const roundTools =
+    if (!goalInstructionGiven && tools.length > 0) {
+      goalInstructionGiven = true
+      const insertAt = messages.findIndex((m) => m.role !== 'system')
+      messages.splice(insertAt < 0 ? messages.length : insertAt, 0, {
+        role: 'system',
+        content: GOAL_INSTRUCTION
+      })
+    }
+    const fittedRoundTools =
       !finishAfterDeferredImages && fittedTools.estTokens <= availableToolTokens
         ? fittedTools.tools
         : []
+    const roundTools =
+      fittedRoundTools.length && !stopInstruction
+        ? [...fittedRoundTools, ...(GOAL_TOOL_SCHEMAS as unknown as typeof fittedRoundTools)]
+        : fittedRoundTools
     retainedPromptTokens = Math.ceil(toolPromptChars(messages, roundTools) / 4)
     const remainingOutputTokens = Math.max(
       1,
@@ -1557,7 +1592,7 @@ export async function toolChat(
     const roundSignal = opts.signal
       ? AbortSignal.any([opts.signal, roundAbort.signal])
       : roundAbort.signal
-    let roundDegenerated = false
+    const roundState = { degenerated: false }
     const streamed = { content: '', reasoning: '' }
     const lastRepeatCheckAt = { content: 0, reasoning: 0 }
     const guardedOnDelta = (delta: string, kind: 'content' | 'reasoning'): void => {
@@ -1566,13 +1601,15 @@ export async function toolChat(
       if (streamed[kind].length - lastRepeatCheckAt[kind] < 256) return
       lastRepeatCheckAt[kind] = streamed[kind].length
       if (collapseRepeatedBlocks(streamed[kind]) !== streamed[kind]) {
-        roundDegenerated = true
+        roundState.degenerated = true
         roundAbort.abort()
       }
     }
     const requiredToolCall = forceToolCallNextRound && roundTools.length > 0
     forceToolCallNextRound = false
-    const runRound = (toolChoice: string | undefined) =>
+    const runRound = (
+      toolChoice: string | undefined
+    ): ReturnType<typeof llm.streamChat> =>
       withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
         llm.streamChat(messages, guardedOnDelta, {
           tools: roundTools,
@@ -1691,7 +1728,11 @@ export async function toolChat(
       // One model round can request several tools in parallel. Count the actual calls, as Mobile
       // does, and execute only the remaining allowance so the configured ceiling stays truthful.
       let remainingImageRequests = requestedImageCount - imageRequests.length
-      const callsToRun = callsWithinToolBudget(permitted, toolCalls.length, maxToolCalls).filter(
+      const callsToRun = callsWithinToolBudget(
+        permitted,
+        toolCalls.length,
+        goal !== null && !goal.achieved ? Number.POSITIVE_INFINITY : maxToolCalls
+      ).filter(
         (call) => call.name !== 'generate_image' || remainingImageRequests-- > 0
       )
       // Re-add the assistant turn (with its tool_calls) so the model sees what it invoked.
@@ -1716,6 +1757,91 @@ export async function toolChat(
           // The person's question stands in for unreadable arguments, as it always has.
           delete c.parseError
         }
+        // Self-goal tools are loop-internal: they record state and answer the model, never run outside.
+        if (c.name === 'set_goal') {
+          const parsed = parseGoalState(c.args)
+          const msg = parsed
+            ? `Goal recorded. ${goalChecklistText(parsed)} Work toward it now: call mark_criterion_done as each criterion passes and goal_done only when all pass.`
+            : 'Error: set_goal needs a goal string and a non-empty criteria array of success strings.'
+          if (parsed) {
+            goal = parsed
+            opts.onActivity?.({
+              kind: 'goal',
+              label: 'Goal',
+              goal: parsed.goal,
+              criteria: parsed.criteria,
+              achieved: false
+            })
+          }
+          messages.push({ role: 'tool', tool_call_id: c.id, content: msg })
+          callRecords.push({
+            key: toolCallKey(c.name, c.args),
+            outcome: parsed ? 'completed' : 'failed'
+          })
+          toolCalls.push({ name: c.name, args: c.args, result: msg, status: parsed ? 'completed' : 'failed' })
+          opts.onToolResult?.({ name: c.name, result: msg, status: parsed ? 'completed' : 'failed' })
+          continue
+        }
+        if (c.name === 'mark_criterion_done') {
+          const idx = Number((c.args as { index?: unknown }).index)
+          const next = goal !== null ? markCriterionDone(goal, idx) : null
+          const msg =
+            next !== null
+              ? `Criterion marked done. ${goalChecklistText(next)}`
+              : 'Error: mark_criterion_done needs the 0-based index of a criterion in the active goal.'
+          if (next !== null) {
+            goal = next
+            opts.onActivity?.({
+              kind: 'goal',
+              label: 'Goal',
+              goal: next.goal,
+              criteria: next.criteria,
+              achieved: next.achieved
+            })
+          }
+          messages.push({ role: 'tool', tool_call_id: c.id, content: msg })
+          callRecords.push({
+            key: toolCallKey(c.name, c.args),
+            outcome: next !== null ? 'completed' : 'failed'
+          })
+          toolCalls.push({ name: c.name, args: c.args, result: msg, status: next !== null ? 'completed' : 'failed' })
+          opts.onToolResult?.({ name: c.name, result: msg, status: next !== null ? 'completed' : 'failed' })
+          continue
+        }
+        if (c.name === 'goal_done') {
+          if (goal === null) {
+            const msg = 'Error: no goal is active. Call set_goal first.'
+            messages.push({ role: 'tool', tool_call_id: c.id, content: msg })
+            callRecords.push({ key: toolCallKey(c.name, c.args), outcome: 'failed' })
+            toolCalls.push({ name: c.name, args: c.args, result: msg, status: 'failed' })
+            opts.onToolResult?.({ name: c.name, result: msg, status: 'failed' })
+            continue
+          }
+          const remaining = remainingCriteria(goal)
+          if (remaining.length) {
+            const msg = `Not yet — these criteria have not passed:\n${remaining.join('\n')}\nKeep working toward them.`
+            messages.push({ role: 'tool', tool_call_id: c.id, content: msg })
+            callRecords.push({ key: toolCallKey(c.name, c.args), outcome: 'failed' })
+            toolCalls.push({ name: c.name, args: c.args, result: msg, status: 'failed' })
+            opts.onToolResult?.({ name: c.name, result: msg, status: 'failed' })
+            continue
+          }
+          goal = { ...goal, achieved: true }
+          messages.push({ role: 'tool', tool_call_id: c.id, content: 'Goal achieved. All criteria passed.' })
+          callRecords.push({ key: toolCallKey(c.name, c.args), outcome: 'completed' })
+          toolCalls.push({ name: c.name, args: c.args, result: 'Goal achieved.', status: 'completed' })
+          opts.onToolResult?.({ name: c.name, result: 'Goal achieved.', status: 'completed' })
+          opts.onActivity?.({ kind: 'goal', label: 'Goal', goal: goal.goal, criteria: goal.criteria, achieved: true })
+          for (const unrun of callsToRun.slice(callsToRun.indexOf(c) + 1)) {
+            messages.push({
+              role: 'tool',
+              tool_call_id: unrun.id,
+              content: 'Not run: the goal is achieved.'
+            })
+          }
+          stopInstruction = GOAL_ACHIEVED_INSTRUCTION
+          break
+        }
         // Arguments are checked against the tool's schema before it runs. A bad call is not run:
         // the model gets one repair turn naming the field; a second bad call to that tool ends
         // tool use with an answer that says the step could not be done.
@@ -1727,6 +1853,13 @@ export async function toolChat(
           invalidSoFar: invalidArgumentCalls.get(c.name) ?? 0
         })
         if (checked.action === 'stop') {
+          if (goal !== null && !goal.achieved) {
+            messages.push({ role: 'tool', tool_call_id: c.id, content: checked.message })
+            callRecords.push({ key: toolCallKey(c.name, c.args), outcome: 'failed' })
+            toolCalls.push({ name: c.name, args: c.args, result: checked.message, status: 'failed' })
+            opts.onToolResult?.({ name: c.name, result: checked.message, status: 'failed' })
+            continue
+          }
           messages.push({ role: 'tool', tool_call_id: c.id, content: checked.message })
           for (const unrun of callsToRun.slice(callsToRun.indexOf(c) + 1)) {
             messages.push({
@@ -1755,6 +1888,14 @@ export async function toolChat(
         const key = toolCallKey(c.name, c.args)
         const repeat = repeatedToolCallDecision(callRecords, c.name, key)
         if (repeat.action === 'stop') {
+          if (goal !== null && !goal.achieved) {
+            const note = `That exact ${c.name} call is exhausted — it already repeated and was not run again. Change the arguments or use a different tool to move toward the goal.`
+            messages.push({ role: 'tool', tool_call_id: c.id, content: note })
+            callRecords.push({ key, outcome: 'repeated' })
+            toolCalls.push({ name: c.name, args: c.args, result: note, status: 'failed' })
+            opts.onToolResult?.({ name: c.name, result: note, status: 'failed' })
+            continue
+          }
           for (const unrun of callsToRun.slice(callsToRun.indexOf(c))) {
             messages.push({
               role: 'tool',
@@ -1862,7 +2003,7 @@ export async function toolChat(
       toolIntentRetries < 2 &&
       toolCalls.length === 0 &&
       roundToolNames.length > 0 &&
-      (claimsToolIntent(cleaned) || roundDegenerated) &&
+      (claimsToolIntent(cleaned) || roundState.degenerated) &&
       !opts.signal?.aborted
     ) {
       toolIntentRetries += 1
@@ -1871,6 +2012,17 @@ export async function toolChat(
       // Not the narration itself: handing the model its own plan back only teaches the repeat.
       messages.push({ role: 'assistant', content: 'I will call the tool now.' })
       messages.push({ role: 'user', content: TOOL_INTENT_RETRY_INSTRUCTION })
+      round += 1
+      continue
+    }
+    // A goal is active and unmet: a prose round does not end the turn. Send the model
+    // back with the remaining criteria and a forced tool call, until the goal is
+    // achieved or the user stops the turn.
+    if (goal !== null && !goal.achieved && !opts.signal?.aborted && roundToolNames.length > 0) {
+      opts.onActivity?.({ kind: 'answer_discarded', label: 'Continuing toward the goal…' })
+      messages.push({ role: 'assistant', content: 'I will continue toward the goal.' })
+      messages.push({ role: 'user', content: goalContinuationInstruction(goal) })
+      forceToolCallNextRound = true
       round += 1
       continue
     }

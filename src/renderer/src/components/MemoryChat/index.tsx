@@ -1121,6 +1121,14 @@ export function MemoryChat({
   }, [waitingForModel])
   const [canvasWidth, setCanvasWidth] = useState<number | null>(null) // px; null = default 30vw
   const [dragOver, setDragOver] = useState(false)
+  const [activeGoal, setActiveGoal] = useState<{
+    goal: string
+    criteria: { text: string; done: boolean }[]
+    achieved: boolean
+  } | null>(null)
+  useEffect(() => {
+    setActiveGoal(null)
+  }, [activeConversationId])
   // Safety net so the "Drop files to attach" overlay never gets stuck: a drag that
   // ends/cancels outside the composer (drop elsewhere, leave the window, Esc)
   // doesn't fire the composer's own dragleave, so clear it from the window level.
@@ -4350,6 +4358,27 @@ export function MemoryChat({
         data.step &&
         typeof data.step === 'object' &&
         'kind' in data.step &&
+        data.step.kind === 'goal'
+      ) {
+        const g = data.step as unknown as {
+          goal?: unknown
+          criteria?: unknown
+          achieved?: unknown
+        }
+        if (typeof g.goal === 'string' && Array.isArray(g.criteria)) {
+          setActiveGoal({
+            goal: g.goal,
+            criteria: g.criteria as { text: string; done: boolean }[],
+            achieved: g.achieved === true
+          })
+        }
+        return
+      }
+      if (
+        data.type === 'step' &&
+        data.step &&
+        typeof data.step === 'object' &&
+        'kind' in data.step &&
         data.step.kind === 'compacted'
       ) {
         const noticeId = crypto.randomUUID()
@@ -5979,6 +6008,35 @@ export function MemoryChat({
                         ) : null}
                       </AutoHeight>
 
+                      {activeGoal ? (
+                        <div className="mx-auto mb-2 w-full max-w-[90rem] rounded-xl border border-input bg-card px-3 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-xs font-medium text-neutral-200">
+                              Goal{activeGoal.achieved ? ' — achieved' : ''}
+                            </div>
+                            <div className="text-[11px] text-neutral-400">
+                              {activeGoal.criteria.filter((c) => c.done).length}/
+                              {activeGoal.criteria.length}
+                            </div>
+                          </div>
+                          <div className="text-sm text-neutral-100">{activeGoal.goal}</div>
+                          <ul className="mt-1 space-y-0.5">
+                            {activeGoal.criteria.map((criterion, i) => (
+                              <li
+                                key={i}
+                                className={
+                                  criterion.done
+                                    ? 'text-xs text-neutral-500 line-through'
+                                    : 'text-xs text-neutral-300'
+                                }
+                              >
+                                {criterion.done ? '☑ ' : '☐ '}
+                                {criterion.text}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
                       {/* Unified composer — the SAME toolbar (attach / image / project /
                   skills / tools / memory scope / thinking) serves chat and voice
                   mode; only the input surface (textarea vs. mic) differs. */}

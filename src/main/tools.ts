@@ -1497,6 +1497,7 @@ export async function toolChat(
   let stopInstruction: string | undefined
   let launchClaimRetried = false
   let toolIntentRetries = 0
+  let forceToolCallNextRound = false
   while (toolCalls.length < maxToolCalls) {
     // Past the soft threshold, older bulky tool results become short stubs so a long
     // tool sequence keeps room to finish instead of ending in "Context is full."
@@ -1565,48 +1566,55 @@ export async function toolChat(
       lastRepeatCheckAt = streamedContent.length
       if (collapseRepeatedBlocks(streamedContent) !== streamedContent) roundAbort.abort()
     }
-    const {
-      content,
-      toolCalls: calls,
-      reasoningDetails,
-      finishReason,
-      metrics
-    } = preselectedLookup ??
-    (await withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
-      llm.streamChat(messages, guardedOnDelta, {
-        tools: roundTools,
-        toolChoice: roundTools.length ? 'auto' : undefined,
-        temperature: 0.3,
-        presencePenalty: 0.3,
-        // Keep the user's lower Max Output setting, but never request more than
-        // this round has room to generate inside the configured context window.
-        maxTokens: sentMaxTokens(roundMaxTokens),
-        thinking: opts.thinking,
-        signal: roundSignal,
-        onToolCallStart: (name) =>
-          opts.onActivity?.({ kind: 'preparing_tool_calls', label: 'Preparing actions…', name }),
-        onWaitStatus: (label) => opts.onActivity?.({ kind: 'waiting_server', label }),
-        onToolCallReady:
-          opts.onImageRequest &&
-          roundTools.some(
-            (tool) =>
-              (tool as { function?: { name?: unknown } }).function?.name === 'generate_image'
-          )
-            ? (call) => {
-                if (call.name !== 'generate_image' || opts.signal?.aborted) return
-                const request = earlyImageRequest(call.arguments)
-                if (
-                  !request ||
-                  earlyImagePrompts.has(request.prompt) ||
-                  earlyImagePrompts.size >= requestedImageCount
-                )
-                  return
-                earlyImagePrompts.add(request.prompt)
-                opts.onImageRequest?.(request)
-              }
-            : undefined
-      })
-    ))
+    const requiredToolCall = forceToolCallNextRound && roundTools.length > 0
+    forceToolCallNextRound = false
+    const runRound = (toolChoice: string | undefined) =>
+      withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
+        llm.streamChat(messages, guardedOnDelta, {
+          tools: roundTools,
+          toolChoice,
+          temperature: 0.3,
+          presencePenalty: 0.3,
+          // Keep the user's lower Max Output setting, but never request more than
+          // this round has room to generate inside the configured context window.
+          maxTokens: sentMaxTokens(roundMaxTokens),
+          thinking: opts.thinking,
+          signal: roundSignal,
+          onToolCallStart: (name) =>
+            opts.onActivity?.({ kind: 'preparing_tool_calls', label: 'Preparing actions…', name }),
+          onWaitStatus: (label) => opts.onActivity?.({ kind: 'waiting_server', label }),
+          onToolCallReady:
+            opts.onImageRequest &&
+            roundTools.some(
+              (tool) =>
+                (tool as { function?: { name?: unknown } }).function?.name === 'generate_image'
+            )
+              ? (call) => {
+                  if (call.name !== 'generate_image' || opts.signal?.aborted) return
+                  const request = earlyImageRequest(call.arguments)
+                  if (
+                    !request ||
+                    earlyImagePrompts.has(request.prompt) ||
+                    earlyImagePrompts.size >= requestedImageCount
+                  )
+                    return
+                  earlyImagePrompts.add(request.prompt)
+                  opts.onImageRequest?.(request)
+                }
+              : undefined
+        })
+      )
+    let roundOutcome: Awaited<ReturnType<typeof runRound>> | NonNullable<typeof preselectedLookup>
+    try {
+      roundOutcome =
+        preselectedLookup ??
+        (await runRound(requiredToolCall ? 'required' : roundTools.length ? 'auto' : undefined))
+    } catch (error) {
+      // A server that rejects tool_choice=required must not kill the turn: retry plainly.
+      if (!requiredToolCall) throw error
+      roundOutcome = await runRound(roundTools.length ? 'auto' : undefined)
+    }
+    const { content, toolCalls: calls, reasoningDetails, finishReason, metrics } = roundOutcome
 
     // Stop pressed during the round: streamCompletion resolves with the partial
     // tool_calls it assembled (it doesn't reject on abort), so we MUST NOT execute
@@ -1854,6 +1862,7 @@ export async function toolChat(
       !opts.signal?.aborted
     ) {
       toolIntentRetries += 1
+      forceToolCallNextRound = true
       opts.onActivity?.({ kind: 'answer_discarded', label: 'Calling the requested tool…' })
       // Not the narration itself: handing the model its own plan back only teaches the repeat.
       messages.push({ role: 'assistant', content: 'I will call the tool now.' })

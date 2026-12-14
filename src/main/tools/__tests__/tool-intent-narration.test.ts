@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { repeatedToolCallDecision, type ToolCallRecord } from '@offgrid/models'
+import {
+  callsWithinToolBudget,
+  remainingToolCalls,
+  repeatedToolCallDecision,
+  type ToolCallRecord
+} from '@offgrid/models'
 import { claimsToolIntent, collapseRepeatedBlocks } from '../tool-intent-narration'
 
 describe('a reply that narrates tool work instead of calling a tool', () => {
@@ -72,5 +77,17 @@ describe('a repeated call carries on with a warning before tool use ends', () =>
     expect(repeatedToolCallDecision(once, 'search_files', a).action).toBe('skip')
     const twice = [...once, rec(a, 'repeated'), rec(b, 'completed')]
     expect(repeatedToolCallDecision(twice, 'search_files', a).action).toBe('stop')
+  })
+})
+
+describe('the unbounded allowance behind a self-goal', () => {
+  it('stays unbounded instead of clamping back to the default cap', () => {
+    expect(remainingToolCalls(30, Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY)
+    expect(callsWithinToolBudget(['a', 'b', 'c'], 30, Number.POSITIVE_INFINITY)).toEqual([
+      'a',
+      'b',
+      'c'
+    ])
+    expect(remainingToolCalls(30, 25)).toBe(0)
   })
 })

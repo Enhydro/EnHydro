@@ -17,6 +17,9 @@ export function normalizeMaxToolCalls(value: unknown): number {
 
 /** The total allowance left across all rounds in one response. */
 export function remainingToolCalls(executed: number, maximum: unknown): number {
+  // Infinity is the explicit unbounded allowance (the self-goal loop); normalizeMaxToolCalls
+  // would clamp it back to the default and silently re-impose the cap mid-goal.
+  if (maximum === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY
   const safeExecuted = Number.isFinite(executed) ? Math.max(0, Math.floor(executed)) : 0
   return Math.max(0, normalizeMaxToolCalls(maximum) - safeExecuted)
 }

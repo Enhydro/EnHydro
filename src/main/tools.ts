@@ -1526,6 +1526,12 @@ export async function toolChat(
     // tool sequence keeps room to finish instead of ending in "Context is full."
     const elision = elideStaleToolResults(messages, maxPromptChars)
     if (elision.elided) messages.splice(0, messages.length, ...elision.messages)
+    // The server rejects a request ending in assistant messages (400, found live in a
+    // long goal run). A trailing assistant here was never answered; drop it so the
+    // request always ends with a user or tool message.
+    while (messages.length && messages[messages.length - 1]?.role === 'assistant') {
+      messages.pop()
+    }
     if (toolPromptChars(messages) > maxPromptChars) {
       return resultWithImages({ answer: 'Context is full.', toolCalls, unified })
     }
@@ -1736,16 +1742,29 @@ export async function toolChat(
         (call) => call.name !== 'generate_image' || remainingImageRequests-- > 0
       )
       // Re-add the assistant turn (with its tool_calls) so the model sees what it invoked.
+      // Never announce an empty call list: a trailing assistant turn with no tool results
+      // poisons the next request (the server rejects two trailing assistant messages).
+      const announcedCalls = callsToRun.length ? callsToRun : permitted
       messages.push({
         role: 'assistant',
         content: content || null,
         ...(reasoningDetails?.length ? { reasoning_details: reasoningDetails } : {}),
-        tool_calls: callsToRun.map((c) => ({
+        tool_calls: announcedCalls.map((c) => ({
           id: c.id,
           type: 'function',
           function: { name: c.name, arguments: c.rawArgs }
         }))
       })
+      if (!callsToRun.length) {
+        for (const c of permitted) {
+          messages.push({
+            role: 'tool',
+            tool_call_id: c.id,
+            content:
+              'Not run: the allowance for this kind of call in this response is spent. Answer from the completed results.'
+          })
+        }
+      }
       for (const c of callsToRun) {
         // Small models sometimes call a search tool with no query — backfill the
         // user's message so the search isn't empty (rather than erroring out).

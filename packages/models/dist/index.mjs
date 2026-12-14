@@ -3472,6 +3472,7 @@ function normalizeMaxToolCalls(value) {
   return Math.max(MIN_MAX_TOOL_CALLS, Math.min(MAX_MAX_TOOL_CALLS, Math.round(value)));
 }
 function remainingToolCalls(executed, maximum) {
+  if (maximum === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY;
   const safeExecuted = Number.isFinite(executed) ? Math.max(0, Math.floor(executed)) : 0;
   return Math.max(0, normalizeMaxToolCalls(maximum) - safeExecuted);
 }

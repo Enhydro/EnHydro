@@ -23,6 +23,37 @@ export function claimsToolIntent(answer: string): boolean {
   )
 }
 
+/**
+ * Collapse a block repeated verbatim at least three times in a row down to one copy:
+ * a small model degenerating mid-generation (the same three lines to the token cap)
+ * otherwise fills the reply — and the retry history — with copies. Text without such
+ * a run is returned untouched.
+ */
+function collapseRuns(items: string[], windowSize: number): string[] | null {
+  for (let i = 0; i + windowSize <= items.length; i += 1) {
+    const window = items.slice(i, i + windowSize).join('\n')
+    let runs = 1
+    while (
+      i + (runs + 1) * windowSize <= items.length &&
+      items.slice(i + runs * windowSize, i + (runs + 1) * windowSize).join('\n') === window
+    ) {
+      runs += 1
+    }
+    if (runs >= 3) {
+      return [...items.slice(0, i + windowSize), ...items.slice(i + runs * windowSize)]
+    }
+  }
+  return null
+}
+
+export function collapseRepeatedBlocks(text: string): string {
+  if (!text) return text
+  const paragraphs = collapseRuns(text.split(/\n{2,}/), 1)
+  const afterParagraphs = paragraphs ? paragraphs.join('\n\n') : text
+  const lines = collapseRuns(afterParagraphs.split('\n'), 3)
+  return lines ? lines.join('\n') : afterParagraphs
+}
+
 /** Said to the model when it narrated a plan instead of calling the tool. */
 export const TOOL_INTENT_RETRY_INSTRUCTION =
   'You described what you would do but called no tool, so nothing happened. Reply with the actual tool call for the first step now, with no plan narration. If no tool is needed, answer the request directly.'

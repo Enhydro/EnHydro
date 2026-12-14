@@ -84,7 +84,11 @@ import {
   historyContentForModel,
   LAUNCH_CLAIM_RETRY_INSTRUCTION
 } from './tools/task-launch-history'
-import { claimsToolIntent, TOOL_INTENT_RETRY_INSTRUCTION } from './tools/tool-intent-narration'
+import {
+  claimsToolIntent,
+  collapseRepeatedBlocks,
+  TOOL_INTENT_RETRY_INSTRUCTION
+} from './tools/tool-intent-narration'
 import { ANSWER_NOW_INSTRUCTION, emptyAnswerReason } from '../shared/empty-answer'
 
 /** What a project chat's system prompt says about its knowledge base (Settings → Project knowledge). */
@@ -1545,6 +1549,22 @@ export async function toolChat(
             metrics: undefined
           }
         : undefined
+    // A generation degenerating into verbatim repeats burns the whole allowance on one
+    // phrase (found live): stop the round early once a block repeats three times.
+    const roundAbort = new AbortController()
+    const roundSignal = opts.signal
+      ? AbortSignal.any([opts.signal, roundAbort.signal])
+      : roundAbort.signal
+    let streamedContent = ''
+    let lastRepeatCheckAt = 0
+    const guardedOnDelta = (delta: string, kind: 'content' | 'reasoning'): void => {
+      onDelta(delta, kind)
+      if (kind !== 'content') return
+      streamedContent += delta
+      if (streamedContent.length - lastRepeatCheckAt < 256) return
+      lastRepeatCheckAt = streamedContent.length
+      if (collapseRepeatedBlocks(streamedContent) !== streamedContent) roundAbort.abort()
+    }
     const {
       content,
       toolCalls: calls,
@@ -1553,15 +1573,16 @@ export async function toolChat(
       metrics
     } = preselectedLookup ??
     (await withAIRequestMetrics(breakdownOf(messages, roundTools), () =>
-      llm.streamChat(messages, onDelta, {
+      llm.streamChat(messages, guardedOnDelta, {
         tools: roundTools,
         toolChoice: roundTools.length ? 'auto' : undefined,
         temperature: 0.3,
+        presencePenalty: 0.3,
         // Keep the user's lower Max Output setting, but never request more than
         // this round has room to generate inside the configured context window.
         maxTokens: sentMaxTokens(roundMaxTokens),
         thinking: opts.thinking,
-        signal: opts.signal,
+        signal: roundSignal,
         onToolCallStart: (name) =>
           opts.onActivity?.({ kind: 'preparing_tool_calls', label: 'Preparing actions…', name }),
         onWaitStatus: (label) => opts.onActivity?.({ kind: 'waiting_server', label }),
@@ -1804,19 +1825,20 @@ export async function toolChat(
       continue // let the model use the results
     }
     // No tool calls this round: `content` is the final answer (already streamed via onDelta).
+    const cleaned = collapseRepeatedBlocks(answerFrom(content))
     // A reply claiming a task started with no task tool called would leave the chat saying
     // "Web Use started" while nothing runs (found live): ask once more, plainly.
     if (
       !launchClaimRetried &&
       !toolCalls.some((call) => isTaskAction(call.name)) &&
       roundToolNames.some((name) => isTaskAction(name)) &&
-      claimsTaskLaunch(answerFrom(content)) &&
+      claimsTaskLaunch(cleaned) &&
       !opts.signal?.aborted
     ) {
       launchClaimRetried = true
       opts.onActivity?.({ kind: 'answer_discarded', label: 'Starting the task…' })
       // A user turn, not a system one: Qwen-style templates reject a system message mid-chat.
-      messages.push({ role: 'assistant', content: answerFrom(content) })
+      messages.push({ role: 'assistant', content: cleaned })
       messages.push({ role: 'user', content: LAUNCH_CLAIM_RETRY_INSTRUCTION })
       round += 1
       continue
@@ -1828,17 +1850,18 @@ export async function toolChat(
       toolIntentRetries < 2 &&
       toolCalls.length === 0 &&
       roundToolNames.length > 0 &&
-      claimsToolIntent(answerFrom(content)) &&
+      claimsToolIntent(cleaned) &&
       !opts.signal?.aborted
     ) {
       toolIntentRetries += 1
       opts.onActivity?.({ kind: 'answer_discarded', label: 'Calling the requested tool…' })
-      messages.push({ role: 'assistant', content: answerFrom(content) })
+      // Not the narration itself: handing the model its own plan back only teaches the repeat.
+      messages.push({ role: 'assistant', content: 'I will call the tool now.' })
       messages.push({ role: 'user', content: TOOL_INTENT_RETRY_INSTRUCTION })
       round += 1
       continue
     }
-    if (!answerFrom(content).trim() && !opts.signal?.aborted) {
+    if (!cleaned.trim() && !opts.signal?.aborted) {
       // Finished with nothing to say (often reasoning used the whole allowance): ask once more
       // for an answer from what is already here, then say why if there is still none.
       const retryMessages = [...messages, { role: 'system', content: ANSWER_NOW_INSTRUCTION }]
@@ -1850,7 +1873,7 @@ export async function toolChat(
           signal: opts.signal
         })
       )
-      const retried = answerFrom(retry.content)
+      const retried = collapseRepeatedBlocks(answerFrom(retry.content))
       return resultWithImages({
         answer: retried.trim()
           ? retried
@@ -1861,7 +1884,7 @@ export async function toolChat(
       })
     }
     return resultWithImages({
-      answer: answerFrom(content),
+      answer: cleaned,
       toolCalls,
       unified,
       metrics,

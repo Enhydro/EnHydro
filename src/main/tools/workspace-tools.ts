@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { promisify } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import type { ActionRecord } from '@offgrid/use'
@@ -355,6 +356,13 @@ function ensureWorkspaceDir(dirPath: string): void {
   }
 }
 
+function capReadBytes(out: string, start: number): string {
+  if (out.length <= MAX_READ_BYTES) return out
+  const capped = out.slice(0, MAX_READ_BYTES)
+  const lastShown = start + capped.split('\n').length - 1
+  return `${capped}\n... (truncated at ${MAX_READ_BYTES} chars, through line ${lastShown}; pass start_line=${lastShown + 1} for more)`
+}
+
 function formatLineRange(content: string, startLine?: number, endLine?: number): string {
   const lines = content.split(/\r?\n/)
   const start = Math.max(1, Math.floor(startLine ?? 1))
@@ -365,11 +373,56 @@ function formatLineRange(content: string, startLine?: number, endLine?: number):
   const slice = lines.slice(start - 1, end)
   let out = slice.map((line, i) => `${start + i}: ${line}`).join('\n')
   if (out.length > MAX_READ_BYTES) {
-    out = `${out.slice(0, MAX_READ_BYTES)}\n... (truncated at ${MAX_READ_BYTES} chars)`
+    out = capReadBytes(out, start)
   } else if (end < lines.length) {
     out += `\n... (showing lines ${start}-${end} of ${lines.length}; pass start_line=${end + 1} for more)`
   }
   return out
+}
+
+/** Stream one line window out of a large file without loading it whole. Stops once the
+ *  window is filled (totalLines stays null) or at EOF (totalLines is exact). */
+function readLineWindow(
+  fullPath: string,
+  startLine: number,
+  endLine: number
+): { lines: string[]; totalLines: number | null; binary: boolean } {
+  const fd = fs.openSync(fullPath, 'r')
+  try {
+    const start = Math.max(1, Math.floor(startLine))
+    const end = Math.max(start, Math.floor(endLine))
+    const wanted: string[] = []
+    const decoder = new StringDecoder('utf8')
+    const chunk = Buffer.alloc(64 * 1024)
+    let buffer = ''
+    let lineNo = 0
+    let firstChunk = true
+    const takeLine = (line: string): void => {
+      lineNo += 1
+      if (lineNo >= start && lineNo <= end) wanted.push(line)
+    }
+    for (;;) {
+      const read = fs.readSync(fd, chunk, 0, chunk.length, null)
+      if (read === 0) break
+      if (firstChunk && chunk.subarray(0, read).includes(0)) {
+        return { lines: [], totalLines: null, binary: true }
+      }
+      firstChunk = false
+      buffer += decoder.write(chunk.subarray(0, read))
+      let idx: number
+      while ((idx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, idx).replace(/\r$/, '')
+        buffer = buffer.slice(idx + 1)
+        takeLine(line)
+        if (lineNo > end) return { lines: wanted, totalLines: null, binary: false }
+      }
+    }
+    buffer += decoder.end()
+    if (buffer.length > 0) takeLine(buffer.replace(/\r$/, ''))
+    return { lines: wanted, totalLines: lineNo, binary: false }
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 function walkFiles(dir: string, recursive: boolean, maxEntries: number): string[] {
@@ -611,7 +664,7 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
   {
     name: 'read_file',
     description:
-      'Read the contents of a text or code file from the workspace or user documents, returning numbered lines. Use this to inspect existing files or read back files you created.',
+      'Read the contents of a text or code file from the workspace or user documents, returning numbered lines. Use this to inspect existing files or read back files you created. Large files are read in windows: pass start_line/end_line to page through them.',
     parameters: {
       type: 'object',
       properties: {
@@ -628,12 +681,36 @@ export const WORKSPACE_TOOL_SPECS: WorkspaceToolSpec[] = [
       const stat = fs.statSync(fullPath)
       if (stat.isDirectory()) return `Error: "${fullPath}" is a directory. Use list_dir instead.`
       if (!stat.isFile()) return `Error: "${fullPath}" is not a regular file.`
-      if (stat.size > 2_000_000) {
-        return `Error: File "${fullPath}" is too large (${stat.size} bytes).`
-      }
-      const raw = fs.readFileSync(fullPath, 'utf8')
       const startLine = typeof args.start_line === 'number' ? args.start_line : undefined
       const endLine = typeof args.end_line === 'number' ? args.end_line : undefined
+      if (stat.size > 2_000_000) {
+        const start = Math.max(1, Math.floor(startLine ?? 1))
+        const end = Math.max(start, Math.floor(endLine ?? start + MAX_READ_LINES - 1))
+        const win = readLineWindow(fullPath, start, end)
+        if (win.binary) {
+          return `Error: "${fullPath}" looks binary (${stat.size} bytes). read_file only reads text; use run_command (file, xxd, grep -a) to inspect it.`
+        }
+        if (win.lines.length === 0) {
+          return win.totalLines !== null
+            ? `(File has ${win.totalLines} lines; requested start_line ${start} is past EOF.)`
+            : `Error: could not read lines ${start}-${end} of "${fullPath}"; use run_command with sed -n '${start},${end}p' ${fullPath}.`
+        }
+        let out = win.lines.map((line, i) => `${start + i}: ${line}`).join('\n')
+        out = capReadBytes(out, start)
+        if (out.length <= MAX_READ_BYTES) {
+          const lastShown = start + win.lines.length - 1
+          if (win.totalLines !== null && end < win.totalLines) {
+            out += `\n... (showing lines ${start}-${end} of ${win.totalLines}; pass start_line=${end + 1} for more)`
+          } else if (win.totalLines === null) {
+            out += `\n... (showing lines ${start}-${lastShown}; pass start_line=${lastShown + 1} for more)`
+          }
+        }
+        return `File: ${fullPath} (${stat.size} bytes — large file, read in part)\n${out}`
+      }
+      const raw = fs.readFileSync(fullPath, 'utf8')
+      if (raw.includes('\0')) {
+        return `Error: "${fullPath}" looks binary (${stat.size} bytes). read_file only reads text; use run_command (file, xxd, grep -a) to inspect it.`
+      }
       return `File: ${fullPath}\n${formatLineRange(raw, startLine, endLine)}`
     }
   },

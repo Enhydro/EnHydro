@@ -105,6 +105,33 @@ describe('workspace-tools', () => {
     }
   })
 
+  it('reads a file over the old 2MB cap in pages instead of refusing', async () => {
+    const ws = makeTempWorkspace()
+    fs.mkdirSync(path.join(ws, 'data'), { recursive: true })
+    const lines = Array.from({ length: 30_000 }, (_, i) => `line ${i + 1} ${'x'.repeat(80)}`)
+    fs.writeFileSync(path.join(ws, 'data/big.txt'), lines.join('\n'))
+    const ctx = { workspaceRoot: ws }
+
+    const first = await findTool('read_file').run({ path: 'data/big.txt' }, ctx)
+    expect(first).toContain('large file, read in part')
+    expect(first).toContain('1: line 1 ')
+
+    const page = await findTool('read_file').run(
+      { path: 'data/big.txt', start_line: 25_001, end_line: 25_002 },
+      ctx
+    )
+    expect(page).toContain('25001: line 25001 ')
+    expect(page).toContain('25002: line 25002 ')
+  })
+
+  it('points at run_command for binary files', async () => {
+    const ws = makeTempWorkspace()
+    fs.writeFileSync(path.join(ws, 'blob.bin'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]))
+    const res = await findTool('read_file').run({ path: 'blob.bin' }, { workspaceRoot: ws })
+    expect(res).toContain('looks binary')
+    expect(res).toContain('run_command')
+  })
+
   it('blocks dangerous shell commands deterministically', () => {
     expect(checkCommandSecurity('npm.cmd test').allowed).toBe(true)
     expect(checkCommandSecurity('node -v').allowed).toBe(true)

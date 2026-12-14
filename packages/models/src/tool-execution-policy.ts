@@ -31,7 +31,7 @@ export function callsWithinToolBudget<T>(
 }
 
 const ANSWER_FROM_COMPLETED_RESULTS =
-  "Do not call, request, or describe another tool call. Answer the user's request now using only the completed tool results in the conversation. State clearly what was completed and what remains unfinished. Do not output tool-call syntax."
+  "Do not call, request, or describe another tool call. Answer the user's request now using only the completed tool results in the conversation. State clearly what was completed and what remains unfinished. Do not present unexecuted commands as a plan for the user to run. Do not output tool-call syntax."
 
 /** Replace tool-use guidance after the call budget is spent so the model must synthesize an answer. */
 export function toolLimitFinalAnswerInstruction(maximum: unknown): string {
@@ -190,7 +190,7 @@ export type RepeatedToolCallDecision =
 /**
  * Decide whether to run a call identical to the one just before it. A call that already returned
  * a result is not run again; a failed call may be retried once (a transient error can clear); a
- * model that repeats after being told not to is stopped and must answer.
+ * model that keeps repeating after two warnings is stopped and must answer.
  */
 export function repeatedToolCallDecision(
   previous: readonly ToolCallRecord[],
@@ -210,7 +210,14 @@ export function repeatedToolCallDecision(
       previous[previous.length - 2]!.key !== previous[previous.length - 1]!.key
     ) {
       const priorMatch = previous[previous.length - 2]!
-      if (priorMatch.outcome === 'repeated') return { action: 'stop' }
+      if (priorMatch.outcome === 'repeated') {
+        const repeatedRecent = previous.slice(-6).filter((r) => r.outcome === 'repeated').length
+        if (repeatedRecent >= 2) return { action: 'stop' }
+        return {
+          action: 'skip',
+          note: `You are alternating between ${name} and another tool with the same arguments again, after already being told. Change the arguments or the approach now, or answer the user with what you have.`
+        }
+      }
       return {
         action: 'skip',
         note: `You are alternating between ${name} and another tool with the exact same arguments. Break the loop: change arguments, use a different approach, or answer the user with what you have.`
@@ -218,7 +225,14 @@ export function repeatedToolCallDecision(
     }
     return { action: 'run' }
   }
-  if (streak.some((record) => record.outcome === 'repeated')) return { action: 'stop' }
+  const repeatedCount = streak.filter((record) => record.outcome === 'repeated').length
+  if (repeatedCount >= 2) return { action: 'stop' }
+  if (repeatedCount === 1) {
+    return {
+      action: 'skip',
+      note: `You already repeated ${name} with these exact arguments, and it was not run again. This exact call is exhausted: change the arguments or use a different tool, or answer the user with what you have.`
+    }
+  }
   if (streak.every((record) => record.outcome === 'failed')) {
     if (streak.length < 2) return { action: 'run' }
     return {

@@ -273,7 +273,7 @@ type RepeatedToolCallDecision = {
 /**
  * Decide whether to run a call identical to the one just before it. A call that already returned
  * a result is not run again; a failed call may be retried once (a transient error can clear); a
- * model that repeats after being told not to is stopped and must answer.
+ * model that keeps repeating after two warnings is stopped and must answer.
  */
 declare function repeatedToolCallDecision(previous: readonly ToolCallRecord[], name: string, key: string): RepeatedToolCallDecision;
 /** The forced final answer after a model kept repeating one call. */

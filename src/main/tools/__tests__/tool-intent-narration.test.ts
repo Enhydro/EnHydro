@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { repeatedToolCallDecision, type ToolCallRecord } from '@offgrid/models'
 import { claimsToolIntent, collapseRepeatedBlocks } from '../tool-intent-narration'
 
 describe('a reply that narrates tool work instead of calling a tool', () => {
@@ -39,5 +40,37 @@ describe('a reply that narrates tool work instead of calling a tool', () => {
     expect(claimsToolIntent('The capital of France is Paris.')).toBe(false)
     expect(claimsToolIntent('I created the file yesterday and it compiled cleanly.')).toBe(false)
     expect(claimsToolIntent('')).toBe(false)
+  })
+})
+
+describe('a repeated call carries on with a warning before tool use ends', () => {
+  const rec = (key: string, outcome: ToolCallRecord['outcome']): ToolCallRecord => ({
+    key,
+    outcome
+  })
+  const a = 'search_files {"query":"pcs"}'
+  const b = 'search_files {"query":"other"}'
+
+  it('skips the first repeat, warns once more on the second, then stops', () => {
+    expect(repeatedToolCallDecision([rec(a, 'completed')], 'search_files', a).action).toBe('skip')
+    expect(
+      repeatedToolCallDecision([rec(a, 'completed'), rec(a, 'repeated')], 'search_files', a)
+        .action
+    ).toBe('skip')
+    expect(
+      repeatedToolCallDecision(
+        [rec(a, 'completed'), rec(a, 'repeated'), rec(a, 'repeated')],
+        'search_files',
+        a
+      ).action
+    ).toBe('stop')
+    expect(repeatedToolCallDecision([rec(a, 'completed')], 'search_files', b).action).toBe('run')
+  })
+
+  it('warns once more on an alternating repeat before stopping', () => {
+    const once = [rec(a, 'completed'), rec(b, 'completed'), rec(a, 'repeated'), rec(b, 'completed')]
+    expect(repeatedToolCallDecision(once, 'search_files', a).action).toBe('skip')
+    const twice = [...once, rec(a, 'repeated'), rec(b, 'completed')]
+    expect(repeatedToolCallDecision(twice, 'search_files', a).action).toBe('stop')
   })
 })

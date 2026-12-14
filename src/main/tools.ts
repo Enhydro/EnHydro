@@ -1551,20 +1551,24 @@ export async function toolChat(
           }
         : undefined
     // A generation degenerating into verbatim repeats burns the whole allowance on one
-    // phrase (found live): stop the round early once a block repeats three times.
+    // phrase (found live) — in the answer channel and in the thought channel alike:
+    // stop the round early once a block repeats three times in either.
     const roundAbort = new AbortController()
     const roundSignal = opts.signal
       ? AbortSignal.any([opts.signal, roundAbort.signal])
       : roundAbort.signal
-    let streamedContent = ''
-    let lastRepeatCheckAt = 0
+    let roundDegenerated = false
+    const streamed = { content: '', reasoning: '' }
+    const lastRepeatCheckAt = { content: 0, reasoning: 0 }
     const guardedOnDelta = (delta: string, kind: 'content' | 'reasoning'): void => {
       onDelta(delta, kind)
-      if (kind !== 'content') return
-      streamedContent += delta
-      if (streamedContent.length - lastRepeatCheckAt < 256) return
-      lastRepeatCheckAt = streamedContent.length
-      if (collapseRepeatedBlocks(streamedContent) !== streamedContent) roundAbort.abort()
+      streamed[kind] += delta
+      if (streamed[kind].length - lastRepeatCheckAt[kind] < 256) return
+      lastRepeatCheckAt[kind] = streamed[kind].length
+      if (collapseRepeatedBlocks(streamed[kind]) !== streamed[kind]) {
+        roundDegenerated = true
+        roundAbort.abort()
+      }
     }
     const requiredToolCall = forceToolCallNextRound && roundTools.length > 0
     forceToolCallNextRound = false
@@ -1858,7 +1862,7 @@ export async function toolChat(
       toolIntentRetries < 2 &&
       toolCalls.length === 0 &&
       roundToolNames.length > 0 &&
-      claimsToolIntent(cleaned) &&
+      (claimsToolIntent(cleaned) || roundDegenerated) &&
       !opts.signal?.aborted
     ) {
       toolIntentRetries += 1

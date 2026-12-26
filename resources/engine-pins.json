@@ -29,12 +29,12 @@
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
-    "ref": "master-1307-0a45f1e",
-    "commit": "0a45f1ec4c4dde81ac8fe1b231bed42756498649",
+    "ref": "master-1127-79dc7ca",
+    "commit": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
     "sha256": {
-      "win-cuda": "b5af0f0f6ef5e758646ff217bada1ac2a922890c9ffab1871120efcd1a9f51c7",
-      "win-vulkan": "c5243240d92027d2b59e835e8e863d83bfad5494b2ba551707189767ef56b8f8",
-      "win-cpu": "c607a9bff99c0c654561e666a26d95d266e559fca16b997b6eae28b244c137d8"
+      "win-cuda": "984b6e22803df7cf8ddff968c6e7abbb026b06f326e1d00471b484e59f891f2b",
+      "win-vulkan": "cc504eabda2001367ab21d752b27da60a884e7c5c61f84d79e006b5ea4e5dc9f",
+      "win-cpu": "345d3ab72eec70c23f29cd3414a4403f8ee4d706811cd04b92e3b3ac9c75edbb"
     }
   },
   "whisper": {
@@ -122,12 +122,12 @@
   "archives": {
     "release": "native-deps-2026-09",
     "mac-native": {
-      "name": "ogad-mac-native-20261204-r53.tar.gz",
-      "sha256": "aecb340eecb09e3e769710070eba8e38bdcd6bb77a9c75009f7da0a62fba11b8"
+      "name": "ogad-mac-native-20261226-r23.tar.gz",
+      "sha256": "db16a7197b3c14092566df99e45febc13898b7e09d3b0dda9cdea4d7f5fda07b"
     },
     "linux-native": {
-      "name": "ogad-linux-native-x64-20261204-r53.tar.gz",
-      "sha256": "10a8273d571db3b4576b039b29473acec05c33f205331a04c84a5b72a5ff75cf"
+      "name": "ogad-linux-native-x64-20261226-r23.tar.gz",
+      "sha256": "c6d3c20882388b6e973dba345b6367595081d4a64852baa210e47d68fca60cac"
     },
     "linux-sd-cuda": {
       "name": "ogad-sd-master-1127-79dc7ca-linux-x64-cuda12.8-multiarch-20261124-r43.tar.gz",
